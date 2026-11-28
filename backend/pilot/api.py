@@ -40,6 +40,7 @@ from .models import (
     TriageEditInput,
     VerifyItemInput,
 )
+from .network import NetworkService
 from .patients import PatientService
 from .practice import PilotError, PracticeContext, PracticeService
 from .publication import PublicationService
@@ -73,6 +74,7 @@ class PilotServices:
     accounts: AccountService
     inbox: IntakeInboxService | None = None
     patients: PatientService | None = None
+    network: NetworkService | None = None
 
     @classmethod
     def build(
@@ -113,7 +115,7 @@ class PilotServices:
         home.inbox = inbox
         return cls(store, PracticeService(store), rules, intake, missing, sender, teaching, learning,
                    publication, home, assistant, representation, activation, AccountService(store),
-                   inbox, PatientService(store))
+                   inbox, PatientService(store), NetworkService(store))
 
 
 _default: dict[str, PilotServices] = {}
@@ -1209,3 +1211,29 @@ class PatientUnmergeInput(_Strict):
 @router.post("/patient-merges/{merge_id}/undo")
 def patient_unmerge(merge_id: str, update: PatientUnmergeInput, context: Practice, services: Services) -> dict:
     return _run(lambda: services.patients.unmerge(context, merge_id, update.reason))
+
+
+# ----------------------------------------------------------------------- network (run 5)
+
+
+@router.get("/network")
+def network(context: Practice, services: Services) -> dict:
+    """The practice's colleague directory: added colleagues and referring clinicians, by specialty."""
+    return _run(lambda: services.network.view(context))
+
+
+class ColleagueInput(_Strict):
+    npi: str = Field(min_length=10, max_length=10, pattern=r"^\d{10}$")
+
+
+@router.post("/network/colleagues", status_code=201)
+def add_colleague(update: ColleagueInput, context: Practice, services: Services) -> dict:
+    from .public_api import limiter
+
+    limiter.check(f"colleague_lookup:{context.practice_id}:{context.user_id}", 30, 600)
+    return _run(lambda: services.network.add(context, update.npi))
+
+
+@router.delete("/network/colleagues/{colleague_id}")
+def remove_colleague(colleague_id: str, context: Practice, services: Services) -> dict:
+    return _run(lambda: services.network.remove(context, colleague_id))

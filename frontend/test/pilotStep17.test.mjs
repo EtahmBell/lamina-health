@@ -91,7 +91,7 @@ test('Your Agent: one source for learning counts, honest lifecycle, resume entry
   assert.match(overview, /Continue setup/)
   const page = slice(agent, 'export function AgentPage', 'function AgentOverview')
   assert.match(page, /summary\.counts\.pending_learnings \+ summary\.counts\.open_questions/, 'Train badge reads the same summary')
-  assert.match(agent, /teach: 'Train'/)
+  assert.match(agent, /teach: physician \? 'Train' : 'Suggest'/)
   assert.match(api, /'\/summary'/)
 })
 

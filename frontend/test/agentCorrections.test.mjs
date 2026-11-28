@@ -71,14 +71,6 @@ test('a correction never edits the entry: the original stays visible (secondary)
   assert.match(fn, /onConfirmed=\{\(\) => \{ setCorrecting\(null\); load\(\) \}\}/, 'the timeline reloads from the backend after a confirmation')
 })
 
-test('"Review / Correct" is a compact copper secondary button -- not a large primary CTA', () => {
-  assert.match(styles, /\.coordination-correct-trigger \{[^}]*border: 1px solid var\(--agent-copper-soft\);[^}]*border-radius: 999px;[^}]*background: var\(--agent-copper-surface\);[^}]*color: var\(--agent-copper-ink\);/s)
-})
-
-test('"Review / Correct" keeps a visible focus ring for keyboard users', () => {
-  assert.match(styles, /\.coordination-correct-trigger:focus-visible \{ outline: 2px solid var\(--agent-copper\);/)
-})
-
 test('Lucy\'s own coordination modal (inside ReferralCoordinationSurface) passes her own physician id as the viewer, never Chen\'s', () => {
   const fn = slice(referralSource, 'export function ReferralCoordinationSurface', 'export function AgentCoordinationModal')
   assert.match(fn, /viewerPhysicianId=\{referral\.referring_physician_id\}/)

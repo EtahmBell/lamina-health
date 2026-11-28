@@ -1,25 +1,43 @@
-import { useEffect, useState } from 'react'
-import { LaminaMark } from './LaminaMark.tsx'
-import { getPublicProfile, getPublicProfilePreview, listReferrals, type PilotStatus } from './pilotApi.ts'
-import { pilotPaths, referringClinicians, type ReferringClinician } from './pilotState.ts'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { ApiError } from './api.ts'
+import { addColleague, getNetwork, getPublicProfile, getPublicProfilePreview, removeColleague, type NetworkColleague, type NetworkView, type PilotStatus } from './pilotApi.ts'
+import { pilotErrorCopy, pilotPaths } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
-import { NetworkGlobeArt, PageLoading } from './pilotUi.tsx'
+import { PageLoading } from './pilotUi.tsx'
 
 type Navigate = (path: string) => void
+const errorText = (err: unknown, fallback: string) =>
+  pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
+const initials = (name: string) => name.replace(/\bDr\.?\s*/i, '').split(/[\s,]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')
 
-const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+const LAMINA_STATUS: Record<NetworkColleague['lamina']['status'], string> = {
+  public_page: 'Has a Lamina page', none: 'No published Lamina page', unknown: 'Lamina status not known',
+}
 
 /**
- * Network, in the demo's Network page structure (directory hero → network hero →
- * colleagues column + right rail). The pilot has no physician network yet, and no
- * network endpoint is mounted in pilot mode, so this page never shows a colleague,
- * connection, or suggestion. The only list is clinicians who have actually referred to
- * this practice, derived from its own received referrals and labeled as exactly that.
+ * Network (run 5): a professional colleague directory built only from real records -- colleagues the
+ * practice added by NPI from the national registry, and clinicians who referred patients to it.
+ * Grouped by specialty; every entry says where the relationship comes from and its Lamina status.
+ * "Ask their agent" appears only for a colleague whose practice has a published Lamina page (it opens
+ * that page's public agent). Lamina never connects, suggests or posts on anyone's behalf; there is no
+ * feed.
  */
 export function NetworkPage({ status, navigate }: { status: PilotStatus; navigate: Navigate }) {
   const physician = status.role === 'physician'
-  // What referring offices can actually see: the PUBLISHED page (not the draft), and whether it
-  // lists referral criteria. Unknown until both reads return; then the card says only what's true.
+  const [view, setView] = useState<NetworkView | null>(null)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [npi, setNpi] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState('')
+  const [busyId, setBusyId] = useState<string | null>(null)
+  // Only the newest read or write result is applied (an add/remove also triggers a data-change reload).
+  const ticket = useRef(0)
+  const apply = (mine: number, next: NetworkView) => { if (mine === ticket.current) { setView(next); setError('') } }
+  const load = () => { const mine = ++ticket.current; getNetwork().then((next) => apply(mine, next)).catch((err) => { if (mine === ticket.current) setError(errorText(err, 'Could not load your network')) }) }
+  useEffect(load, [])
+  useOnPilotDataChange(load)
+  // What referring offices can see today: the PUBLISHED page only.
   const [publicPage, setPublicPage] = useState<'unknown' | 'none' | 'contact_only' | 'with_criteria'>('unknown')
   useEffect(() => {
     let live = true
@@ -30,76 +48,90 @@ export function NetworkPage({ status, navigate }: { status: PilotStatus; navigat
     }).catch(() => { if (live) setPublicPage('unknown') })
     return () => { live = false }
   }, [])
-  const [referrers, setReferrers] = useState<ReferringClinician[] | null>(null)
-  const [error, setError] = useState('')
-  const load = () => { listReferrals().then((items) => setReferrers(referringClinicians(items))).catch(() => setError('Could not load referring clinicians')) }
-  useEffect(load, [])
-  useOnPilotDataChange(load)
 
-  return <main className="page-shell physician-directory-page pilot-network-page">
-    <header className="directory-hero"><div><p className="eyebrow">Physician-agent network</p><h1>Network</h1><p>The clinicians and practices who refer to you. Connecting with colleagues on Lamina comes later.</p></div></header>
+  const add = async (event: FormEvent) => {
+    event.preventDefault()
+    const digits = npi.replace(/\D/g, '')
+    if (digits.length !== 10) { setAddError('Enter the colleague’s 10-digit NPI.'); return }
+    setAdding(true); setAddError('')
+    try { const mine = ++ticket.current; apply(mine, await addColleague(digits)); setNpi('') } catch (err) { setAddError(errorText(err, 'Could not add that colleague.')) } finally { setAdding(false) }
+  }
+  const remove = async (colleague: NetworkColleague) => {
+    if (!colleague.id) return
+    setBusyId(colleague.id)
+    try { const mine = ++ticket.current; apply(mine, await removeColleague(colleague.id)) } catch (err) { setError(errorText(err, 'Could not remove that colleague.')) } finally { setBusyId(null) }
+  }
+  const groups = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return (view?.groups ?? []).map((group) => ({
+      ...group,
+      colleagues: group.colleagues.filter((colleague) => !needle
+        || [colleague.name, colleague.specialty, colleague.location ?? ''].some((value) => value.toLowerCase().includes(needle))),
+    })).filter((group) => group.colleagues.length > 0)
+  }, [view, query])
 
-    <div className="my-network-tab">
-      <section className="network-hero">
-        <div className="network-hero-copy">
-          <p className="eyebrow">Physician network</p>
-          <h2>Your Lamina network is being built.</h2>
-          <p>Connecting with colleagues isn’t available to pilot practices yet. Until it is, nothing here suggests or adds physicians on your behalf.</p>
-        </div>
-        <NetworkGlobeArt />
-        <div className="network-hero-action">
-          {publicPage === 'with_criteria' && <><h3>Referring offices can reach you today.</h3>
-            <p>Your published public page shows what you need before a referral and lets offices send one securely.</p></>}
-          {publicPage === 'contact_only' && <><h3>Your public page is published.</h3>
-            <p>It doesn’t list referral criteria yet, so offices see your contact and how-to-refer details only.</p></>}
-          {publicPage === 'none' && <><h3>Referring offices reach you the usual way.</h3>
-            <p>You haven’t published a public page, so offices refer by fax, phone or email as they do today.</p></>}
-          {publicPage === 'unknown' && <><h3>Referring offices reach you the usual way.</h3>
-            <p>By fax, phone or email, as they do today.</p></>}
-          {physician && <button className="button-primary" onClick={() => navigate(pilotPaths.publicProfile)}>{publicPage === 'none' ? 'Set up a public page' : 'Public physician profile'} <span>→</span></button>}
-        </div>
-      </section>
+  return <main className="page-shell pilot-network-page network-directory">
+    <header className="network-directory-header">
+      <p className="eyebrow">Network</p>
+      <h1>Colleagues</h1>
+      <p className="page-intro">Physicians your practice works with: colleagues you added from the national registry, and clinicians who referred patients to you. Lamina never connects, suggests or posts on your behalf.</p>
+    </header>
 
-      <div className="network-colleagues-layout">
-        <div className="network-colleagues-main">
-          <section className="network-primary-section">
-            <h2 className="network-section-title">Your colleagues</h2>
-            <div className="empty-state pilot-network-empty">
-              <LaminaMark directory />
-              <h2>No colleagues on Lamina yet.</h2>
-              <p>When the network opens to your practice, the physicians you choose to connect with will appear here.</p>
+    <section className="network-toolbar" aria-label="Find or add a colleague">
+      <label className="network-search"><span>Find a colleague</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, specialty or location" /></label>
+      <form className="network-add" onSubmit={(event) => void add(event)}>
+        <label><span>Add a colleague by NPI</span>
+          <input inputMode="numeric" value={npi} onChange={(event) => setNpi(event.target.value)} placeholder="10-digit NPI" maxLength={14} aria-describedby="network-add-note" /></label>
+        <button className="button-primary" type="submit" disabled={adding}>{adding ? 'Adding…' : 'Add'}</button>
+      </form>
+      <p className="muted-note" id="network-add-note">Name, specialty and location come from the NPPES registry. Adding records your relationship; it doesn’t contact them or connect anything.</p>
+      {addError && <p className="error-banner" role="alert">{addError}</p>}
+    </section>
+
+    <div className="network-directory-layout">
+      <div className="network-directory-main">
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        {!view && !error && <PageLoading label="Loading your colleagues…" />}
+        {view && view.count === 0 && <div className="network-empty">
+          <h2>No colleagues yet</h2>
+          <p>Add a colleague by NPI above. Clinicians who send referrals to your practice also appear here, with how many they sent.</p>
+        </div>}
+        {view && view.count > 0 && groups.length === 0 && <p className="agent-empty-note">No colleague matches “{query}”.</p>}
+        {groups.map((group) => <section key={group.specialty} className="network-specialty" aria-label={group.specialty}>
+          <h2 className="network-specialty-heading">{group.specialty} <span>{group.colleagues.length}</span></h2>
+          <ul className="network-colleagues">{group.colleagues.map((colleague) => <li key={colleague.id ?? `ref-${colleague.name}`} className="network-colleague">
+            <span className="network-initials" aria-hidden="true">{initials(colleague.name)}</span>
+            <div className="network-colleague-main">
+              <strong>{colleague.name}</strong>
+              {colleague.location && <span className="network-colleague-meta">{colleague.location}</span>}
+              {colleague.provenance.map((line) => <small key={line} className="network-provenance">{line}</small>)}
             </div>
-          </section>
-
-          <section className="network-primary-section">
-            <h2 className="network-section-title">Clinicians who have referred to you</h2>
-            {error && <div className="error-banner" role="alert">{error}</div>}
-            {!referrers && !error && <PageLoading label="Loading referring clinicians…" />}
-            {referrers && referrers.length === 0 && <p className="agent-empty-note">Clinicians appear here once your practice receives referrals from them in Lamina.</p>}
-            {referrers && referrers.length > 0 && <>
-              <div className="lam-list">{referrers.map((referrer) => <div key={referrer.key} className="lam-row connection-row pilot-referrer-row">
-                <div className="connection-row-main">
-                  <span className="lam-row-mark directory-avatar">{referrer.initials}</span>
-                  <span className="lam-row-main">
-                    <strong>{referrer.name}</strong>
-                    <span>{referrer.practice ?? 'Practice not listed'}</span>
-                    <small>{referrer.count} referral{referrer.count === 1 ? '' : 's'} received · most recent {formatDate(referrer.lastAt)}</small>
-                  </span>
-                </div>
-              </div>)}</div>
-              <p className="network-roster-note">From referrals your practice received in Lamina, as the referring office entered them. These are referral relationships, not Lamina network connections.</p>
-            </>}
-          </section>
-        </div>
-
-        <aside className="active-network-rail">
-          <section className="ask-network-card">
-            <h3>Coordinating with colleagues today</h3>
-            <p className="muted-note">Information requests to referring offices, and their replies, live on each patient’s referral. Offices follow progress through a private status link.</p>
-            <button className="text-button" onClick={() => navigate(pilotPaths.patients)}>Open patients →</button>
-          </section>
-        </aside>
+            <span className={`network-lamina-status status-${colleague.lamina.status}`}>{LAMINA_STATUS[colleague.lamina.status]}</span>
+            <div className="network-colleague-actions">
+              {colleague.lamina.status === 'public_page' && colleague.lamina.slug
+                && <button className="button-secondary" onClick={() => navigate(`/p/${colleague.lamina.slug}`)} aria-label={`Ask ${colleague.name}’s agent`}>Ask their agent</button>}
+              {colleague.removable && <button className="text-button" disabled={busyId === colleague.id} onClick={() => void remove(colleague)} aria-label={`Remove ${colleague.name}`}>Remove</button>}
+            </div>
+          </li>)}</ul>
+        </section>)}
       </div>
+
+      <aside className="network-directory-rail">
+        <section className="network-rail-card" aria-label="How referring offices reach you">
+          <h3>How offices reach you</h3>
+          <p>{publicPage === 'with_criteria' ? 'Your published public page shows what you need before a referral and lets offices send one securely.'
+            : publicPage === 'contact_only' ? 'Your public page is published without referral criteria: offices see your contact and how-to-refer details.'
+            : publicPage === 'none' ? 'No public page is published, so offices refer by fax, phone or email as they do today.'
+            : 'By fax, phone or email, as they do today.'}</p>
+          {physician && <button className="text-button" onClick={() => navigate(pilotPaths.publicProfile)}>{publicPage === 'none' ? 'Set up a public page →' : 'Public physician profile →'}</button>}
+        </section>
+        <section className="network-rail-card" aria-label="Coordinating with colleagues">
+          <h3>Coordinating today</h3>
+          <p>Information requests to referring offices, and their replies, live on each patient’s referral.</p>
+          <button className="text-button" onClick={() => navigate(pilotPaths.patients)}>Open patients →</button>
+        </section>
+      </aside>
     </div>
   </main>
 }

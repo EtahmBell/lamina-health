@@ -643,6 +643,19 @@ export async function intakeDocumentUrl(documentId: string): Promise<string> {
   return URL.createObjectURL(await response.blob())
 }
 
+/* ---------------------------------------------------------------- network (run 5) */
+
+/** A colleague in the practice's directory: added by NPI from the registry, or a clinician who referred
+ * patients. `lamina.status`: public_page (a published Lamina page; Ask their agent) | none | unknown. */
+export type NetworkColleague = {
+  id: string | null; kind: 'added' | 'referrer'; name: string; npi: string | null; specialty: string; location: string | null
+  provenance: string[]; lamina: { status: 'public_page' | 'none' | 'unknown'; slug: string | null }; removable: boolean
+}
+export type NetworkView = { groups: Array<{ specialty: string; colleagues: NetworkColleague[] }>; count: number }
+export const getNetwork = () => apiRequest<NetworkView>('/api/me/practice/network')
+export const addColleague = (npi: string) => apiRequest<NetworkView>('/api/me/practice/network/colleagues', json({ npi }))
+export const removeColleague = (id: string) => apiRequest<NetworkView>(`/api/me/practice/network/colleagues/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
 /* ------------------------------------------------- public (no account needed) */
 
 export type PublicAnswer = { answer: string; category: string; in_scope: boolean; suggest_referral: boolean; fit: string | null; disclaimer: string }

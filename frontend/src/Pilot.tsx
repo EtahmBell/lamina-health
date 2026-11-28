@@ -8,6 +8,7 @@ import { PhysicianOnboardingPage } from './Onboarding.tsx'
 import { AccessEndedPage, IdleWarning, JoinPracticePage, MfaPage, PilotSignInPage, PilotSignUpPage, SecuritySection, signInWithReason, useIdleSignOut } from './PilotAccess.tsx'
 import { AgentPage, MetricsPage, PublicSettingsPage } from './PilotAgent.tsx'
 import { IntakePage, PatientPage } from './PilotIntake.tsx'
+import { AgentScopeContext, useAgentScope, type AgentScope } from './agentScope.tsx'
 import { NetworkPage } from './PilotNetwork.tsx'
 import { SetupPage } from './PilotSetup.tsx'
 import { AccountMenu, AgentDock, AgentNavIcon, AgentOrb, ForYouNavIcon, HomeNavIcon, IntakeNavIcon, LaminaShell, NetworkNavIcon, PageError, PageLoading, type DockCard, type DockReply, type NavEntry } from './pilotUi.tsx'
@@ -65,16 +66,16 @@ export function PilotApp({ path, params, navigate }: { path: string; params: URL
     case 'onboarding':
     case 'home': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="home" agentDock><PilotHomePage status={status} navigate={navigate} /></PilotShell>}</PilotGate>
     case 'for_you': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="for-you" agentDock><ForYouPage status={status} navigate={navigate} /></PilotShell>}</PilotGate>
-    case 'patients': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="patients"><PatientsPage navigate={navigate} /></PilotShell>}</PilotGate>
+    case 'patients': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="patients" agentDock><PatientsPage navigate={navigate} /></PilotShell>}</PilotGate>
     case 'intake': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="intake"><IntakePage status={status} navigate={navigate} params={params} /></PilotShell>}</PilotGate>
-    case 'patient': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="patients"><PatientPage id={route.id} navigate={navigate} /></PilotShell>}</PilotGate>
-    case 'network': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="network"><NetworkPage status={status} navigate={navigate} /></PilotShell>}</PilotGate>
+    case 'patient': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="patients" agentDock><PatientPage id={route.id} navigate={navigate} /></PilotShell>}</PilotGate>
+    case 'network': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="network" agentDock><NetworkPage status={status} navigate={navigate} /></PilotShell>}</PilotGate>
     case 'new_referral': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="patients"><NewReferralPage navigate={navigate} /></PilotShell>}</PilotGate>
     case 'referral': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="patients" agentDock><ReferralDetailPage id={route.id} status={status} navigate={navigate} /></PilotShell>}</PilotGate>
     case 'practice': return <PilotGate navigate={navigate} params={params}>{(status, reload) => <PilotShell status={status} navigate={navigate} section="profile"><ProfilePage status={status} reload={reload} navigate={navigate} /></PilotShell>}</PilotGate>
-    case 'agent': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="agent"><AgentPage status={status} navigate={navigate} tab={resolveAgentTab(params.get('tab'))} /></PilotShell>}</PilotGate>
+    case 'agent': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="agent" agentDock><AgentPage status={status} navigate={navigate} tab={resolveAgentTab(params.get('tab'))} /></PilotShell>}</PilotGate>
     case 'setup': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="agent"><SetupPage status={status} navigate={navigate} stage={params.get('stage') ? resolveSetupStage(params.get('stage')) : null} /></PilotShell>}</PilotGate>
-    case 'rules': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="agent"><AgentPage status={status} navigate={navigate} tab="rules" /></PilotShell>}</PilotGate>
+    case 'rules': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="agent" agentDock><AgentPage status={status} navigate={navigate} tab="rules" /></PilotShell>}</PilotGate>
     case 'public_settings': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="profile"><PublicSettingsPage status={status} navigate={navigate} /></PilotShell>}</PilotGate>
     case 'metrics': return <PilotGate navigate={navigate} params={params}>{(status) => <PilotShell status={status} navigate={navigate} section="profile"><MetricsPage navigate={navigate} /></PilotShell>}</PilotGate>
     case 'public_profile': return <PublicProfilePage slug={route.slug} navigate={navigate} />
@@ -235,9 +236,12 @@ function PilotShell({ status, navigate, section, agentDock = false, children }: 
     ...(user?.email ? [{ note: user.email }] : []),
     { label: 'Sign out', onSelect: () => void signOut().then(() => navigate(pilotPaths.home)) },
   ]} />
+  // Run 5: one persistent agent panel for every main page; the page says what is on screen.
+  const [scope, setScope] = useState<AgentScope | null>(null)
   return <LaminaShell items={navFor(physician, physicianLabel(status.physician_name))} section={section} navigate={navigate} homePath={pilotPaths.home} account={account} status={`Pilot · ${me.role}`} agentDock={agentDock}>
     {idle.warning && <IdleWarning onStay={idle.stay} />}
-    {children}
+    <AgentScopeContext.Provider value={setScope}>{children}</AgentScopeContext.Provider>
+    {agentDock && <PracticeAgentDock key={scope?.kind === 'referral' ? scope.referralId : section} status={status} navigate={navigate} section={section} scope={scope} />}
   </LaminaShell>
 }
 
@@ -286,8 +290,6 @@ function PilotHomePage({ status, navigate }: { status: PilotStatus; navigate: Na
       </section>}
       <AwayLog done={home.done} navigate={navigate} />
     </>}
-    {/* The docked conversation: the practice agent for everyone; teaching stays physician-only server-side. */}
-    <PracticeAgentDock status={status} navigate={navigate} />
   </main>
 }
 
@@ -322,7 +324,6 @@ function ForYouPage({ status, navigate }: { status: PilotStatus; navigate: Navig
         </button>)}</div>
       </section>}
     </>}
-    <PracticeAgentDock status={status} navigate={navigate} />
   </main>
 }
 
@@ -383,19 +384,55 @@ function AwayLog({ done, navigate }: { done: HomeItem[]; navigate: Navigate }) {
  * member of the practice. It answers, explains, and PREPARES; the backend decides what
  * each role may do (staff can't teach), and any card that changes state runs an
  * existing endpoint only when the person clicks it. */
-/** Structured screen context for the dock: the referral EPISODE on screen (not a patient
- * identity). The backend re-validates it against the signed-in user's own practice. */
-type DockContext = { referralId: string; patientName: string; referralType: string; closed?: boolean; missing?: number }
+/** What each page is called in "Looking at: …" when nothing more specific is on screen. */
+const pageLabel = (section: string, physician: boolean, doctor: string) => ({
+  home: 'Home', 'for-you': 'For you', patients: 'Patients', network: 'Network',
+  agent: physician ? 'Your Agent' : `${doctor}’s agent`,
+} as Record<string, string>)[section] ?? 'Lamina'
 
-function PracticeAgentDock({ status, navigate, context }: { status: PilotStatus; navigate: Navigate; context?: DockContext }) {
+/** Page-aware suggestions (3–4), worded for the reader's role. Only questions the agent can answer
+ * from the practice's own records; nothing implies a capability Lamina doesn't have. */
+function panelSuggestions(section: string, scope: AgentScope | null, general: boolean, physician: boolean, doctor: string): string[] {
+  if (scope?.kind === 'referral' && !general) {
+    if (scope.closed) return ['Summarize what happened.', 'Why this recommendation?']
+    return scope.missing
+      ? ['What’s missing for this referral?', 'Why this recommendation?', 'Prepare a request for the missing information.', 'Summarize what happened.']
+      : ['Why this recommendation?', 'Summarize what happened.', 'What’s missing for this referral?']
+  }
+  if (scope?.kind === 'patient' && !general) return [`Summarize ${scope.patientName}’s referrals.`, `What’s still missing for ${scope.patientName}?`, `What happened most recently with ${scope.patientName}?`]
+  switch (section) {
+    case 'patients': return ['Which patients have referrals waiting on me?', 'Who needs follow-up?', 'Which referrals are waiting on information?']
+    case 'network': return ['Which referrals are waiting on the referring office?', 'What can you help with?', 'What needs attention today?']
+    case 'agent': return physician
+      ? ['How do you currently represent me?', 'What have you learned recently?', 'How would you triage a new referral that’s missing recent labs?']
+      : [`How does the agent represent ${doctor}?`, 'What has it learned recently?', 'What can you help with?']
+    case 'for-you': return physician
+      ? ['What needs my attention today?', 'What did you prepare for me?', 'Which referrals are waiting on information?']
+      : ['What needs attention today?', 'What did you prepare?', 'Which referrals are waiting on information?']
+    default: return physician
+      ? ['What needs my attention today?', 'Which referrals are waiting on information?', 'How do I teach you a preference, like eConsult for stable questions?']
+      : ['What needs attention today?', 'Which referrals are waiting on information?', 'What can you help with?']
+  }
+}
+
+/** The practice's agent in ONE persistent panel on every main page, with ONE conversation thread.
+ * It answers, explains and PREPARES; the backend decides what each role may do (staff can't teach)
+ * and re-validates the referral in scope against the user's own practice. Any card that changes
+ * state runs an existing endpoint only when the person clicks it. On a referral it is scoped to that
+ * referral by default, with a one-click switch to general questions. */
+function PracticeAgentDock({ status, navigate, section, scope }: { status: PilotStatus; navigate: Navigate; section: string; scope: AgentScope | null }) {
   const { user } = useAuth()
   const me = accountIdentity(status, user?.email)
   const physician = status.role === 'physician'
   const dataVersion = usePilotDataVersion()
+  const doctor = physicianLabel(status.physician_name)
+  const [general, setGeneral] = useState(false)
+  const referral = scope?.kind === 'referral' ? scope : null
+  const scoped = referral && !general ? referral : null
   const toReply = (body: AgentReplyBody | null, text: string): DockReply => body ?? { paragraphs: [text] }
   const onSend = async (text: string): Promise<DockReply> => {
     try {
-      const { reply } = await sendAssistantMessage(text, context?.referralId)
+      const { reply } = await sendAssistantMessage(text, scoped?.referralId)
       return toReply(reply.reply, reply.text)
     } catch (err) { throw new Error(errorText(err, 'I couldn’t take that in just now. Try again in a moment.')) }
   }
@@ -404,33 +441,44 @@ function PracticeAgentDock({ status, navigate, context }: { status: PilotStatus;
     const action = card.execute as AgentCardExecute | undefined
     if (!action) return
     try {
-      // Stay in place: the write notifies the app, every view re-reads the backend, and the
-      // card itself turns into "Draft created · View draft" / "Flagged for physician review".
       if (action.type === 'create_information_request') await requestInformation(action.referral_id, action.items, '')
       else if (action.type === 'escalate') await escalateReferral(action.referral_id, '')
       else if (action.type === 'open_referral_draft') { setReferralPrefill(action.draft); navigate(pilotPaths.newReferral) }
     } catch (err) { throw new Error(errorText(err, 'That didn’t work. Open the referral to try again.')) }
   }
-  const doctor = physicianLabel(status.physician_name)
-  const shared = { title: physician ? 'Your agent' : `${doctor}’s agent`,
-    placeholder: physician ? 'Ask or teach your agent…' : `Ask about a referral, or suggest something for ${doctor} to confirm…`,
-    onSend, navigate, onCard, refreshKey: dataVersion,
-    // On a referral, show only the turns asked about THIS referral; Home shows everything.
-    loadHistory: () => getAssistant().then((data) => dockMessagesFrom(context ? turnsForReferral(data.messages, context.referralId) : data.messages)) }
-  if (context) return <AgentDock {...shared} greetingAfterHistory
-    subtitle={`${context.patientName} · ${context.referralType}`}
-    greeting={`I’m looking at ${context.patientName}’s ${context.referralType} referral with you. Ask why I recommended what I did, what’s missing, or what has happened so far, or have me prepare the next step.`}
-    // Suggestions follow the referral's state: no "what's missing" prompts once nothing is
-    // missing or the referral is closed.
-    suggestions={context.closed ? ['Summarize what happened.', 'Why did you recommend this?']
-      : context.missing ? ['Why did you recommend this?', 'What’s missing?', 'Prepare a request for the missing information.', 'Summarize what happened.']
-      : ['Why did you recommend this?', 'Summarize what happened.']} />
-  return <AgentDock {...shared}
-    subtitle={`${status.practice?.name ?? 'Your practice'} · prepares, you decide`}
-    greeting={`Hi${me.firstName ? ` ${me.firstName}` : ''}. Ask me what needs attention, why I recommended something, or to prepare a request or referral draft.${physician ? ' You can also teach me how you like to work; I’ll draft it for you to confirm.' : ` If you think I should handle something differently, tell me: I’ll pass it to ${doctor} as a suggestion.`}`}
-    suggestions={physician
-      ? ['What needs my attention today?', 'Which referrals are waiting on information?', 'I prefer eConsult for stable medication questions.']
-      : ['What needs attention today?', 'Which referrals are waiting on information?', 'What can you help with?']} />
+  // One thread: every turn, each question labelled with the referral it was about.
+  // Referral names for the "About <patient>" tags are read once per panel and only re-read when a
+  // turn mentions a referral not seen yet -- not on every data change (fewer parallel requests).
+  const names = useRef(new Map<string, string>())
+  const loadHistory = () => getAssistant().then(async (data) => {
+    const unknown = data.messages.some((message) => message.context_referral_id && !names.current.has(message.context_referral_id))
+    if (unknown) {
+      const referrals = await listReferrals().catch(() => [] as ReferralSummary[])
+      names.current = new Map(referrals.map((item) => [item.id, item.patient_name]))
+    }
+    return dockMessagesFrom(data.messages).map((message, index) => {
+      const about = data.messages[index].role === 'user' ? data.messages[index].context_referral_id : null
+      return about ? { ...message, context: `About ${names.current.get(about) ?? 'a referral'}` } : message
+    })
+  })
+  const patient = scope?.kind === 'patient' ? scope : null
+  const lookingAt = scoped ? `${scoped.patientName} · ${scoped.referralType}` : patient && !general ? patient.patientName : pageLabel(section, physician, doctor)
+  const contextBar = <>
+    <span className="agent-dock-looking">Looking at: <strong>{lookingAt}</strong></span>
+    {(referral ?? patient) && <button type="button" className="text-button agent-dock-scope" aria-pressed={!general} onClick={() => setGeneral((value) => !value)}>
+      {general ? `Ask about ${(referral ?? patient)!.patientName}` : 'Ask in general'}</button>}
+  </>
+  const greeting = scoped
+    ? `I’m looking at ${scoped.patientName}’s ${scoped.referralType} referral with you. Ask why I recommended what I did, what’s missing, or what has happened so far, or have me prepare the next step.`
+    : patient && !general
+      ? `I’m looking at ${patient.patientName}’s record with you. Ask about their referrals: what’s missing, what happened, or what comes next.`
+      : `Hi${me.firstName ? ` ${me.firstName}` : ''}. Ask me what needs attention, why I recommended something, or to prepare a request or referral draft.${physician ? ' You can also teach me how you like to work; I’ll draft it for you to confirm.' : ` If you think I should handle something differently, tell me: I’ll pass it to ${doctor} as a suggestion.`}`
+  return <AgentDock key={scoped || (patient && !general) ? 'scoped' : 'general'} title={physician ? 'Your agent' : `${doctor}’s agent`}
+    subtitle={`${status.practice?.name ?? 'Your practice'} · prepares, ${physician ? 'you decide' : `${doctor} decides`}`}
+    placeholder={physician ? 'Ask or teach your agent…' : `Ask about a referral, or suggest something for ${doctor} to confirm…`}
+    greeting={greeting} greetingAfterHistory contextBar={contextBar} rememberKey="lamina.pilot.agentPanel"
+    suggestions={panelSuggestions(section, scope, general, physician, doctor)}
+    onSend={onSend} navigate={navigate} onCard={onCard} refreshKey={dataVersion} loadHistory={loadHistory} />
 }
 
 /* ------------------------------------------------------------- referrals */
@@ -778,6 +826,12 @@ function ReferralDetailPage({ id, status, navigate }: { id: string; status: Pilo
   }).catch((err) => setError(errorText(err, 'Could not load this referral'))), [id])
   useEffect(() => { void load() }, [load])
   useOnPilotDataChange(() => void load())
+  // The persistent agent panel is told which referral is on screen (scoped to it by default). Declared
+  // before any early return (hooks keep their order); null until the referral has loaded.
+  const panelOpenRequests = (detail?.information_requests ?? []).filter((request) => ['draft', 'approved', 'sent', 'partially_resolved'].includes(request.status))
+  useAgentScope(detail ? { kind: 'referral', referralId: detail.referral.id, patientName: detail.referral.patient.name,
+    referralType: detail.referral.referral_type, closed: isClosed(detail.referral.status),
+    missing: panelOpenRequests.length ? 0 : (detail.recommendation?.missing_items ?? []).length } : null)
 
   const act = async (action: () => Promise<ReferralDetail>) => {
     setBusy(true); setError('')
@@ -1052,10 +1106,6 @@ function ReferralDetailPage({ id, status, navigate }: { id: string; status: Pilo
         </details>
       </div>
     </div>
-    {/* The same practice agent, told explicitly which referral is on screen. Keyed by the
-      * referral so moving between patients never carries one patient's framing into another. */}
-    <PracticeAgentDock key={referral.id} status={status} navigate={navigate}
-      context={{ referralId: referral.id, patientName: referral.patient.name, referralType: referral.referral_type, closed, missing: openRequests.length ? 0 : missingItems.length }} />
   </main>
 }
 

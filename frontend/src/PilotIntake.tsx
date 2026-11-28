@@ -11,6 +11,7 @@ import {
 } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
+import { useAgentScope } from './agentScope.tsx'
 
 type Navigate = (path: string) => void
 type View = 'open' | 'routed' | 'dismissed'
@@ -338,6 +339,8 @@ export function PatientPage({ id, navigate }: { id: string; navigate: Navigate }
   const load = useCallback(() => { getPatient(id).then(setDetail).catch((err) => setError(errorText(err, 'Could not open this patient.'))) }, [id])
   useEffect(load, [load])
   useOnPilotDataChange(load)
+  // The persistent agent panel: "Looking at: <patient>".
+  useAgentScope(detail ? { kind: 'patient', patientName: detail.patient.name } : null)
   const act = async (action: () => Promise<PatientDetail>) => {
     setBusy(true); setError('')
     try { const next = await action(); setConfirming(null); if (next.patient.id !== id) navigate(pilotPaths.patient(next.patient.id)); else setDetail(next) }

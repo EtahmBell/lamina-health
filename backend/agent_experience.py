@@ -180,14 +180,14 @@ def deterministic_portrait(
     if persona_id == "lucy":
         portrait = (
             "Primary care physician in Oakland focused on coordinating specialty care. "
-            "Your agent understands that progressive renal dysfunction often shifts "
+            "Your agent represents that progressive renal dysfunction often shifts "
             "resistant-hypertension referrals toward nephrology and that persistent iron "
             "deficiency without source evaluation generally starts with gastroenterology."
         )
     elif persona_id == "iain":
         portrait = (
             "Nephrologist in Oakland with interests in proteinuric CKD, cardiorenal disease, "
-            "and difficult-to-control blood pressure in CKD. Your agent understands your "
+            "and difficult-to-control blood pressure in CKD. Your agent represents your "
             "preferred CKD workup and the situations that make resistant hypertension a good "
             "fit for your practice."
         )

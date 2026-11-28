@@ -53,7 +53,7 @@ test('staff read the physician’s agent in the third person', () => {
   // rewriting of stored sentences): the page shows `text`, flagging older physician wording.
   assert.doesNotMatch(source('pilotState.ts'), /export function thirdPerson/)
   assert.match(pilot, /\{item\.text \?\? item\.statement\}\{item\.worded_for_physician &&/)
-  assert.match(pilot, /placeholder: physician \? 'Ask or teach your agent…' : `Ask about a referral, or suggest something for \$\{doctor\} to confirm…`/)
+  assert.match(pilot, /placeholder=\{physician \? 'Ask or teach your agent…' : `Ask about a referral, or suggest something for \$\{doctor\} to confirm…`\}/)
   assert.match(agent, /`Suggest how \$\{doctor\}’s agent should handle referrals\./)
   assert.doesNotMatch(agent, /Only the physician can teach the agent or confirm what it learned/, 'no contradictory Train intro')
 })

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web patients, chat in the centre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <header style="border-bottom: 1px solid #E4E0D8; background: #FBFAF7">
+    <div style="max-width: 1280px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M4 8h16M4 12h16M6 16h12"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 22px">lamina</span>
+      </div>
+      <nav style="display: flex; gap: 22px; flex-grow: 1; font-size: 14px">
+        <a href="WebHomeV3.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Home</a>
+        <a href="#" style="text-decoration: none; font-weight: 600; color: #1C2430; border-bottom: 2px solid #34475B; padding: 6px 0">Patients</a>
+        <a href="WebActivityV3.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: #E8ECF0; color: #34475B; font-size: 12px">2</span></a>
+      </nav>
+      <span style="font-size: 12px; color: #5A6270">Synthetic demo · no PHI</span>
+      <button aria-label="Profile, your agent and settings" style="width: 36px; height: 36px; border-radius: 50%; border: none; background: #34475B; color: #FFFFFF; font-size: 13px; font-weight: 600">LS</button>
+    </div>
+  </header>
+
+  <div style="max-width: 1280px; margin: 0 auto; padding: 48px 32px 64px; display: flex; flex-wrap: wrap; gap: 48px; justify-content: center">
+    <main style="flex: 999 1 560px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 28px">
+      <div>
+        <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 46px; line-height: 1.1">Patients</h1>
+        <p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 22px; line-height: 1.45">Eleven patients in motion. <span style="color: #5A6270">One needs you, three are waiting on someone else, and charts stay in your EHR.</span></p>
+      </div>
+
+      <section style="background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 22px; padding: 18px 20px 14px; box-shadow: 0 1px 2px rgba(28,36,48,0.04)">
+        <label for="pv3-ask" style="display: flex; gap: 10px; align-items: center; font-size: 13px; color: #5A6270; margin-bottom: 4px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Find or ask about a patient</label>
+        <input id="pv3-ask" placeholder="A name, a problem, or a question like “who's waiting on cardiology?”" style="width: 100%; box-sizing: border-box; border: none; outline: none; font-size: 18px; padding: 6px 0; font-family: inherit; color: #1C2430; background: transparent">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px">
+          <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 13px">The woman with iron deficiency last month</button>
+          <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 13px">Who's waiting on a specialist?</button>
+          <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 13px">Who hasn't been referred yet?</button>
+        </div>
+      </section>
+
+      <section>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px">
+          <button style="padding: 6px 13px; border-radius: 999px; border: none; background: #34475B; color: #FFFFFF; font-size: 13px">All · 11</button>
+          <button style="padding: 6px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #34475B; font-size: 13px">Needs you · 1</button>
+          <button style="padding: 6px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #34475B; font-size: 13px">Waiting on others · 3</button>
+          <button style="padding: 6px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #34475B; font-size: 13px">Seen recently</button>
+        </div>
+        <div style="border-top: 1px solid #E4E0D8">
+          <sc-for list="{{patients}}" as="p" hint-placeholder-count="6">
+            <a href="#" style="display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; padding: 16px 0; border-bottom: 1px solid #E4E0D8; text-decoration: none; color: #1C2430">
+              <span style="width: 40px; height: 40px; border-radius: 50%; background: #EAE5DC; color: #3E4652; display: flex; align-items: center; justify-content: center; font-family: Newsreader, Georgia, serif; font-size: 15px; flex-shrink: 0">{{p.initials}}</span>
+              <span style="flex: 1 1 260px; min-width: 0">
+                <span style="display: block; font-size: 16px; font-weight: 500">{{p.name}} <span style="font-weight: 400; color: #5A6270; font-size: 14px">· {{p.age}}</span></span>
+                <span style="display: block; font-size: 14px; color: #5A6270; margin-top: 2px">{{p.problem}}</span>
+              </span>
+              <span style="flex: 0 1 220px; min-width: 0; font-size: 14px">
+                <span style="display: block; font-weight: 500; color: #34475B">{{p.status}}</span>
+                <span style="display: block; color: #5A6270; font-size: 13px; margin-top: 2px">{{p.next}}</span>
+              </span>
+            </a>
+          </sc-for>
+        </div>
+      </section>
+    </main>
+
+    <aside style="flex: 1 1 260px; min-width: 0; max-width: 320px; display: flex; flex-direction: column; gap: 28px; padding-top: 6px">
+      <section>
+        <h2 style="margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600">Needs you</h2>
+        <a href="#" style="display: block; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 12px; padding: 12px 14px; text-decoration: none; color: #1C2430"><span style="display: block; font-size: 14px; font-weight: 500">Tonjit Askarov</span><span style="display: block; font-size: 13px; color: #5A6270; margin-top: 2px">Referral options ready · Review</span></a>
+      </section>
+      <section style="border-top: 1px solid #E4E0D8; padding-top: 20px">
+        <h2 style="margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600">Coming up</h2>
+        <div style="display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Marcus Chen · cardiology</span><span style="color: #5A6270">Dec 9</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Jordan Lee · nephrology</span><span style="color: #5A6270">Booking</span></div>
+        </div>
+      </section>
+      <section style="border-top: 1px solid #E4E0D8; padding-top: 20px">
+        <h2 style="margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600">Recently viewed</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+          <a href="#" style="text-decoration: none; color: #3E4652">Maria Santos</a>
+          <a href="#" style="text-decoration: none; color: #3E4652">Jordan Lee</a>
+        </div>
+      </section>
+    </aside>
+  </div>
+  <sc-if value="{{docked}}" hint-placeholder-val="{{ false }}">
+    <div style="position: fixed; left: 0; right: 0; bottom: 24px; display: flex; justify-content: center; padding: 0 24px; pointer-events: none">
+      <div style="pointer-events: auto; width: 100%; max-width: 680px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 18px; box-shadow: 0 6px 20px rgba(28,36,48,0.12)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+        <input aria-label="Ask about your patients…" placeholder="Ask about your patients…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; font-size: 15px; font-family: inherit; background: transparent; color: #1C2430; padding: 8px 0">
+        <button aria-label="Send" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: #34475B; color: #FFFFFF; font-size: 17px">↑</button>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+componentDidMount() {
+this.onScroll = () => {
+const d = window.scrollY > 320;
+if (d !== Boolean(this.state && this.state.docked)) this.setState({ docked: d });
+};
+window.addEventListener('scroll', this.onScroll, { passive: true });
+}
+componentWillUnmount() {
+window.removeEventListener('scroll', this.onScroll);
+}
+renderVals() {
+return {
+docked: Boolean(this.state && this.state.docked),
+patients: [
+{ initials: 'TA', name: 'Tonjit Askarov', age: 52, problem: 'Worsening type 2 diabetes despite escalation', status: 'Needs you', next: 'Referral options ready' },
+{ initials: 'JL', name: 'Jordan Lee', age: 62, problem: 'Resistant hypertension, declining kidney function', status: 'Referred to Dr. Jung', next: 'Waiting on UPCR from the lab' },
+{ initials: 'MS', name: 'Maria Santos', age: 54, problem: 'Iron-deficiency anaemia despite oral iron', status: 'Not referred yet', next: 'Your agent can prepare options' },
+{ initials: 'MC', name: 'Marcus Chen', age: 71, problem: 'Recurrent unexplained syncope', status: 'Booked', next: 'Cardiology, Dec 9 · confirmed' },
+{ initials: 'PS', name: 'Priya Shah', age: 55, problem: 'Uncontrolled diabetes with endocrine question', status: 'Agent consulting', next: 'Options expected today' },
+{ initials: 'DK', name: 'Daniel Kim', age: 47, problem: 'Thyroid nodule, 1.8 cm on ultrasound', status: 'Seen Nov 18', next: 'No action needed' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

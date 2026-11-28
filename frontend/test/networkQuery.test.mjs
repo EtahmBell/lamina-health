@@ -39,13 +39,6 @@ test('a physician-agent result offers a neutral Ask agent and View profile, neve
   assert.doesNotMatch(networkQuery, /Ask her\/his agent/)
 })
 
-test('a directly relevant post grounds its physician\'s result with View source in Feed, using the real post id', () => {
-  const card = slice(networkQuery, 'function PhysicianAgentResultCard', 'export function AskNetworkCard')
-  assert.match(card, /\(match\.grounded_in \?\? \[\]\)\.map\(\(post\) =>/)
-  assert.match(card, /onClick=\{\(\) => onViewInFeed\(post\.post_id\)\}>View source in Feed/)
-  assert.doesNotMatch(networkQuery, /function BroadcastResultCard/)
-})
-
 test('Ask Their Agent reuses a right-side drawer, never navigating away from the page', () => {
   const modal = slice(engagement, 'export function NetworkAskAgentModal', 'return <ModalPortal>')
   assert.match(engagement, /className="post-flow-overlay drawer-overlay"/)
@@ -57,28 +50,6 @@ test('the drawer shows a restrained "Grounded in" list and never hidden chain-of
   assert.match(modal, /groundedIn && groundedIn\.length > 0/)
   assert.match(modal, /<p className="section-label">Grounded in<\/p>/)
   assert.doesNotMatch(engagement, /chain.of.thought|reasoning_trace|scratchpad/i)
-})
-
-test('Colleagues keeps its existing layout and gains a restrained right rail, never a giant hero banner', () => {
-  const tab = slice(physicianNetwork, 'export function MyNetworkTab', 'function PhysicianProfilePage')
-  assert.match(tab, /<div className="network-colleagues-layout">/)
-  assert.match(tab, /<ActiveNetworkRail navigate=\{navigate\} perspective=\{perspective\} onViewInFeed=\{/)
-  // The existing hero/suggestions/roster content is still rendered, not replaced.
-  assert.match(tab, /<NetworkHero onAdd=\{/)
-  assert.match(tab, /Most connected in your network/)
-})
-
-test('"View in Feed" switches the Network tab to Feed and clears focus after use, never a separate detail route', () => {
-  const page = slice(physicianNetwork, 'export function PhysicianNetworkPage', '/** UX polish pass, Part A/B')
-  assert.match(page, /const viewInFeed = \(postId: string\) => \{ setFocusPostId\(postId\); selectTab\('feed'\) \}/)
-  assert.doesNotMatch(app, /function FeedPostDetailPage|\/feed\/:postId/)
-})
-
-test('the focused Feed post gets a one-shot subtle highlight, scrolled into view, then normal Feed behavior resumes', () => {
-  const feedTab = slice(engagement, 'export function NetworkFeedTab', 'function questionSource')
-  assert.match(feedTab, /scrollIntoView\(\{ behavior: 'smooth', block: 'center' \}\)/)
-  assert.match(feedTab, /window\.setTimeout\(\(\) => onFocused\?\.\(\), 2600\)/)
-  assert.match(feedTab, /focused=\{item\.id === focusPostId\}/)
 })
 
 test('no new top-level navigation item was introduced for this pass', () => {

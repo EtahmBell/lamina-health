@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lamina web conversation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <header style="max-width: 1280px; margin: 0 auto; padding: 18px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M4 8h16M4 12h16M6 16h12"/></svg>
+      <span style="font-family: Newsreader, Georgia, serif; font-size: 22px">lamina</span>
+    </div>
+    <nav style="display: flex; gap: 22px; flex-grow: 1; font-size: 14px">
+      <a href="WebHome.dc.html" style="text-decoration: none; font-weight: 600; color: #1C2430; border-bottom: 2px solid #34475B; padding: 6px 0">Home</a>
+      <a href="#" style="text-decoration: none; color: #5A6270; padding: 6px 0">Patients</a>
+      <a href="#" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity</a>
+    </nav>
+    <a href="WebHome.dc.html" style="font-size: 14px; text-decoration: none">New task</a>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 16px 32px 40px; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+    <section style="flex: 999 1 560px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 24px; font-size: 16px; line-height: 1.6">
+      <div style="align-self: flex-end; max-width: 75%; background: #E8ECF0; border-radius: 20px 20px 4px 20px; padding: 12px 18px">Show me the referral that needs me.</div>
+
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <p style="margin: 0; color: #3E4652">This is <strong style="color: #1C2430">Priya Shah</strong>, referred by Dr. Okafor for a 3.4 cm adrenal incidentaloma. Your rules accept incidentalomas under 3 cm, so I didn't decide it for you. The evidence is on the right, each line linked to its source.</p>
+        <p style="margin: 0; color: #3E4652">One thing is missing: no dexamethasone suppression test.</p>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button style="padding: 10px 16px; border-radius: 12px; border: none; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500">Accept — ask Maria for the dex test</button>
+          <button style="padding: 10px 16px; border-radius: 12px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px">Suggest a redirect</button>
+          <button style="padding: 10px 16px; border-radius: 12px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px">Open in my EHR ↗</button>
+        </div>
+      </div>
+
+      <div style="align-self: flex-end; max-width: 75%; background: #E8ECF0; border-radius: 20px 20px 4px 20px; padding: 12px 18px">Accept. And remember I take these up to 4 cm.</div>
+
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <p style="margin: 0; color: #3E4652">Done. Priya is accepted, and the dex test request is in Maria's queue.</p>
+        <div style="background: #FBFAF7; border: 1px dashed #CFCAC0; border-radius: 16px; padding: 16px 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+          <div style="flex: 1 1 300px; min-width: 0">
+            <div style="font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #5A6270; font-weight: 600">Proposed change to how I represent you</div>
+            <div style="font-size: 15px; margin-top: 4px">Adrenal incidentaloma: accept up to <strong>4 cm</strong> (was 3 cm)</div>
+          </div>
+          <button style="padding: 8px 16px; border-radius: 999px; border: none; background: #34475B; color: #FFFFFF; font-size: 13px">Confirm</button>
+          <button style="padding: 8px 16px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 13px">Not now</button>
+        </div>
+      </div>
+
+      <div style="margin-top: 12px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 22px; padding: 10px 10px 10px 20px; display: flex; align-items: center; gap: 12px">
+        <label for="wc-ask" style="position: absolute; left: -9999px">Message Lamina</label>
+        <input id="wc-ask" placeholder="Reply or give a task…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; font-size: 16px; font-family: inherit; background: transparent; color: #1C2430">
+        <button aria-label="Send" style="width: 42px; height: 42px; border-radius: 50%; border: none; background: #34475B; color: #FFFFFF; font-size: 18px">↑</button>
+      </div>
+    </section>
+
+    <aside aria-label="Referral evidence" style="flex: 1 1 340px; min-width: 0; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div>
+        <div style="font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #5A6270; font-weight: 600">Referral · Nov 27</div>
+        <h2 style="margin: 6px 0 2px; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">Priya Shah, 58</h2>
+        <p style="margin: 0; font-size: 14px; color: #5A6270">From Dr. Okafor · “Surgery, or surveillance?”</p>
+      </div>
+      <div style="display: flex; flex-direction: column; font-size: 14px">
+        <div style="display: flex; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid #EEEAE3"><span>CT: 3.4 cm, 8 HU</span><a href="#" style="font-size: 13px">CT report ↗</a></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid #EEEAE3"><span>Plasma metanephrines normal</span><a href="#" style="font-size: 13px">Lab, Nov 20 ↗</a></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid #EEEAE3"><span>Potassium 4.1</span><a href="#" style="font-size: 13px">Lab, Nov 20 ↗</a></div>
+        <div style="display: flex; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid #EEEAE3; color: #5A6270"><span>Dexamethasone test</span><span style="font-size: 13px">Missing</span></div>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #5A6270; line-height: 1.5">Checked against your rule “Adrenal incidentaloma, v2”. Nothing here is sent anywhere until you or Maria act.</p>
+    </aside>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

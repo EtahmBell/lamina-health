@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mobile patients</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#1C2430}a:hover{color:#34475B}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1100px; box-sizing: border-box; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 10px; padding: 18px 20px 14px; border-bottom: 1px solid #E4E0D8">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M4 8h16M4 12h16M6 16h12"/></svg>
+    <span style="font-family: Newsreader, Georgia, serif; font-size: 22px; flex-grow: 1">lamina</span>
+    <button aria-label="Your agent and profile" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+  </header>
+
+  <main style="flex: 1 1 auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px">
+    <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 30px">Patients</h1>
+    <label for="mp-find" style="position: absolute; left: -9999px">Find a patient</label>
+    <input id="mp-find" placeholder="Search name or problem…" style="border: 1px solid #DAD5CB; border-radius: 12px; padding: 13px 14px; font-size: 15px; font-family: inherit; background: #FFFFFF; color: #1C2430">
+    <div style="display: flex; gap: 6px; overflow-x: auto">
+      <button style="padding: 7px 13px; border-radius: 999px; border: none; background: #34475B; color: #FFFFFF; font-size: 13px; white-space: nowrap">All</button>
+      <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #34475B; font-size: 13px; white-space: nowrap">Needs you · 1</button>
+      <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #34475B; font-size: 13px; white-space: nowrap">Waiting · 3</button>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{patients}}" as="p" hint-placeholder-count="5">
+        <a href="#" style="display: flex; gap: 12px; align-items: flex-start; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 14px; padding: 14px; text-decoration: none; color: #1C2430">
+          <span style="width: 40px; height: 40px; border-radius: 50%; background: #EAE5DC; color: #3E4652; display: flex; align-items: center; justify-content: center; font-family: Newsreader, Georgia, serif; font-size: 15px; flex-shrink: 0">{{p.initials}}</span>
+          <span style="flex: 1 1 auto; min-width: 0">
+            <span style="display: block; font-size: 15px; font-weight: 600">{{p.name}}</span>
+            <span style="display: block; font-size: 13px; color: #5A6270; margin-top: 2px">{{p.problem}}</span>
+            <span style="display: block; font-size: 13px; color: #34475B; margin-top: 6px; font-weight: 500">{{p.status}}</span>
+          </span>
+        </a>
+      </sc-for>
+    </div>
+  </main>
+
+  <div style="padding: 10px 16px 12px; border-top: 1px solid #E4E0D8; background: #F6F4EF">
+    <div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 14px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+      <input aria-label="Ask about your patients…" placeholder="Ask about your patients…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; font-size: 15px; font-family: inherit; background: transparent; color: #1C2430">
+      <a href="MobileChat.dc.html" aria-label="Send" style="width: 40px; height: 40px; border-radius: 50%; background: #34475B; color: #FFFFFF; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 18px">↑</a>
+    </div>
+  </div>
+
+  <nav style="border-top: 1px solid #E4E0D8; background: #FBFAF7; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px 8px 22px">
+    <a href="MobileHome.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #5A6270; font-size: 13px; padding: 6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/></svg>Home</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #1C2430; font-size: 13px; font-weight: 600; padding: 6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C2430" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c.8-3.5 3.2-5 6-5s5.2 1.5 6 5M15 15c2.5 0 4.6 1.3 5.5 4"/></svg>Patients</a>
+    <a href="MobileActivity.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: #5A6270; font-size: 13px; padding: 6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M7 14l3-3 3 3 4-5"/></svg>Activity</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+patients: [
+{ initials: 'TA', name: 'Tonjit Askarov, 52', problem: 'Worsening type 2 diabetes', status: 'Needs you · options ready' },
+{ initials: 'JL', name: 'Jordan Lee, 62', problem: 'Resistant hypertension, declining kidney function', status: 'Referred · waiting on labs' },
+{ initials: 'MS', name: 'Maria Santos, 54', problem: 'Iron-deficiency anaemia despite oral iron', status: 'Not referred yet' },
+{ initials: 'MC', name: 'Marcus Chen, 71', problem: 'Recurrent unexplained syncope', status: 'Cardiology booked Dec 9' },
+{ initials: 'PS', name: 'Priya Shah, 55', problem: 'Uncontrolled diabetes', status: 'Agent consulting' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

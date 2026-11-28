@@ -21,8 +21,12 @@ test('a referral dock shows only turns asked from that referral, never another p
   assert.deepEqual(turnsForReferral(messages, 'ref_gamma').map((m) => m.id), ['5', '6'])
   assert.deepEqual(turnsForReferral(messages, 'ref_alpha').map((m) => m.id), ['1', '2'])
   assert.deepEqual(turnsForReferral(messages, 'ref_none'), [])
+  // Run 5: the panel shows ONE thread everywhere; each question carries "About <patient>" so a turn
+  // about another patient is visibly labelled rather than hidden. The scoped question still sends
+  // only the on-screen referral id (re-validated server-side).
   const dock = slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals')
-  assert.match(dock, /context \? turnsForReferral\(data\.messages, context\.referralId\) : data\.messages/, 'Home keeps the full history')
+  assert.match(dock, /context: `About \$\{names\.current\.get\(about\) \?\? 'a referral'\}`/)
+  assert.match(dock, /sendAssistantMessage\(text, scoped\?\.referralId\)/)
 })
 
 test('an empty practice is told plainly that rules come first', () => {

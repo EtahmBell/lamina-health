@@ -430,7 +430,7 @@ export function AgentDock({ navigate, persona = 'lucy' }: { navigate: Navigate; 
   return <aside className="agent-dock" aria-label="Ask your agent">
     <div className="agent-dock-head">
       <AgentOrb />
-      <div className="agent-dock-who">Your agent<span>{config.agentName} · knows your patients and referrals</span></div>
+      <div className="agent-dock-who">Your agent<span>{config.agentName} · represents you · prepares, you decide</span></div>
       <button className="agent-dock-toggle" onClick={() => setOpen(false)} aria-label="Collapse conversation" aria-expanded={true} title="Collapse">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" /><line x1="10" y1="2.5" x2="10" y2="13.5" /><path d="M5.5 6 L7.25 8 L5.5 10" /></svg>
       </button>

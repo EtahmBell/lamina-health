@@ -43,15 +43,18 @@ test('pilot nav is the demo general physician nav plus Intake: Home, For you, In
   }
 })
 
-test('Network uses the demo page structure and shows no fictional colleagues or connections', () => {
-  for (const cls of ['physician-directory-page', 'directory-hero', 'network-hero', 'network-colleagues-layout', 'network-section-title', 'lam-row connection-row', 'active-network-rail']) assert.ok(network.includes(cls), cls)
-  // Only real pilot data: the practice's own referrals. No demo roster, suggestions, or network API.
-  for (const forbidden of ['getAgentNetwork', 'addNetworkMember', 'searchProviders', 'CURATED_SUGGESTIONS', 'Add a colleague', 'Ask their agent', '/api/workspace', 'demoIdentity', 'PhysicianNetwork', 'Engagement', 'localStorage']) {
+test('Network is a colleague directory from real records only, with no fictional colleagues or connections', () => {
+  for (const cls of ['network-directory', 'network-toolbar', 'network-specialty', 'network-colleague', 'network-lamina-status', 'network-directory-rail']) assert.ok(network.includes(cls), cls)
+  // Run 5: real data only -- colleagues added by NPI (NPPES) and clinicians who referred patients.
+  // No demo roster, suggestions, feed, demo network API or browser storage.
+  for (const forbidden of ['getAgentNetwork', 'addNetworkMember', 'searchProviders', 'CURATED_SUGGESTIONS', 'Suggested', 'Feed', 'NetworkGlobe', '/api/workspace', 'demoIdentity', 'PhysicianNetwork', 'Engagement', 'localStorage']) {
     assert.ok(!network.includes(forbidden), `Network references ${forbidden}`)
   }
-  assert.match(network, /listReferrals\(\)/)
-  assert.match(network, /not Lamina network connections/)
-  assert.match(network, /\{physician && <button className="button-primary" onClick=\{\(\) => navigate\(pilotPaths\.publicProfile\)\}/, 'public-profile action is physician-only')
+  assert.match(network, /getNetwork\(\)/)
+  assert.match(network, /Lamina never connects, suggests or posts on your behalf/)
+  // "Ask their agent" only for a colleague whose practice has a PUBLISHED Lamina page.
+  assert.match(network, /colleague\.lamina\.status === 'public_page' && colleague\.lamina\.slug\s*&& <button className="button-secondary" onClick=\{\(\) => navigate\(`\/p\/\$\{colleague\.lamina\.slug\}`\)\}/)
+  assert.match(network, /\{physician && <button className="text-button" onClick=\{\(\) => navigate\(pilotPaths\.publicProfile\)\}/, 'public-profile action is physician-only')
 })
 
 test('physician-only destinations and controls are hidden for staff, never shown disabled', () => {
@@ -60,7 +63,7 @@ test('physician-only destinations and controls are hidden for staff, never shown
   // Step 15: the conversational agent is for every member; teaching stays physician-only
   // server-side, and the dock only offers the teaching prompt to physicians.
   assert.match(pilot, /section="home" agentDock>/)
-  assert.match(pilot, /suggestions=\{physician\s*\? \[[^\]]*eConsult/)
+  assert.match(slice(pilot, 'function panelSuggestions', 'function PracticeAgentDock'), /default: return physician\s*\? \[[^\]]*eConsult/)
   assert.match(pilot, /physician && canUse\(actions, 'accept'\)/)
   const profile = slice(pilot, 'function ProfilePage')
   // Step 17 follow-up: team and practice management belong to practice admins (a physician
@@ -102,13 +105,16 @@ test('Patients and referral detail reuse the demo Patients worklist and Patient 
 })
 
 test('My Agent follows the demo Overview order with real data only', () => {
+  // Run 5 hierarchy (pilot and demo): status -> how it represents you -> learned / open questions -> entry points.
   const overview = slice(agent, 'function AgentOverview', 'function PracticeRepresentation')
-  const order = ['<TrainingReminderBand', 'agent-portrait-card', 'Your agent at work', 'What your agent learned this week', 'How your agent currently represents your practice']
+  const order = ['agent-activity-line', 'How your agent currently represents you', 'Learned recently, and open questions', 'agent-entry-points']
   const positions = order.map((marker) => overview.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
-  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'sections in the demo order')
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'sections in the run-5 order')
+  assert.doesNotMatch(overview, /TrainingReminderBand|agent-portrait-card/)
   assert.match(agent, /className="page-shell agent-page pilot-agent-page"/)
-  assert.match(agent, /<AgentAvatar tone="copper" \/>/)
+  assert.match(agent, /<span className="agent-identity-mark" aria-hidden="true"><span className="brand-symbol"><img src=\{laminaLogo\} alt="" \/><\/span><\/span>/)
+  assert.doesNotMatch(agent, /AgentAvatar/)
 })
 
 test('shared pilot UI stays data-free and free of demo modules and client storage', () => {

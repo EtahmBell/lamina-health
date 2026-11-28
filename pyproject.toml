@@ -58,3 +58,4 @@ line-length = 100
 "tests/test_document_storage.py" = ["F811"]
 "tests/test_database_postgres.py" = ["F811"]
 "tests/test_intake_pipeline.py" = ["F811"]
+"tests/test_pilot_network.py" = ["F811"]

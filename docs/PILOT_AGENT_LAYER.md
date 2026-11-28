@@ -97,3 +97,35 @@ Not verified in a browser: the remaining manual staff UI checks (that staff neve
 controls on every screen, the staff invitation sign-up → email confirmation → `/me/join` redirect
 round trip, and staff document upload through the UI). These are covered at the API layer only.
 Email-confirmation redirects also depend on the Supabase project's Redirect URLs allow-list.
+
+## Run 5 — Network directory and the persistent agent panel
+
+**Network (`backend/pilot/network.py`, migration `0004_practice_colleagues`).** A colleague directory
+built only from real records, grouped by specialty:
+
+- *Added colleagues*: a member adds a physician by NPI (`POST /api/me/practice/network/colleagues`,
+  `{"npi": "<10 digits>"}`; rate limited 30 per 10 minutes). Name, specialty and location come from the
+  NPPES registry (identity discovery, not credentialing). An invalid NPI is 422, an unknown NPI 404,
+  a duplicate 409. `DELETE /api/me/practice/network/colleagues/{id}` soft-deletes (`removed_by`,
+  `removed_at`). Events: `network_colleague_added`, `network_colleague_removed`.
+- *Referring clinicians*: derived from the practice's own `intake_referrals.sender_json`, with the
+  count as provenance ("Referred 3 patients to your practice"). Their specialty is usually unknown and
+  says so.
+- *Lamina status*: `public_page` only when the colleague has an active claim, an active physician
+  membership and a **published** public page; then "Ask their agent" opens `/p/<slug>` (the public,
+  snapshot-only agent). Otherwise `none` / `unknown`. Lamina never connects, suggests or posts on
+  anyone's behalf, and there is no feed (AGENTS.md).
+
+`GET /api/me/practice/network` returns `{groups: [{specialty, colleagues: [...]}], count}`; each
+colleague has `kind`, `name`, `npi`, `specialty`, `location`, `provenance[]`, `lamina{status, slug}`,
+`removable`.
+
+**Agent panel (`frontend/src/agentScope.tsx`, `PracticeAgentDock` in `Pilot.tsx`).** The shell renders
+ONE panel on Home, For you, Patients, patient and referral detail, Network and Your Agent. Pages declare
+what is on screen with `useAgentScope(...)`; the panel shows "Looking at: …". On a referral it is scoped
+to that referral by default (questions carry its id, re-validated server-side) with a one-click switch
+to general questions. The thread is the practice assistant's single history; questions asked about a
+referral are labelled "About <patient>". Suggestion chips are page-aware (2–4) and worded per role
+(staff see the physician's agent in the third person). The only browser storage is the panel's
+open/closed state (`lamina.pilot.agentPanel` = `open` | `closed`); never conversation text or patient
+data. "Test" on Your Agent opens the panel with a prompt ready; it is never sent automatically.

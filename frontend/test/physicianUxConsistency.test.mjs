@@ -31,29 +31,9 @@ test('Saruhashi, Chen, and Iain all render the ONE shared Network page -- no ide
   assert.doesNotMatch(specialist, /function SpecialistNetworkPage|function SpecialistMyNetworkTab/)
 })
 
-test('the shared page has Colleagues and Feed tabs and defaults to Colleagues', () => {
-  const page = sharedPage()
-  assert.match(page, /<NetworkTabs tab=\{tab\} onSelect=\{selectTab\} \/>/)
-  assert.match(page, /useState<NetworkTab>\(tabParam === 'feed' \? 'feed' : 'my-network'\)/)
-  assert.match(page, /<MyNetworkTab navigate=\{navigate\} perspective=\{perspective\} onViewInFeed=\{viewInFeed\} \/>/)
-  assert.match(page, /<NetworkFeedTab personaId=\{perspective\}/)
-})
-
-test('every physician gets Grow your Lamina network, Add a colleague, suggestions, and Ask the Network through the same components', () => {
-  const tab = colleagues()
-  assert.match(tab, /<NetworkHero onAdd=\{\(\) => setAddOpen\(true\)\} \/>/)
-  assert.match(tab, /<SuggestedConnections suggestions=\{suggestions\} navigate=\{navigate\} perspective=\{perspective\}/)
-  assert.match(tab, /<ActiveNetworkRail navigate=\{navigate\} perspective=\{perspective\}/)
-  assert.match(tab, /<AddColleagueModal navigate=\{navigate\} perspective=\{perspective\}/)
-  assert.match(network, /<h2>Grow your Lamina network\.<\/h2>/)
-  assert.match(slice(network, 'function SuggestedConnections', 'function AddColleagueModal'), /<SuggestedConnectionCard/)
-  assert.match(networkQuery, /<AskNetworkCard navigate=\{navigate\} perspective=\{perspective\}/)
-})
-
 test('physician identity changes data only: the roster, suggestions, routes, and patient context -- never the layout', () => {
   assert.match(colleagues(), /getAgentNetwork\(perspective\)/)
-  assert.match(network, /const CURATED_SUGGESTIONS: Record<DemoPhysicianPerspective, SuggestedConnection\[\]> = \{/)
-  for (const perspective of ['lucy:', 'chen:', 'iain:']) assert.ok(slice(network, 'const CURATED_SUGGESTIONS', '/** Real, consultation-derived').includes(perspective))
+  assert.doesNotMatch(network, /CURATED_SUGGESTIONS|SuggestedConnection/, 'run 5: no agent-suggested people')
   assert.match(network, /export const networkBasePath = \(perspective: DemoPhysicianPerspective\)/)
   assert.doesNotMatch(colleagues(), /perspective === '(chen|lucy|iain)'/, 'no identity branches inside the shared Colleagues layout')
   assert.match(networkQuery, /const askablePatients = \(perspective: DemoPhysicianPerspective\)/)

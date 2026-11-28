@@ -48,11 +48,6 @@ test('Iain\'s sidebar "My Agent" anchor renders the unified copper AgentAvatar; 
   assert.ok(app.includes("{ id: 'chen-agent', title: 'Your Agent', icon: <AgentNavIcon />, path: '/chen/agent?tab=overview' }"))
 })
 
-test('Lucy reaches her agent through the "Your Agent" primary nav item (physician-agent home pass), and the My Agent hero keeps the default AgentAvatar, implicitly blue', () => {
-  assert.ok(app.includes("{ id: 'agent', title: 'Your Agent', icon: <AgentNavIcon />, path: '/agent?tab=overview' }"))
-  assert.match(app, /<div className="agent-hero-mark"><AgentAvatar \/><\/div>/)
-})
-
 /* ---------------------------------------------------------- My Agent hero */
 
 test('Iain\'s My Agent hero now uses the unified copper AgentAvatar instead of the generic NetworkMark logo', () => {
@@ -63,10 +58,6 @@ test('Iain\'s My Agent hero now uses the unified copper AgentAvatar instead of t
 test('Chen\'s My Agent hero now uses the unified copper AgentAvatar instead of the generic LaminaMark logo', () => {
   const hero = slice(referralSource, 'export function ChenAgentPage', 'export function ChenNetworkPage')
   assert.match(hero, /<div className="agent-hero-mark"><AgentAvatar tone=\{agentTone\('chen'\)\} \/><\/div>/)
-})
-
-test('Lucy\'s My Agent hero is unchanged', () => {
-  assert.match(app, /<section className="agent-hero"><div className="agent-hero-mark"><AgentAvatar \/><\/div>/)
 })
 
 /* -------------------------------------------------------------------- Test tab */
@@ -86,11 +77,6 @@ test('ChatMessageBubble accepts and renders the passed-in tone, never its own ha
 })
 
 /* -------------------------------------------------------- identity consistency */
-
-test('Dr. Iain Jung\'s agent-authored feed post is now copper, matching his own sidebar/My Agent tone -- no more mismatched blue', () => {
-  assert.doesNotMatch(engagement, /name: "Dr\. Iain Jung's Agent"[\s\S]{0,400}agentTone: 'blue'/)
-  assert.match(engagement, /representedPhysicianName: 'Dr\. Iain Jung', agentTone: 'copper'/)
-})
 
 test('the hash-based toneForAgent rotation (for feed/chat-rail contexts showing many different physicians at once) is untouched -- a separate, already-coherent mechanism', () => {
   assert.match(engagement, /const CHAT_AVATAR_TONES: AgentAvatarTone\[\] = \['blue', 'copper-light', 'blue-light', 'copper'\]/)

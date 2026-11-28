@@ -7,25 +7,10 @@ const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
 const network = readFileSync(new URL('../src/PhysicianNetwork.tsx', import.meta.url), 'utf8')
 const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
 const slice = (source, from, to) => source.slice(source.indexOf(from), source.indexOf(to))
-const directory = () => slice(network, 'function NetworkHero', 'export function PhysicianProfilePage')
+const directory = () => slice(network, 'function AddColleagueModal', 'export function PhysicianProfilePage')
 const profile = () => slice(app, 'function SettingsPage', 'function UnfinishedPatient')
 
 /* ---------------------------------------------------------- network hero */
-
-test('the network page leads with a hero, then relationships ranked by connection; the visualization is gone entirely, not merely collapsed (Dashboard+Network polish pass)', () => {
-  assert.match(directory(), /Grow your Lamina network/)
-  assert.match(directory(), /rankedNetworkList\(network\)/)
-  assert.match(directory(), /Most connected in your network/)
-  assert.doesNotMatch(directory(), /Network visualization|network-visual-section|NetworkGraph|AgentDetail|network-specialty-group/)
-})
-
-test('physicians are ranked by connection strength, not grouped by specialty', () => {
-  assert.match(directory(), /top\.map\(\(member\) => <ConnectionRow/)
-  assert.match(directory(), /rest\.map\(\(member\) => <ConnectionRow/)
-  const row = slice(network, 'function ConnectionRow', 'function NetworkHero')
-  assert.match(row, /connectionLine\(member\)/)
-  assert.doesNotMatch(row, /member\.consultationCount\b.*(?:times|time)/, 'the row uses connectionLine, not an inline literal count')
-})
 
 test('the redundant Recently consulted block is gone and marketing copy with it', () => {
   assert.doesNotMatch(network, /Care moves through agents/)

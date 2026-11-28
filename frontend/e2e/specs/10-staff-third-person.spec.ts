@@ -6,7 +6,7 @@ test('staff see Your Agent in the third person', async ({ as, seed }) => {
   const staff = await as('staff')
   await staff.goto('/me/agent')
   const main = staff.locator('main')
-  await expect(main.locator('.agent-hero .eyebrow')).toHaveText(`${doctor}’s agent`)
+  await expect(main.locator('.agent-identity .eyebrow')).toHaveText(`${doctor}’s agent`)
   await expect(main).toContainText(`It recommends; ${doctor} decides.`)
   await expect(main).toContainText(`How ${doctor}’s agent currently represents the practice`)
   await expect(main).toContainText(`${doctor} sees these referrals`)

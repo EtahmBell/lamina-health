@@ -15,9 +15,9 @@ const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.index
 
 test('the dock talks to the assistant endpoint, not the teaching endpoint', () => {
   const dock = slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals')
-  assert.match(dock, /sendAssistantMessage\(text, context\?\.referralId\)/)
+  assert.match(dock, /sendAssistantMessage\(text, scoped\?\.referralId\)/)
   assert.doesNotMatch(dock, /teachAgent/, 'ordinary chat is never sent straight to teaching')
-  assert.match(dock, /loadHistory: \(\) => getAssistant\(\)/, 'history comes from the server')
+  assert.match(dock, /const loadHistory = \(\) => getAssistant\(\)\.then\(/, 'history comes from the server')
   assert.match(api, /'\/api\/me\/practice\/assistant\/messages'/)
 })
 
@@ -35,10 +35,15 @@ test('cards only act on a human click, through existing endpoints', () => {
   assert.doesNotMatch(slice(ui, 'export function AgentDock', "/** My Agent Overview"), /useEffect\([^)]*runCard/)
 })
 
-test('the dock keeps the demo chat markup and stores nothing in the browser', () => {
+test('the dock keeps the demo chat markup and stores nothing in the browser but its open/closed state', () => {
   const dock = slice(ui, 'export function AgentDock', "/** My Agent Overview")
   for (const cls of ['agent-dock', 'agent-dock-head', 'agent-dock-body', 'agent-msg agent', 'agent-msg me', 'agent-msg-card', 'agent-btn', 'agent-dock-input', 'agent-typing']) assert.ok(dock.includes(cls), cls)
   for (const forbidden of ['localStorage', 'sessionStorage', 'indexedDB']) assert.ok(!ui.includes(forbidden), forbidden)
+  // Run 5: the panel remembers open/closed, and only that, via agentScope.tsx ('open' | 'closed').
+  const scope = source('agentScope.tsx')
+  assert.equal((scope.match(/localStorage/g) ?? []).length, 2)
+  assert.match(scope, /setItem\(key, open \? 'open' : 'closed'\)/)
+  assert.doesNotMatch(scope, /sessionStorage|indexedDB/)
 })
 
 test('an agent referral draft prefills the form exactly once', () => {
@@ -93,7 +98,7 @@ test('Home, Patients, referral detail, Your Agent, Network, and the dock re-read
   assert.match(slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile'), /useOnPilotDataChange\(\(\) => void load\(\)\)/)
   assert.match(source('PilotAgent.tsx'), /useOnPilotDataChange\(\(\) => \{ reload\(\);/)
   assert.match(source('PilotNetwork.tsx'), /useOnPilotDataChange\(load\)/)
-  assert.match(slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals'), /refreshKey: dataVersion/)
+  assert.match(slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals'), /refreshKey=\{dataVersion\}/)
 })
 
 test('cards render the backend state; resolved cards offer no action and history never re-executes', () => {
@@ -109,13 +114,16 @@ test('cards render the backend state; resolved cards offer no action and history
 
 test('the referral page passes explicit structured context to the same dock', () => {
   const detail = slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile')
-  assert.match(detail, /<PracticeAgentDock key=\{referral\.id\} status=\{status\} navigate=\{navigate\}\s*context=\{\{ referralId: referral\.id, patientName: referral\.patient\.name, referralType: referral\.referral_type, closed, missing: openRequests\.length \? 0 : missingItems\.length \}\} \/>/)
+  // Run 5: the page declares its scope to the ONE persistent panel (before any early return).
+  assert.match(detail, /useAgentScope\(detail \? \{ kind: 'referral', referralId: detail\.referral\.id, patientName: detail\.referral\.patient\.name,/)
+  assert.ok(detail.indexOf('useAgentScope(') < detail.indexOf('if (!detail) return'), 'hook order: scope is declared before the early returns')
   // Suggestions follow the referral's state: closed referrals don't offer "what's missing".
-  assert.match(slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals'), /suggestions=\{context\.closed \? \['Summarize what happened\.', 'Why did you recommend this\?'\]/)
+  const chips = slice(pilot, 'function panelSuggestions', 'function PracticeAgentDock')
+  assert.match(chips, /if \(scope\.closed\) return \['Summarize what happened\.', 'Why this recommendation\?'\]/)
   assert.match(pilot, /section="patients" agentDock><ReferralDetailPage/)
-  const dock = slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals')
-  for (const prompt of ['Why did you recommend this?', 'What’s missing?', 'Prepare a request for the missing information.', 'Summarize what happened.']) assert.ok(dock.includes(prompt), prompt)
+  for (const prompt of ['Why this recommendation?', 'What’s missing for this referral?', 'Prepare a request for the missing information.', 'Summarize what happened.']) assert.ok(chips.includes(prompt), prompt)
   // One conversational system: no second chat component or endpoint.
-  assert.equal((pilot.match(/<AgentDock /g) ?? []).length, 2, 'the same AgentDock, with or without context')
+  assert.equal((pilot.match(/<AgentDock /g) ?? []).length, 1, 'one panel, mounted by the shell')
+  assert.equal((pilot.match(/<PracticeAgentDock /g) ?? []).length, 1)
   assert.equal((api.match(/\/api\/me\/practice\/assistant/g) ?? []).length, 3)
 })

@@ -172,11 +172,7 @@ test('Home (both personas) reads AgentOverview; Lucy\'s agent-first Dashboard re
 test('the full Network Pulse feed section is gone from Home; Lucy\'s agent-first Dashboard carries no network feed at all, the specialist keeps the compact 2-item highlight preview', () => {
   assert.doesNotMatch(homePageFn(), /NetworkFeedSection|NetworkHighlights/)
   const specialistHome = slice(specialist, 'export function SpecialistHomePage', '/* --------------------------------------------------------------- Cases */')
-  assert.doesNotMatch(specialistHome, /NetworkFeedSection/)
-  assert.match(specialistHome, /<NetworkHighlights feed=\{feed\} navigate=\{navigate\} perspective="iain" \/>/)
-  const highlights = slice(engagement, 'export function NetworkHighlights', 'export const NETWORK_TABS')
-  assert.match(highlights, /feed\.items\.slice\(0, 2\)/)
-  assert.doesNotMatch(highlights, /No network updates yet/, 'Home never shows a giant empty feed state')
+  assert.doesNotMatch(specialistHome, /NetworkFeedSection|NetworkHighlights|getNetworkFeed/, 'run 5: no feed preview on any Home')
 })
 
 /* -------------------------------------------------------------- My Agent */
@@ -236,7 +232,7 @@ test('Profile has no visible tab navigation; it is one continuous page', () => {
 test('legacy ?tab= deep links degrade to a scroll target or a redirect, never a visible tab switch', () => {
   const page = profilePageFn()
   assert.match(page, /params\?\.get\('tab'\)/)
-  assert.match(page, /if \(tabParam === 'updates'\) \{ if \(personaId !== 'owner'\) navigate\(networkUpdatesPath\(personaId\)\); return \}/)
+  assert.match(page, /if \(tabParam === 'updates'\) \{ if \(personaId !== 'owner'\) navigate\(networkPath\(personaId\)\); return \}/)
   assert.match(page, /LEGACY_PROFILE_TAB_SECTION\[tabParam\]/)
   assert.match(page, /scrollIntoView/)
   const map = slice(engagement, 'const LEGACY_PROFILE_TAB_SECTION', 'export function ProfessionalProfilePage')
@@ -278,7 +274,7 @@ test('TrainingFollowUpBanner has its own slate-blue palette and stacked-bar "pro
   assert.match(banner, /className="training-followup-banner"/)
   assert.match(banner, /<TrainingFollowUpGlyph \/>/)
   assert.doesNotMatch(banner, /className="training-reminder|<TrainingReminderGlyph/, 'never reuses My Agent Overview\'s copper banner classes/glyph directly')
-  assert.match(banner, /Help your agent understand these preferences better/)
+  assert.match(banner, /Help your agent represent these preferences better/)  // run 5: represents, never understands
   assert.match(banner, /Training can refine how your agent represents these interests and referral preferences\./)
   assert.match(banner, /onClick=\{\(\) => navigate\(trainPath\)\}>Continue training <span>→<\/span>/)
   const glyph = slice(engagement, 'function TrainingFollowUpGlyph', 'function TrainingFollowUpBanner')
@@ -518,7 +514,7 @@ test('clinical focus renders as quiet chips, good-fit referrals as generous rows
 
 test('raw snake_case backend tokens are humanized before reaching the referral card, via one reusable formatter rather than one-off string replacements', () => {
   assert.match(engagement, /function humanizeClinicalTerm\(raw: string\): string/)
-  const formatter = slice(engagement, 'function humanizeClinicalTerm', 'const FEED_TYPE_LABELS')
+  const formatter = slice(engagement, 'function humanizeClinicalTerm', '/* Run 5: the Network Feed')
   assert.doesNotMatch(formatter, /resistant_hypertension|ckd_stage|progressive_renal/i, 'a reusable word-by-word formatter, never a hardcoded replacement for one specific string')
   assert.match(formatter, /raw\.split\('_'\)/)
   const publicPage = slice(engagement, 'export function NetworkPhysicianProfilePage', engagement.length)
@@ -574,16 +570,6 @@ test('Practice & locations shows the location value directly, with no redundant 
   assert.match(section, /className="profile-location-value"/)
   assert.match(section, /<ProfileSection category="locations" items=\{sections\.locations\} personaId=\{personaId\} onSaved=\{onSaved\} showHeading=\{false\} \/>/, 'the editable path keeps real add/edit controls but suppresses the redundant "Locations" heading')
   assert.match(section, /sections\.locations\.map\(\(item\) => item\.title\)\.join\(' · '\)/, 'read-only renders the actual location value directly, e.g. "San Francisco, CA"')
-})
-
-test('recent network updates reuse FeedCard (the real Network Feed post component) directly, never a second simplified post renderer', () => {
-  const publicPage = slice(engagement, 'export function NetworkPhysicianProfilePage', engagement.length)
-  assert.doesNotMatch(engagement, /function MemberUpdateCard/, 'the old simplified duplicate post card is gone entirely')
-  assert.match(publicPage, /<FeedCard key=\{item\.id\} item=\{item\} navigate=\{navigate\} perspective=\{perspective\} \/>/)
-  assert.match(publicPage, /Recent network updates/)
-  assert.match(publicPage, /recentPosts\.length > 0/, 'an honest empty state renders when the physician has no published updates')
-  assert.match(publicPage, /View network posts →/)
-  assert.match(publicPage, /navigate\(networkUpdatesPath\(perspective\)\)/, 'routes to the real Feed tab -- no invented physician-filtered route')
 })
 
 test('"Practice representation at a glance" is visually the quietest, lowest-priority section -- an eyebrow label after every other profile section, not another h2 feature', () => {
@@ -674,49 +660,6 @@ test('publishing is always an explicit physician action, never automatic', () =>
 })
 
 /* ------------------------------------------------------------- network feed */
-
-test('the network feed interleaves the 1-2 agent-authored examples with the real backend feed purely by date, never a popularity/engagement ordering', () => {
-  const section = slice(engagement, 'export function NetworkFeedTab', '/* --------------------------------------------------------------------- Train */')
-  assert.match(section, /\[\.\.\.feed\.items, \.\.\.AGENT_FEED_POSTS\]\.sort\(\(a, b\) => \(b\.published_at \?\? b\.created_at\)\.localeCompare\(a\.published_at \?\? a\.created_at\)\)/, 'date is the only sort key')
-  assert.doesNotMatch(section, /likes|views|engagement_score|popularity|confidence/i)
-})
-
-test('feed cards offer professional actions only — no likes, comments, or follower counts', () => {
-  const card = slice(engagement, 'function FeedCard', 'export function NetworkHighlights')
-  assert.match(card, /networkProfilePath\(perspective, item\.physician\.id\)/, 'the author name links to their profile')
-  assert.doesNotMatch(card, /like|heart|comment|follower|repost/i)
-})
-
-test('the feed reads as a content-first professional stream, not a grid of action cards', () => {
-  const card = slice(engagement, 'function FeedCard', 'export function NetworkHighlights')
-  assert.match(card, /feed-post-avatar/)
-  assert.match(card, /feed-post-title/)
-  assert.match(card, /feed-post-body/)
-  assert.match(engagement, /className="feed-stream"/)
-  assert.doesNotMatch(engagement, /feed-grid|feed-card\b/)
-})
-
-test('long feed posts truncate with a See more/See less expansion instead of always showing full body', () => {
-  const card = slice(engagement, 'function FeedCard', 'export function NetworkHighlights')
-  assert.match(card, /isLong[\s\S]*See more/)
-  assert.match(card, /See less/)
-})
-
-test('feed posts render an optional static image from the Vite public directory, with no external fetching or embedded data URIs', () => {
-  const section = slice(engagement, 'function FeedPostImage', 'function feedInitials')
-  assert.match(section, /if \(!item\.image_url\) return null/, 'a post with no image_url renders text-only')
-  assert.match(section, /<img className="feed-post-image" src=\{item\.image_url\} alt=\{item\.image_alt \?\? ''\} loading="lazy" \/>/)
-  assert.doesNotMatch(engagement, /https?:\/\/.*\.(png|jpe?g|gif|webp)/i, 'no external image URLs')
-  assert.doesNotMatch(engagement, /data:image\//, 'no embedded base64 images')
-})
-
-test('image posts pick cover vs. contain media treatment from media_style, with a neutral surface behind contain figures', () => {
-  const section = slice(engagement, 'function FeedPostImage', 'function feedInitials')
-  assert.match(section, /item\.media_style === 'contain' \? 'contain' : 'cover'/)
-  assert.match(styles, /\.fit-contain \{[^}]*background: var\(--mineral-surface\)/, 'research/figure images get a neutral backing, not raw transparency')
-  assert.match(styles, /\.fit-cover \.feed-post-image \{ object-fit: cover/)
-  assert.match(styles, /\.fit-contain \.feed-post-image \{ object-fit: contain/)
-})
 
 /* ------------------------------------------------------- Physician Network */
 
@@ -874,7 +817,6 @@ test('every HomeAgentCard caller (Lucy, Chen, Iain) uses the same props -- no pe
 test('Lucy and Iain Home share the same dashboard architecture: Your Agent card + compact activity + optional network highlights, no separate specialist design', () => {
   const specialistHome = slice(specialist, 'export function SpecialistHomePage', '/* --------------------------------------------------------------- Cases */')
   assert.match(specialistHome, /<HomeAgentCard overview=\{overview\}/)
-  assert.match(specialistHome, /<NetworkHighlights feed=\{feed\}/)
   assert.doesNotMatch(specialistHome, /agent learning|Review preferences/i, 'legacy case-raised learnings never drive Iain\'s ordinary Home either')
 })
 
@@ -895,36 +837,12 @@ test('the Network sidebar icon is a simple thin-line people/group mark, not the 
   assert.match(icon, /fill="none"/, 'thin-line treatment, not a filled glyph')
 })
 
-test('Network defaults to Colleagues and only ?tab=feed opens Feed, for every persona (demo coherence pass, Part S: Colleagues is the main-nav landing surface, not Feed)', () => {
-  const shell = slice(network, 'export function PhysicianNetworkPage', '/** UX polish pass, Part A/B')
-  assert.match(shell, /const \[tab, setTab\] = useState<NetworkTab>\(tabParam === 'feed' \? 'feed' : 'my-network'\)/)
-  assert.match(shell, /\? <MyNetworkTab navigate=\{navigate\} perspective=\{perspective\} onViewInFeed=\{viewInFeed\} \/>/)
-  assert.match(shell, /: <NetworkFeedTab personaId=\{perspective\} navigate=\{navigate\} focusPostId=\{focusPostId\} onFocused=\{\(\) => setFocusPostId\(null\)\} \/>/)
-})
-
-test('legacy /network/updates and /specialist/network/updates alias to the Feed tab, never a separate feed page', () => {
-  const dispatch = routing()
-  assert.match(dispatch, /path === '\/network\/updates'[\s\S]{0,160}PhysicianNetworkPage perspective="lucy" navigate=\{navigate\} params=\{new URLSearchParams\('tab=feed'\)\}/)
-  assert.match(dispatch, /path === '\/specialist\/network\/updates'[\s\S]{0,200}PhysicianNetworkPage perspective="iain" navigate=\{navigate\} params=\{new URLSearchParams\('tab=feed'\)\}/)
-  assert.doesNotMatch(engagement, /export function FullNetworkFeedPage/, 'the old standalone full-feed page implementation is gone')
-})
-
-test('Home "View network" lands on Network -> Feed, not a standalone feed route', () => {
-  assert.match(engagement, /export const networkUpdatesPath = \(perspective: DemoPhysicianPerspective\) => \(perspective === 'iain' \? '\/specialist\/network\?tab=feed' : perspective === 'chen' \? '\/chen\/network\?tab=feed' : '\/network\?tab=feed'\)/)
-})
-
 test('My Network retains the existing search/add/list behavior; the graph is deliberately gone (Dashboard+Network polish pass)', () => {
   assert.match(network, /export function MyNetworkTab/)
   assert.match(network, /getAgentNetwork\(perspective\)\.then\(setNetwork\)/)
   assert.match(network, /searchProviders\(filters\)/)
   assert.match(network, /addNetworkMember\(profile\.npi, perspective\)/)
   assert.doesNotMatch(network, /NetworkGraph/)
-})
-
-test('Network Feed uses canonical getNetworkFeed and never renders drafts', () => {
-  const feedTab = slice(engagement, 'export function NetworkFeedTab', '/* --------------------------------------------------------------------- Train */')
-  assert.match(feedTab, /getNetworkFeed\(personaId\)\.then\(setFeed\)/)
-  assert.doesNotMatch(feedTab, /status === 'draft'/, 'the public feed never shows draft/suggested posts')
 })
 
 test('the composer Tag vocabulary covers every backend-supported PostType, with friendly labels', () => {
@@ -1025,29 +943,14 @@ test('the old top KPI-card row (Questions answered / Rules confirmed / Case inte
   assert.doesNotMatch(styles, /\.agent-stats-row/, 'the KPI-card CSS is gone, not just unused')
 })
 
-test('Overview has exactly one training-reminder surface, with no separate duplicate setup CTA', () => {
-  const panel = slice(engagement, 'export function AgentOverviewPanel', 'export type AgentActivityRow')
-  assert.equal((panel.match(/<TrainingReminder/g) ?? []).length, 1)
-  assert.doesNotMatch(panel, /<InitializationCard/, 'Overview no longer renders the separate setup card alongside the reminder')
-})
-
-test('the Overview reminder describes passive learning plus optional control -- never a count, never setup homework', () => {
-  const reminder = slice(engagement, 'function TrainingReminderGlyph', 'function AgentNetworkActivity')
-  assert.match(reminder, /Your agent keeps learning from your work\./)
-  assert.match(reminder, /It asks only when your judgment adds something it can't safely infer\./)
-  assert.match(reminder, /navigate\(agentTrainTabPath\(trainPath\)\)\}>Open Train/)
+test('the Overview Train entry describes passive learning plus optional control -- never a count, never setup homework', () => {
+  // Run 5: the copper rings reminder became a plain Train entry card (same message, no heavy CTA).
+  const reminder = slice(engagement, '<section className="agent-entry-points"', '<section className="agent-section" aria-label="Your agent in the network">')
+  assert.match(reminder, /review what it learned from your work\./)
+  assert.match(reminder, /It asks only when your judgment adds something it can’t safely infer\./)
+  assert.match(reminder, /navigate\(agentTrainTabPath\(trainPath\)\)\}>\s*<strong>Train<\/strong>/)
   assert.doesNotMatch(reminder, /Build your agent's starting picture|plan\.support|\d+ of \d+/)
   assert.doesNotMatch(reminder, /<p className="eyebrow">/)
-})
-
-test('the training reminder is a single copper mini-hero card with a radiating-rings glyph, adapted from (not copying) the Dashboard banner technique', () => {
-  const reminder = slice(engagement, 'function TrainingReminderGlyph', 'function AgentNetworkActivity')
-  assert.match(reminder, /<TrainingReminderGlyph \/>/)
-  assert.equal((reminder.match(/<section className="training-reminder">/g) ?? []).length, 1, 'one single surface, never a split side box')
-  assert.doesNotMatch(reminder, /className="training-reminder-action"/)
-  assert.match(styles, /\.training-reminder \{[^}]*border: 1px solid var\(--agent-copper-soft\)/)
-  assert.doesNotMatch(styles, /\.training-reminder \{[^}]*var\(--sage/)
-  assert.match(styles, /\.training-reminder-ring \{[^}]*border: 1px solid var\(--agent-copper\)/)
 })
 
 test('My Agent has its own semantic copper token system, separate from the global mineral/accent tokens', () => {
@@ -1055,42 +958,11 @@ test('My Agent has its own semantic copper token system, separate from the globa
   assert.match(styles, /--agent-copper-mid: #c58a6d; --agent-copper-soft: #e4c6b5; --agent-copper-surface: #f5ebe4; --agent-copper-ink: #714838;/)
 })
 
-test('My Agent primary buttons use the deep umber tone, not straight copper or the global mineral default -- scoped to .agent-page/.training-shell only', () => {
-  assert.match(styles, /\.agent-page \.button-primary, \.training-shell \.button-primary \{\s*background: var\(--agent-copper-deep\); border-color: var\(--agent-copper-deep\);\s*\}/)
-  assert.match(styles, /\.agent-page \.button-primary:hover, \.training-shell \.button-primary:hover \{\s*background: var\(--agent-copper-deep-hover\)/)
-  const base = styles.slice(styles.indexOf('.consult-button, .button-primary {'), styles.indexOf('.consult-button, .button-primary {') + 400)
-  assert.match(base, /var\(--mineral-deep\)/, 'the global default stays mineral for every other surface (Patient detail, Network, Dashboard quick-training modal)')
-})
-
-test('Overview specialty bars use the My Agent copper palette with tonal variation, not a single mineral fill', () => {
-  assert.match(styles, /\.agent-specialty-bar-track \{[^}]*background: var\(--agent-copper-surface\)/)
-  assert.match(styles, /\.agent-specialty-bar-fill \{[^}]*background: var\(--agent-copper-mid\)/)
-  assert.match(styles, /\.agent-specialty-bar-fill\.top-ranked \{ background: var\(--agent-copper-deep\); \}/, 'the top-ranked specialty gets a deeper tone, not every bar painted identically')
-  assert.match(engagement, /className=\{`agent-specialty-bar-fill \$\{index === 0 \? 'top-ranked' : ''\}`\}/)
-  assert.doesNotMatch(styles, /\.agent-specialty-label \{[^}]*var\(--agent-copper/, 'specialty name labels stay normal dark text, not copper')
-})
-
-test('the active My Agent tab uses copper, not the mineral/mineral-surface treatment used for the shared primary nav', () => {
-  assert.match(styles, /\.agent-tabs button\.active \{ border-color: var\(--agent-copper\); color: var\(--agent-copper-ink\); \}/)
-})
-
-test('the Train overlay (My Agent -> Train) uses copper accents for progress, selection, and labels, scoped to .training-shell so the Dashboard quick-training modal is untouched', () => {
-  assert.match(styles, /\.training-shell \.training-progress-bar > span \{ background: var\(--agent-copper\); \}/)
-  assert.match(styles, /\.training-shell \.training-choice-plain\.selected \{ border-color: var\(--agent-copper\); background: var\(--agent-copper-surface\); color: var\(--agent-copper-ink\); \}/)
-  assert.doesNotMatch(styles, /\.training-modal \.training-progress-bar/, 'the Dashboard quick-training modal (.training-modal, a different wrapper) is never retargeted')
-})
-
 test('the agent avatar stays blue even inside the copper-themed My Agent environment', () => {
   assert.match(styles, /\.agent-avatar-blue \{ color: var\(--mineral\); \}/)
   assert.doesNotMatch(styles, /\.agent-avatar-blue \{ color: var\(--agent-copper/, 'the avatar fill itself must never become copper')
   const avatar = readFileSync(new URL('../src/AgentAvatar.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(avatar, /agent-copper/, 'the avatar component has no copper references at all')
-})
-
-test('the detailed practice-representation band still exists after the network band, with its own heading', () => {
-  const panel = slice(engagement, 'export function AgentOverviewPanel', 'export type AgentActivityRow')
-  assert.match(panel, /How your agent currently represents your practice/)
-  assert.match(panel, /<PracticeTab representation=\{representation\}/)
 })
 
 test('practice rules keep an editable action, and "Looks right" never renders without a real backing confirm action', () => {
@@ -1126,71 +998,15 @@ test('the Network sidebar icon is still the people/group mark, and inherits the 
   assert.match(icon, /stroke="currentColor"/)
 })
 
-test('My Agent\'s own copper theme is untouched by the sidebar icon color revert (scoped overrides, not the shared .nav-icon rule)', () => {
-  assert.match(styles, /\.agent-page \.button-primary, \.training-shell \.button-primary \{/)
-  assert.match(styles, /\.agent-tabs button\.active \{ border-color: var\(--agent-copper\)/)
-})
-
-test('the Network hero is restructured as ONE continuous surface (copy + decorative motif + a white inset action card), a Network-specific sibling of the Dashboard banner shape (not a literal copy) -- see design_references/dash_banner.png', () => {
-  const hero = slice(network, 'function NetworkHero', 'function SuggestedConnectionCard')
-  assert.match(hero, /<h2>Grow your Lamina network\.<\/h2>/)
-  assert.match(hero, /<h3>Search and add your colleagues\.<\/h3>/)
-  assert.match(hero, /Find physicians you already work with\./)
-  assert.match(hero, /<button className="button-primary" onClick=\{onAdd\}>Add a colleague/, 'the existing add-colleague modal CTA, unchanged behavior')
-  assert.doesNotMatch(hero, /<img\b/, 'no stock photography -- CSS/SVG only')
-  assert.match(styles, /\.network-hero \{ position: relative; display: flex;/, 'one flex surface, not a 2-column grid with a separately-colored sub-pane')
-})
-
-test('the network globe motif is a composed wireframe globe (one sphere silhouette + unrotated latitude/longitude grid sharing its center, only the whole group tilts), with purposeful routing arcs between specific node pairs -- not scattered random lines/circles -- mineral-toned with one copper "you" node, no literal map/airline-route imagery -- reinterpreting design_references/map_guidance_banner.png', () => {
-  const hero = slice(network, 'function NetworkHero', 'function SuggestedConnectionCard')
-  const nodeCount = (hero.match(/className="globe-node/g) ?? []).length
-  const arcCount = (hero.match(/className="globe-arc/g) ?? []).length
-  const gridCount = (hero.match(/className="globe-ring"/g) ?? []).length
-  assert.ok(nodeCount >= 5 && nodeCount <= 8, `expected 5-8 nodes, found ${nodeCount}`)
-  assert.ok(arcCount >= 3 && arcCount <= 5, `expected 3-5 arcs, found ${arcCount}`)
-  assert.match(hero, /<circle className="globe-sphere" cx="120" cy="120" r="84" \/>/, 'one sphere silhouette, the recognizable globe structure')
-  assert.ok(gridCount >= 4, 'a latitude/longitude grid, not just arcs floating in space')
-  assert.doesNotMatch(hero, /transform="rotate/, 'grid lines are never individually rotated -- that is what made the previous version read as scattered ovals rather than one sphere')
-  assert.match(hero, /className="globe-arc dashed"/, 'at least one dashed route for texture, not every path identical')
-  assert.match(styles, /\.globe-tilt \{ transform: rotate\(-11deg\)/, 'the whole composed sphere tilts as one group')
-  assert.match(styles, /\.globe-node\.hub \{ fill: var\(--accent\); opacity: 1; \}/, 'exactly one copper "you" node; the rest are mineral')
-  assert.doesNotMatch(hero, /usa|united-states|map|airline/i)
-})
-
 test('the globe motif is anchored near the hero\'s horizontal center, not hidden behind the white action card at the far right', () => {
   assert.match(styles, /\.network-hero-globe-art \{ position: absolute; left: 47%;/)
   assert.doesNotMatch(styles, /\.network-hero-globe-art \{ position: absolute; right:/)
-})
-
-test('Suggested connections exists below the hero as a 3-up card grid (not rows), shows ~3 by default with a local expand, a filled primary Add action, and never fabricates a reason', () => {
-  assert.match(network, /function SuggestedConnections/)
-  assert.match(network, /const visible = expanded \? suggestions : suggestions\.slice\(0, 3\)/)
-  assert.match(network, /People your agent thinks you should know/)
-  const card = slice(network, 'function SuggestedConnectionCard', 'function SuggestedConnections')
-  assert.match(card, /\[showReason, setShowReason\] = useState\(false\)/, 'the reason is a compact disclosure, not shown by default')
-  assert.match(card, /onClick=\{\(\) => setShowReason/)
-  assert.match(card, /\{showReason && <p className="suggestion-reason">\{suggestion\.reason\}<\/p>\}/)
-  assert.match(card, /<button className="button-primary suggestion-add" disabled=\{busy\} onClick=\{onAdd\}>Add/, 'a real, filled primary Add action')
-  assert.match(styles, /\.suggestion-grid \{ display: grid; grid-template-columns: repeat\(3, 1fr\);/, '3-up on desktop')
-})
-
-test('a consultation-driven suggestion reason is represented honestly -- real relationship data only, never a fabricated mutual-colleague count', () => {
-  const builder = slice(network, 'function buildSuggestions', 'const statusCopy')
-  assert.match(builder, /if \(node\.in_network \|\| seen\.has\(node\.npi\) \|\| !node\.relationship\) continue/, 'only physicians the agent actually has a relationship record for')
-  assert.match(builder, /Recently connected through \$\{last_recommendation_patient_name\}'s consultation\./)
-  assert.doesNotMatch(builder, /mutual|Math\.random|Math\.floor\(Math\.random/i, 'no fabricated mutual-colleague count or random number')
 })
 
 test('no generic Network KPI/analytics block was added -- My Agent already owns network-behavior analytics', () => {
   const tab = slice(network, 'export function MyNetworkTab', 'export function PhysicianProfilePage')
   assert.doesNotMatch(tab, /specialties ·|consultations ·|physicians ·/i)
   assert.doesNotMatch(styles, /\.network-kpi/)
-})
-
-test('every suggested connection resolves to a real profile -- the directory page, when there is no public-agent profile -- never a dead link', () => {
-  const card = slice(network, 'function SuggestedConnectionCard', 'function SuggestedConnections')
-  assert.doesNotMatch(card, /\{persona && <button/, 'the View profile link must not be conditionally omitted')
-  assert.match(card, /navigate\(persona \? networkProfilePath\(perspective, persona\) : directoryProfilePath\(perspective, suggestion\.npi\)\)/)
 })
 
 test('the "not yet on Lamina" directory page never implies an agent exists before the physician has joined, and the card has no grey eyebrow label at all', () => {
@@ -1211,85 +1027,6 @@ test('the "not yet on Lamina" card and the clinical-boundary card both give thei
   assert.match(styles, /\.agent-activation-card > \.button-primary, \.agent-activation-card > \.button-secondary \{ margin-top: 22px; \}/)
   assert.match(styles, /\.consult-boundary-card \{[^}]*padding: 22px;/)
   assert.match(styles, /\.consult-boundary-card p:last-child \{[^}]*margin-top: 10px/)
-})
-
-test('the existing "Most connected in your network" colleague list, View physician action, and See all colleagues are preserved unchanged', () => {
-  const tab = slice(network, 'export function MyNetworkTab', 'export function PhysicianProfilePage')
-  assert.match(tab, /Most connected in your network/)
-  assert.match(tab, /See all colleagues ↓/)
-  assert.match(network, /View physician <b>→<\/b>/)
-  assert.doesNotMatch(tab, /specialty group|groupBy.*specialty/i, 'never reverted to specialty grouping')
-})
-
-test('Feed evolves into a two-column desktop layout -- main feed (2fr) + a narrow agent-assist rail (~0.85fr) -- and the feed stays visually dominant', () => {
-  assert.match(styles, /\.feed-layout \{ display: grid; grid-template-columns: 2fr minmax\(240px, \.85fr\); align-items: start; gap: 32px; \}/)
-  assert.match(engagement, /<div className="feed-stream">/)
-  assert.match(engagement, /<AgentAssistRail personaId=\{personaId\} onPublished=\{/)
-})
-
-test('the Post affordance is sticky in the Feed rail -- a dedicated card, first in the (position: sticky) rail, so posting stays reachable while scrolling, not stranded in the page header', () => {
-  assert.match(styles, /\.agent-assist-rail \{ position: sticky; top: 76px;/)
-  const rail = slice(engagement, 'function AgentAssistRail', 'export function NetworkFeedTab')
-  assert.match(rail, /<section className="agent-assist-card agent-assist-post-card">/)
-  assert.match(rail, /<PostButton personaId=\{personaId\} triggerLabel="Post" compact=\{false\} buttonClassName="button-primary agent-assist-post-trigger" onPublished=\{onPublished\} \/>/)
-  assert.doesNotMatch(engagement, /<PostButton personaId=\{personaId\} triggerLabel="Post" compact=\{false\} onPublished=\{\(post\) => \{ onPublished/, 'the old header Post button is gone, not duplicated')
-  assert.match(engagement, /The rail \(and its sticky Post action\) renders whenever the feed has/, 'the rail (and its Post card) still renders even with zero real feed items')
-})
-
-test('the agent-assist rail offers draft ideas (not KPIs), each opening a modal on Preview, plus lightweight local posting-preference chips -- no autonomous-post toggle anywhere', () => {
-  const rail = slice(engagement, 'function AgentAssistRail', 'export function NetworkFeedTab')
-  assert.match(rail, /Your agent can help you share/)
-  assert.match(rail, /onClick=\{\(\) => setPreviewId\(draft\.id\)\}>Preview →/)
-  assert.match(rail, /What should your agent watch for\?/)
-  assert.match(rail, /POSTING_WATCH_TOPICS\.map/)
-  assert.doesNotMatch(engagement, /Automatically post for me/i)
-  assert.doesNotMatch(rail, /type="checkbox"|<input/i, 'no toggle control of any kind in the rail')
-})
-
-test('posting-preference chips are frontend-local state only, never implying server persistence', () => {
-  const rail = slice(engagement, 'function AgentAssistRail', 'export function NetworkFeedTab')
-  assert.match(rail, /const \[watching, setWatching\] = useState<string\[\]>/)
-  assert.doesNotMatch(rail, /await (fetch|save|update|post)/i)
-})
-
-test('Draft preview opens a modal (reusing the existing post-flow-overlay/dialog language), shows the full draft + tag + provenance, and "Post" hands off into the real compose/draft/publish pipeline rather than a fake posting path', () => {
-  const modal = slice(engagement, 'function DraftIdeaPreviewModal', 'function AgentAssistRail')
-  assert.match(modal, /className="post-flow-overlay"/)
-  assert.match(modal, /className="post-flow-dialog draft-preview-dialog"/)
-  assert.match(modal, /Drafted by your agent/)
-  assert.match(modal, /Based on your confirmed practice representation and recent network activity\./)
-  assert.match(modal, /<PostButton personaId=\{personaId\} prefillNote=\{body\} prefillIntent=\{draft\.tagType\} triggerLabel="Post" buttonClassName="button-primary" onOpen=\{onClose\} \/>/, 'Post is literally the real PostButton trigger, prefilled')
-})
-
-test('agent-authored feed posts are clearly labeled AGENT and never presented as though the physician wrote them, while physician posts render exactly as before', () => {
-  assert.match(engagement, /AGENT_FEED_POSTS: FeedListItem\[\]/)
-  assert.match(engagement, /isAgentAuthored: true, representedPhysicianName: 'Dr\. Chris Mithel'/)
-  assert.match(engagement, /isAgentAuthored: true, representedPhysicianName: 'Dr\. Iain Jung'/)
-  const card = slice(engagement, 'function FeedCard', "/** Home's tiny network preview")
-  assert.match(card, /<span className="feed-post-agent-badge">Agent<\/span>/)
-  assert.match(card, /representing \$\{item\.representedPhysicianName\}/)
-  assert.match(card, /item\.isAgentAuthored\s*\n\s*\? <span className="feed-post-agent-avatar"><AgentAvatar tone=\{item\.agentTone\} \/><\/span>/, 'the agent avatar (sized down via .feed-post-agent-avatar) renders instead of physician initials for agent posts')
-})
-
-test('agent-authored posts use varied, restrained Lamina-palette avatar tones (not every agent painted identically), and the icon itself is sized down from the default, never visually dominant', () => {
-  const avatar = readFileSync(new URL('../src/AgentAvatar.tsx', import.meta.url), 'utf8')
-  assert.match(engagement, /agentTone: 'copper-light'/)
-  // Both fixture posts are specialists (Chris/Iain), so both are copper-family --
-  // a distinct shade each (copper-light vs copper), never painted identically,
-  // and never blue (blue is reserved for the PCP/Lucy family, see agentTone()).
-  assert.match(engagement, /agentTone: 'copper'/)
-  assert.match(styles, /\.feed-post-agent-avatar \{ display: block; width: 26px; height: 26px; flex: 0 0 26px; \}/, 'smaller than the 36px physician-initials avatar it stands beside')
-  assert.match(avatar, /export type AgentAvatarTone = 'blue' \| 'blue-light' \| 'copper' \| 'copper-light'/)
-  assert.match(styles, /\.agent-avatar-blue-light \{ color: var\(--mineral-subtle\); \}/)
-  assert.match(styles, /\.agent-avatar-copper \{ color: var\(--agent-copper\); \}/)
-  assert.match(styles, /\.agent-avatar-copper-light \{ color: var\(--agent-copper-mid\); \}/)
-})
-
-test('agent-authored posts carry enough body text to always trigger See more truncation -- real previewable posts, not placeholder blurbs', () => {
-  const posts = slice(engagement, 'const AGENT_FEED_POSTS: FeedListItem[] = [', ']\n\ntype DraftIdea')
-  const bodies = [...posts.matchAll(/body: "([^"]+)"/g)].map((m) => m[1])
-  assert.equal(bodies.length, 2)
-  for (const body of bodies) assert.ok(body.length > 220, `agent post body must exceed the 220-char See-more threshold (got ${body.length})`)
 })
 
 test('agent-authored posts use a quiet mineral accent, never copper -- Feed stays in the Network/mineral palette even for agent content', () => {

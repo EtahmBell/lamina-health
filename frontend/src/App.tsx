@@ -15,7 +15,7 @@ import { accessSuggestions, specialtySuggestion } from './contextSuggestions.ts'
 import { groupConsultationMessages } from './consultationPresentation.ts'
 import { CHEN_AGENT_NAME, CHEN_ID, CHEN_NAME, JORDAN_ID, MARIA_ID, PCP_AGENT_ID, PCP_AGENT_NAME, PCP_NAME, PCP_PHYSICIAN_ID, SPECIALIST_AGENT_NAME, SPECIALIST_NAME, SPECIALIST_SPECIALTY, TONJIT_ID, cleanName, patientName } from './demoIdentity.ts'
 import { CHEN_PATIENT_IDS, DEMO_PATIENTS, type DemoPatientSummary, type PatientStage } from './demoPatients.ts'
-import { AgentOverviewPanel, ChatTab, NetworkPhysicianProfilePage, ProfessionalProfilePage, TrainingPage, TrainTab, networkProfilePath, networkUpdatesPath, settingsPath, trainingPath, WorklistRows } from './Engagement.tsx'
+import { AgentOverviewPanel, ChatTab, NetworkPhysicianProfilePage, ProfessionalProfilePage, TrainingPage, TrainTab, networkProfilePath, settingsPath, trainingPath, WorklistRows } from './Engagement.tsx'
 import { PhysicianNetworkPage, PhysicianProfilePage, type DirectoryOnlyProfile } from './PhysicianNetwork.tsx'
 import { SpecialistAgentPage, SpecialistCaseDetailPage, SpecialistCasesPage, SpecialistHomePage, SpecialistPatientsPage } from './Specialist.tsx'
 import { TrendChart } from './TrendChart.tsx'
@@ -466,7 +466,7 @@ function MyAgentPage({ navigate, params }: { navigate: Navigate; params: URLSear
   const selectTab = (next: AgentTab) => { setTab(next); setFocusedLearning(null); window.history.replaceState({}, '', `/agent?tab=${next}`) }
   return <ProductShell navigate={navigate} section="agent"><main className="page-shell agent-page">
     {error && <div className="error-banner" role="alert">{error}</div>}{!agent && !error && <p className="muted-note">Opening your agent…</p>}
-    {agent && <><section className="agent-hero"><div className="agent-hero-mark"><AgentAvatar /></div><div><p className="eyebrow">Your physician agent</p><h1>{PCP_AGENT_NAME}</h1><p>Primary Care · Represents how you practise across the Lamina network.</p><span className="agent-state"><i /> ACTIVE</span></div></section>
+    {agent && <><section className="agent-identity" aria-label="Your agent"><span className="agent-identity-mark" aria-hidden="true"><span className="brand-symbol"><img src={laminaLogo} alt="" /></span></span><div><p className="eyebrow">Your physician agent</p><h1>{PCP_AGENT_NAME}</h1><p className="agent-identity-line">Primary Care · Represents how you practise across the Lamina network.</p><p className="pilot-lifecycle-line agent-status-line"><span className="pilot-lifecycle-dot state-active" aria-hidden="true" />Active · synthetic demo agent</p></div></section>
       <nav className="agent-tabs" aria-label="My Agent sections">{AGENT_TABS.map((item) => <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => selectTab(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}</nav>
       {tab === 'overview' && <AgentOverviewPanel overview={overview} representation={representation} navigate={navigate} trainPath={trainingPath('lucy')} personaId="lucy" consultationRecords={consultationRecords} extra={
         tabParam === 'calibration' && pending > 0 && <section className="agent-panel learning-panel practice-legacy-review"><div className="panel-header"><div><p className="eyebrow">Needs your review</p><h2>Case-raised preferences</h2><p className="panel-intro">Suggestions raised from a completed consultation are not silently treated as your preferences. A proposal stays proposed until you confirm or edit it.</p></div></div>
@@ -1991,7 +1991,7 @@ export default function App() {
   if (path === '/profile' || path === '/profile/professional') return <ProductShell navigate={navigate} section="profile"><ProfessionalProfilePage personaId="lucy" navigate={navigate} params={params} /></ProductShell>
   if (path === '/settings') return <SettingsPage navigate={navigate} />
   if (path === '/settings/agent-evaluations') return <AgentEvaluationsPage navigate={navigate} />
-  if (path === '/network/updates') return <ProductShell navigate={navigate} section="network"><PhysicianNetworkPage perspective="lucy" navigate={navigate} params={new URLSearchParams('tab=feed')} /></ProductShell>
+  if (path === '/network/updates') return <ProductShell navigate={navigate} section="network"><PhysicianNetworkPage perspective="lucy" navigate={navigate} /></ProductShell>
   const networkProfileControlledId = path.match(/^\/network\/profile\/([^/]+)$/)?.[1]
   if (networkProfileControlledId) return <ProductShell navigate={navigate} section="network"><NetworkPhysicianProfilePage controlledId={networkProfileControlledId} navigate={navigate} backPath={safeBackPath(params, '/home')} perspective="lucy" params={params} /></ProductShell>
   const historyPatientId = path.match(/^\/consultations\/patient\/([^/]+)$/)?.[1]
@@ -2013,7 +2013,7 @@ export default function App() {
   if (path === '/specialist/profile') return <ProductShell navigate={navigate} section="specialist-agent" perspective="specialist"><ProfessionalProfilePage personaId="iain" navigate={navigate} params={params} /></ProductShell>
   if (path === '/specialist/patients') return <ProductShell navigate={navigate} section="specialist-patients" perspective="specialist"><SpecialistPatientsPage navigate={navigate} /></ProductShell>
   if (path === '/specialist/network') return <ProductShell navigate={navigate} section="specialist-network" perspective="specialist"><PhysicianNetworkPage perspective="iain" navigate={navigate} params={params} /></ProductShell>
-  if (path === '/specialist/network/updates') return <ProductShell navigate={navigate} section="specialist-network" perspective="specialist"><PhysicianNetworkPage perspective="iain" navigate={navigate} params={new URLSearchParams('tab=feed')} /></ProductShell>
+  if (path === '/specialist/network/updates') return <ProductShell navigate={navigate} section="specialist-network" perspective="specialist"><PhysicianNetworkPage perspective="iain" navigate={navigate} /></ProductShell>
   const specialistNetworkNpi = path.match(/^\/specialist\/network\/(\d+)$/)?.[1]
   if (specialistNetworkNpi) return <ProductShell navigate={navigate} section="specialist-network" perspective="specialist"><PhysicianProfilePage npi={specialistNetworkNpi} navigate={navigate} perspective="iain" /></ProductShell>
   const specialistNetworkProfileId = path.match(/^\/specialist\/network\/profile\/([^/]+)$/)?.[1]
@@ -2027,7 +2027,7 @@ export default function App() {
   if (path === '/chen/agent') return <ProductShell navigate={navigate} section="chen-agent" perspective="chen"><ChenAgentPage navigate={navigate} params={params} /></ProductShell>
   if (path === '/chen/agent/train') return <ProductShell navigate={navigate} section="chen-agent" perspective="chen"><TrainingPage personaId="chen" agentName={CHEN_AGENT_NAME} navigate={navigate} exitPath="/chen/agent?tab=train" params={params} /></ProductShell>
   if (path === '/chen/network') return <ProductShell navigate={navigate} section="chen-network" perspective="chen"><PhysicianNetworkPage perspective="chen" navigate={navigate} params={params} /></ProductShell>
-  if (path === '/chen/network/updates') return <ProductShell navigate={navigate} section="chen-network" perspective="chen"><PhysicianNetworkPage perspective="chen" navigate={navigate} params={new URLSearchParams('tab=feed')} /></ProductShell>
+  if (path === '/chen/network/updates') return <ProductShell navigate={navigate} section="chen-network" perspective="chen"><PhysicianNetworkPage perspective="chen" navigate={navigate} /></ProductShell>
   const chenNetworkNpi = path.match(/^\/chen\/network\/(\d+)$/)?.[1]
   if (chenNetworkNpi) return <ProductShell navigate={navigate} section="chen-network" perspective="chen"><PhysicianProfilePage npi={chenNetworkNpi} navigate={navigate} perspective="chen" /></ProductShell>
   const chenNetworkProfileId = path.match(/^\/chen\/network\/profile\/([^/]+)$/)?.[1]

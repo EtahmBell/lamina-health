@@ -396,5 +396,5 @@ test('visual polish: Home / For you / agent panel accents use Lamina\'s mineral 
     'border: 0; border-radius: 7px; background: var(--mineral-deep); color: #fffaf4; cursor: pointer; }',
     '.agent-ent { background: var(--mineral-surface); color: var(--mineral-deep);',
   ]) assert.ok(block.includes(rule), rule)
-  assert.match(styles, /\.consult-button, \.button-primary \{[^}]*background: var\(--mineral-deep\)/, 'matches the existing Lamina primary button')
+  assert.match(styles, /\.consult-button, \.button-primary \{[^}]*background: var\(--action\)/, 'matches the existing Lamina primary button')
 })

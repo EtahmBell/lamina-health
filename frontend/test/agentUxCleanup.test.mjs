@@ -88,14 +88,6 @@ test('What your agent learned this week renders backend representation learnings
   assert.doesNotMatch(fn, /renal|Tonjit/i)
 })
 
-test('Overview orders network activity, then learning, then the durable representation', () => {
-  const fn = overview()
-  const network = fn.indexOf('<NetworkActivityList')
-  const learned = fn.indexOf('What your agent learned this week')
-  const representation = fn.indexOf('How your agent currently represents your practice')
-  assert.ok(network > -1 && network < learned && learned < representation)
-})
-
 test('network activity shows real coordination and labels the synthetic fixture', () => {
   const list = slice(engagement, 'function NetworkActivityList', 'const patientsPathFor')
   assert.match(list, /Recent activity/)

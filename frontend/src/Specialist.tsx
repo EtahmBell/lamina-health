@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   ApiError,
   getAgentOverview,
-  getNetworkFeed,
   getPracticeRepresentation,
   getProfessionalPosts,
   getSpecialistCase,
@@ -12,7 +11,6 @@ import {
   markSpecialistCaseReviewed,
   updateSpecialistCalibration,
   type AgentOverview,
-  type NetworkFeed,
   type PracticeRepresentation,
   type ProfessionalPost,
   type SpecialistCaseDetail,
@@ -23,7 +21,7 @@ import {
 } from './api.ts'
 import { eventDomId } from './agentActivity.ts'
 import { AgentAvatar, agentTone } from './AgentAvatar.tsx'
-import { AgentActivityList, AgentOverviewPanel, ChatTab, findPendingReviewHistoryEntry, HomeAgentCard, NetworkHighlights, TrainTab, trainingPath, type AgentActivityRow } from './Engagement.tsx'
+import { AgentActivityList, AgentOverviewPanel, ChatTab, findPendingReviewHistoryEntry, HomeAgentCard, TrainTab, trainingPath, type AgentActivityRow } from './Engagement.tsx'
 import { timeAwareGreeting } from './greeting.ts'
 import { LaminaMark } from './LaminaMark.tsx'
 
@@ -99,11 +97,9 @@ function SpecialistActivityRow({ item, navigate }: { item: SpecialistCaseSummary
 export function SpecialistHomePage({ navigate }: { navigate: Navigate }) {
   const [workspace, setWorkspace] = useState<SpecialistWorkspace | null>(null)
   const [error, setError] = useState('')
-  const [feed, setFeed] = useState<NetworkFeed | null>(null)
   const [overview, setOverview] = useState<AgentOverview | null>(null)
   useEffect(() => {
     getSpecialistWorkspace().then(setWorkspace).catch((err: Error) => setError(err.message))
-    getNetworkFeed('iain').then(setFeed).catch(() => {})
     getAgentOverview('iain').then(setOverview).catch(() => {})
   }, [])
   const needsReview = workspace?.recent_cases.filter((item) => !item.reviewed) ?? []
@@ -136,7 +132,6 @@ export function SpecialistHomePage({ navigate }: { navigate: Navigate }) {
           <p>Cases will appear here when your agent participates in a network consultation.</p>
           <SwitchToLucyHelper navigate={navigate} copy="Run a network consultation from the referring-physician perspective to see the specialist side." />
         </div>}
-      <NetworkHighlights feed={feed} navigate={navigate} perspective="iain" />
     </>}
   </main>
 }

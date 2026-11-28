@@ -661,6 +661,24 @@ BEGIN SELECT RAISE(ABORT, 'webhook receipts are append-only'); END;
 """
 
 
+# Run 5: the practice's colleague directory (Network). A colleague is added by NPI from the national
+# registry (NPPES); the row records who added them and when. Removal is a soft delete (audited).
+_SCHEMA_V10 = """
+CREATE TABLE IF NOT EXISTS practice_colleagues (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL REFERENCES practices(id),
+  npi TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  specialty TEXT,
+  location TEXT,
+  added_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  removed_by TEXT,
+  removed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS practice_colleagues_practice ON practice_colleagues(practice_id, npi);
+"""
+
 SENDER_LINK_PATTERN = re.compile(r"/r/[A-Za-z0-9_-]{20,200}")
 # The same link including any scheme/host prefix, for restoring templates.
 _FULL_SENDER_LINK = re.compile(r"(?:https?://[^\s/]+)?/r/[A-Za-z0-9_-]{20,200}")
@@ -748,6 +766,8 @@ class PilotStore:
             db.executescript(_SCHEMA_V9)
             self._add_column(db, "intake_referrals", "patient_id", "TEXT REFERENCES patients(id)")
             db.execute("CREATE INDEX IF NOT EXISTS intake_referrals_patient ON intake_referrals(practice_id, patient_id)")
+            # Run 5: the colleague directory (Network).
+            db.executescript(_SCHEMA_V10)
 
     @staticmethod
     def _rebuild_invitations(db: sqlite3.Connection) -> None:

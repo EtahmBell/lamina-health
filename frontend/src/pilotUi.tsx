@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { AGENT_PANEL_EVENT, readPanelOpen, writePanelOpen } from './agentScope.tsx'
 import laminaLogo from './assets/lamina-logo-source.png'
 
 /**
@@ -154,16 +155,23 @@ export type DockCard = { label: string; detail: string; action: string; path?: s
 const ACTIONABLE = new Set([undefined, 'ready', 'pending'])
 export const cardIsResolved = (card: Pick<DockCard, 'state'>) => !ACTIONABLE.has(card.state)
 export type DockReply = { paragraphs: string[]; bullets?: string[]; link?: { label: string; detail: string; action: string; path: string }; cards?: DockCard[] }
-export type DockMessage = { id: string; role: 'physician' | 'agent'; text?: string; reply?: DockReply; pending?: boolean }
+/** `context`: what a question was about ("About Jordan Lee"), shown on the one shared thread. */
+export type DockMessage = { id: string; role: 'physician' | 'agent'; text?: string; reply?: DockReply; pending?: boolean; context?: string }
 type CardState = 'busy' | 'done' | { error: string }
 
+// The panel starts docked on desktop widths (it never floats over content there); narrower pages
+// reflow around it. The person's own open/closed choice is then remembered.
 const DOCK_WIDE_QUERY = '(min-width: 1101px)'
 
 /** The demo's docked agent conversation (Home / For you), wired to a real handler.
  * Open by default on wide screens, a floating pill otherwise. The conversation itself is
  * persisted server-side (loadHistory); nothing is kept in browser storage. */
-export function AgentDock({ title, subtitle, greeting, suggestions, placeholder, onSend, navigate, loadHistory, onCard, refreshKey, greetingAfterHistory = false }: {
+export function AgentDock({ title, subtitle, greeting, suggestions, placeholder, onSend, navigate, loadHistory, onCard, refreshKey, greetingAfterHistory = false, contextBar, rememberKey }: {
   title: string; subtitle: string; greeting: string; suggestions: string[]; placeholder: string
+  /** Run 5: "Looking at: …" (and the scope switch), under the header. */
+  contextBar?: ReactNode
+  /** Run 5: remember open/closed across pages on this device (a per-viewer convenience). */
+  rememberKey?: string
   onSend: (text: string) => Promise<DockReply>; navigate: Navigate
   loadHistory?: () => Promise<DockMessage[]>; onCard?: (card: DockCard) => Promise<void>
   /** Changes whenever server state may have changed; the dock then re-reads its history
@@ -173,7 +181,11 @@ export function AgentDock({ title, subtitle, greeting, suggestions, placeholder,
    * framing such as "I'm looking at this referral with you"); later turns follow it. */
   greetingAfterHistory?: boolean
 }) {
-  const [open, setOpenState] = useState(() => window.matchMedia?.(DOCK_WIDE_QUERY).matches ?? true)
+  const [open, setOpenState] = useState(() => {
+    const saved = rememberKey ? readPanelOpen(rememberKey) : null
+    if (saved !== null) return saved
+    return window.matchMedia?.(DOCK_WIDE_QUERY).matches ?? true
+  })
   const [messages, setMessages] = useState<DockMessage[]>([{ id: 'hello', role: 'agent', reply: { paragraphs: [greeting] } }])
   const [sent, setSent] = useState(false)
   const [input, setInput] = useState('')
@@ -183,8 +195,19 @@ export function AgentDock({ title, subtitle, greeting, suggestions, placeholder,
   const inputRef = useRef<HTMLInputElement>(null)
   const setOpen = (next: boolean, focus = false) => {
     setOpenState(next)
+    if (rememberKey) writePanelOpen(rememberKey, next)
     if (next && focus) window.setTimeout(() => inputRef.current?.focus(), 220)
   }
+  // "Test your agent" and similar entry points open the panel with a prompt ready (never auto-sent).
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const prompt = String((event as CustomEvent).detail?.prompt ?? '')
+      setOpen(true, true)
+      if (prompt) setInput(prompt)
+    }
+    globalThis.addEventListener(AGENT_PANEL_EVENT, onOpen)
+    return () => globalThis.removeEventListener(AGENT_PANEL_EVENT, onOpen)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.body.classList.toggle('agent-dock-open', open)
     return () => document.body.classList.remove('agent-dock-open')
@@ -244,8 +267,9 @@ export function AgentDock({ title, subtitle, greeting, suggestions, placeholder,
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2" /><line x1="10" y1="2.5" x2="10" y2="13.5" /><path d="M5.5 6 L7.25 8 L5.5 10" /></svg>
       </button>
     </div>
+    {contextBar && <div className="agent-dock-context">{contextBar}</div>}
     <div className="agent-dock-body" ref={bodyRef} aria-live="polite">{messages.map((message) => message.role === 'physician'
-      ? <div key={message.id} className="agent-msg me">{message.text}</div>
+      ? <div key={message.id} className="agent-msg me">{message.context && <span className="agent-msg-context">{message.context}</span>}{message.text}</div>
       : <div key={message.id} className="agent-msg agent"><AgentOrb still />
         {message.pending
           ? <div className="agent-typing" role="status" aria-label="Your agent is responding"><i /><i /><i /></div>
@@ -277,17 +301,3 @@ export function AgentDock({ title, subtitle, greeting, suggestions, placeholder,
   </aside>
 }
 
-/** My Agent Overview's copper radiating-rings band (same classes/geometry as the demo). */
-export function TrainingReminderBand({ title, support, action }: { title: string; support: string; action?: ReactNode }) {
-  return <section className="training-reminder">
-    <div className="training-reminder-glyph" aria-hidden="true">
-      <span className="training-reminder-ring r1" /><span className="training-reminder-ring r2" /><span className="training-reminder-ring r3" /><span className="training-reminder-ring r4" />
-      <span className="training-reminder-spark">✧</span>
-    </div>
-    <div className="training-reminder-copy">
-      <h2>{title}</h2>
-      <p className="training-reminder-support">{support}</p>
-      {action && <div className="training-reminder-actions">{action}</div>}
-    </div>
-  </section>
-}

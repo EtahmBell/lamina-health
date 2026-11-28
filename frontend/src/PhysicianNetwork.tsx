@@ -13,7 +13,7 @@ import {
   type ProviderSearchResponse,
 } from './api.ts'
 import { ENGAGEMENT_PERSONA_BY_NPI } from './demoIdentity.ts'
-import { networkProfilePath, NetworkAskAgentModal, NetworkFeedTab, NetworkRelationshipAction, NetworkTabs, useNetworkRelationship, type NetworkTab } from './Engagement.tsx'
+import { networkProfilePath, NetworkAskAgentModal, NetworkRelationshipAction, useNetworkRelationship } from './Engagement.tsx'
 import { ActiveNetworkRail } from './NetworkQuery.tsx'
 import { connectionLine, physicianDisplayName, physicianInitials, rankedNetworkList, type NetworkRelationship } from './networkRoster.ts'
 
@@ -24,73 +24,6 @@ type Navigate = (path: string) => void
 export const networkBasePath = (perspective: DemoPhysicianPerspective) => (perspective === 'iain' ? '/specialist/network' : perspective === 'chen' ? '/chen/network' : '/network')
 /** A directory (NPPES-style) physician profile within the viewer's own shell. */
 export const directoryProfilePath = (perspective: DemoPhysicianPerspective, npi: string) => `${networkBasePath(perspective)}/${npi}`
-
-type SuggestedConnection = {
-  npi: string; name: string; specialty: string; location: string; reason: string
-}
-
-/**
- * A small controlled synthetic fallback -- real, already-modeled demo physicians
- * (see backend PERSONAS/EXPANDED_NETWORK_PHYSICIANS), each with an honest,
- * non-fabricated reason. No invented mutual-colleague counts or interaction
- * numbers; these are specialty/interest framing only. Used to fill out the
- * Suggested connections section when real consultation-derived candidates (see
- * buildSuggestions below) don't reach three on their own.
- */
-const CURATED_SUGGESTIONS: Record<DemoPhysicianPerspective, SuggestedConnection[]> = {
-  lucy: [
-    { npi: '9900000012', name: 'Dr. Tiffany Sanchez', specialty: 'Gastroenterology', location: 'Oakland, CA', reason: 'A specialty your agent’s referral patterns often route toward.' },
-    { npi: '9900000023', name: 'Dr. Maya Ramanathan', specialty: 'Endocrinology', location: 'Oakland, CA', reason: 'Works with complex diabetes referrals.' },
-    { npi: '9900000024', name: 'Dr. Nina Park', specialty: 'Obstetrics & Gynecology', location: 'Berkeley, CA', reason: 'Shares your interest in care coordination.' },
-    { npi: '9900000002', name: 'Dr. Matthew Onadeko', specialty: 'Cardiology', location: 'San Francisco, CA', reason: 'Relevant to resistant-hypertension referral patterns.' },
-  ],
-  // Same honest specialty-relevance framing, from each specialist's side.
-  chen: [
-    { npi: '9900000001', name: 'Dr. Iain Jung', specialty: 'Nephrology', location: 'Oakland, CA', reason: 'Relevant to diabetic kidney disease co-management.' },
-    { npi: '9900000002', name: 'Dr. Matthew Onadeko', specialty: 'Cardiology', location: 'San Francisco, CA', reason: 'Relevant to cardiometabolic referral patterns.' },
-    { npi: '9900000012', name: 'Dr. Tiffany Sanchez', specialty: 'Gastroenterology', location: 'Oakland, CA', reason: 'A specialty that often shares patients with diabetes care.' },
-  ],
-  iain: [
-    { npi: '9900000005', name: 'Dr. Noah Chen', specialty: 'Endocrinology', location: 'Oakland, CA', reason: 'Relevant to diabetic kidney disease co-management.' },
-    { npi: '9900000002', name: 'Dr. Matthew Onadeko', specialty: 'Cardiology', location: 'San Francisco, CA', reason: 'Relevant to resistant-hypertension and cardiorenal referrals.' },
-    { npi: '9900000024', name: 'Dr. Nina Park', specialty: 'Obstetrics & Gynecology', location: 'Berkeley, CA', reason: 'Relevant to hypertension-in-pregnancy referrals.' },
-  ],
-}
-
-/** Real, consultation-derived suggestions first (a physician-agent your agent has
- * actually interacted with, but isn't yet a confirmed colleague) -- this is the
- * "case -> consultation -> relevant physician -> suggested -> added" loop.
- * Never a fabricated count: the reason only ever states what's directly on the
- * relationship record. Falls back to the curated list above to fill out to
- * `limit`, skipping anyone already a colleague or already surfaced. */
-function buildSuggestions(network: AgentNetwork | null, memberNpis: Set<string>, limit: number, perspective: DemoPhysicianPerspective = 'lucy'): SuggestedConnection[] {
-  const seen = new Set(memberNpis)
-  const suggestions: SuggestedConnection[] = []
-  if (network) {
-    for (const node of network.nodes) {
-      if (node.in_network || seen.has(node.npi) || !node.relationship) continue
-      const { consultation_count, recommended_count, last_recommendation_patient_name } = node.relationship
-      if (consultation_count <= 0 && recommended_count <= 0) continue
-      seen.add(node.npi)
-      suggestions.push({
-        npi: node.npi,
-        name: physicianDisplayName(node.name),
-        specialty: node.specialty,
-        location: node.location,
-        reason: last_recommendation_patient_name
-          ? `Recently connected through ${last_recommendation_patient_name}'s consultation.`
-          : `Your agent recently consulted ${physicianDisplayName(node.name)}'s agent.`,
-      })
-    }
-  }
-  for (const candidate of CURATED_SUGGESTIONS[perspective]) {
-    if (suggestions.length >= limit) break
-    if (seen.has(candidate.npi)) continue
-    seen.add(candidate.npi)
-    suggestions.push(candidate)
-  }
-  return suggestions
-}
 
 /** Physician-facing participation language — never internal lifecycle jargon like
  * "Reserved · not activated". */
@@ -161,119 +94,6 @@ function ConnectionRow({ member, navigate, perspective }: { member: NetworkRelat
     {eligible && <button type="button" className="text-button connection-row-ask" onClick={() => setAskOpen(true)}>Ask their agent →</button>}
     {askOpen && personaId && <NetworkAskAgentModal controlledId={personaId} physicianName={physicianDisplayName(member.name)} onClose={() => setAskOpen(false)} />}
   </div>
-}
-
-/** The Colleagues hero: a Network-specific sibling of the Dashboard agent banner
- * (design_references/dash_banner.png) -- same composition language, adapted
- * rather than copied: one continuous surface (not a separately-colored sub-pane),
- * large headline+support on the left, a decorative motif floating centrally
- * behind everything, a white inset action card on the right.
- *
- * The motif is a proper wireframe globe, not ad hoc arcs -- the structure that
- * reads as "globe" rather than "random lines": one silhouette circle, latitude
- * ellipses that share its center but shrink in ry toward the poles, and
- * longitude ellipses that share its center but vary in rx to suggest wrap, all
- * UNROTATED individually (only the whole group tilts once -- rotating each grid
- * line independently is what made the previous version read as scattered rather
- * than as one coherent sphere). "Partial globe" comes from positioning/clipping
- * (see .network-hero-globe-art's off-center placement + the hero's own
- * overflow:hidden), per design_references/map_guidance_banner.png's framing,
- * not from drawing an incomplete circle. A handful of great-circle-style routing
- * arcs connect specific node pairs (not just hub-to-everything), with one
- * dashed for texture -- reinterpreted in Lamina's restrained vector-line
- * language, no dot-matrix continents, no stock imagery, no literal map. */
-function NetworkHero({ onAdd }: { onAdd: () => void }) {
-  return <section className="network-hero">
-    <div className="network-hero-copy">
-      <p className="eyebrow">Physician network</p>
-      <h2>Grow your Lamina network.</h2>
-      <p>Search any physician in the U.S. using NPPES and add them to your network.</p>
-    </div>
-    <svg className="network-hero-globe-art" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <g className="globe-tilt">
-        <circle className="globe-sphere" cx="120" cy="120" r="84" />
-        <ellipse className="globe-ring" cx="120" cy="120" rx="84" ry="19" />
-        <ellipse className="globe-ring" cx="120" cy="86" rx="67" ry="11" />
-        <ellipse className="globe-ring" cx="120" cy="154" rx="67" ry="11" />
-        <ellipse className="globe-ring" cx="120" cy="120" rx="34" ry="84" />
-        <ellipse className="globe-ring" cx="120" cy="120" rx="62" ry="84" />
-        <path className="globe-arc" d="M176,66 Q199,92 198,120" />
-        <path className="globe-arc" d="M198,120 Q196,150 172,172" />
-        <path className="globe-arc" d="M130,118 Q156,88 176,66" />
-        <path className="globe-arc" d="M130,122 Q127,160 120,184" />
-        <path className="globe-arc dashed" d="M128,119 Q96,132 70,150" />
-        <circle className="globe-node" cx="176" cy="66" r="3" />
-        <circle className="globe-node" cx="198" cy="120" r="2.6" />
-        <circle className="globe-node" cx="172" cy="172" r="3" />
-        <circle className="globe-node" cx="120" cy="184" r="2.6" />
-        <circle className="globe-node" cx="70" cy="150" r="2.4" />
-        <circle className="globe-node hub" cx="130" cy="119" r="4.5" />
-      </g>
-    </svg>
-    <div className="network-hero-action">
-      <h3>Search and add your colleagues.</h3>
-      <p>Find physicians you already work with.</p>
-      <button className="button-primary" onClick={onAdd}>Add a colleague <span>→</span></button>
-    </div>
-  </section>
-}
-
-/** A discovery tile, not a list row -- avatar/name/specialty/location, a filled
- * primary Add action, a quiet View profile link when a real profile exists, and
- * a compact "Why suggested?" disclosure so the reason stays available without
- * crowding the card by default. */
-function SuggestedConnectionCard({ suggestion, navigate, perspective, busy, onAdd }: {
-  suggestion: SuggestedConnection; navigate: Navigate; perspective: DemoPhysicianPerspective; busy: boolean; onAdd: () => void
-}) {
-  const [showReason, setShowReason] = useState(false)
-  const persona = ENGAGEMENT_PERSONA_BY_NPI[suggestion.npi]
-  return <div className="suggestion-card">
-    <span className="lam-row-mark directory-avatar">{physicianInitials(suggestion.name)}</span>
-    <strong>{suggestion.name}</strong>
-    <span className="suggestion-card-meta">{suggestion.specialty}</span>
-    <span className="suggestion-card-meta">{suggestion.location}</span>
-    <button type="button" className="text-button suggestion-why-toggle" aria-expanded={showReason} onClick={() => setShowReason((value) => !value)}>{showReason ? 'Hide reason' : 'Why suggested?'}</button>
-    {showReason && <p className="suggestion-reason">{suggestion.reason}</p>}
-    <div className="suggestion-card-actions">
-      <button className="button-primary suggestion-add" disabled={busy} onClick={onAdd}>Add <span>→</span></button>
-      {/* Every suggestion gets a real profile, never a dead link: physicians with
-       * a public Lamina agent (an ENGAGEMENT_PERSONA_BY_NPI entry) go to the
-       * richer member profile; anyone else -- including synthetic consult-graph
-       * physicians the agent has actually encountered but who have no public
-       * agent of their own -- still resolves via the directory/NPPES-style page,
-       * which works for any npi in the provider network. */}
-      <button className="text-button" onClick={() => navigate(persona ? networkProfilePath(perspective, persona) : directoryProfilePath(perspective, suggestion.npi))}>View profile →</button>
-    </div>
-  </div>
-}
-
-/** "People your agent thinks you should know" -- discovery, not an address book.
- * Every suggestion names a real reason (see buildSuggestions); none are ever
- * fabricated interaction counts. Shows 3 by default with a local expand, never a
- * second page. An honest quiet state when nothing is available -- never forced
- * placeholders (see MyNetworkTab for the empty-pool case). */
-function SuggestedConnections({ suggestions, navigate, perspective, pendingNpi, onAdd }: {
-  suggestions: SuggestedConnection[]; navigate: Navigate; perspective: DemoPhysicianPerspective; pendingNpi: string | null; onAdd: (npi: string) => void
-}) {
-  const [expanded, setExpanded] = useState(false)
-  if (suggestions.length === 0) return <section className="suggested-connections">
-    <h2 className="network-section-title">People your agent thinks you should know</h2>
-    <p className="agent-empty-note">Your agent will suggest relevant physicians as your network and activity grow.</p>
-  </section>
-  const visible = expanded ? suggestions : suggestions.slice(0, 3)
-  const hidden = suggestions.length - visible.length
-  return <section className="suggested-connections">
-    <h2 className="network-section-title">People your agent thinks you should know</h2>
-    <div className="suggestion-grid">{visible.map((suggestion) => <SuggestedConnectionCard
-      key={suggestion.npi}
-      suggestion={suggestion}
-      navigate={navigate}
-      perspective={perspective}
-      busy={pendingNpi === suggestion.npi}
-      onAdd={() => onAdd(suggestion.npi)}
-    />)}</div>
-    {hidden > 0 && <button className="text-button suggestion-expand" onClick={() => setExpanded(true)}>See {hidden} more suggestion{hidden === 1 ? '' : 's'} →</button>}
-  </section>
 }
 
 /** The redesigned Add-colleague experience: a search-first finder, not a cramped
@@ -350,88 +170,65 @@ function AddColleagueModal({ navigate, perspective, onClose, memberNpis, onChang
  * forks). A hero, suggestions, a ranked "Most connected" top 5, and an
  * inline-expandable full list -- identity changes the data (roster,
  * suggestions, routes), never the structure. */
-export function MyNetworkTab({ navigate, onViewInFeed, perspective = 'lucy' }: { navigate: Navigate; onViewInFeed?: (postId: string) => void; perspective?: DemoPhysicianPerspective }) {
+export function MyNetworkTab({ navigate, perspective = 'lucy' }: { navigate: Navigate; perspective?: DemoPhysicianPerspective }) {
   const [network, setNetwork] = useState<AgentNetwork | null>(null)
   const [networkError, setNetworkError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
-  const [showAllColleagues, setShowAllColleagues] = useState(false)
-  const [pendingSuggestionNpi, setPendingSuggestionNpi] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
 
   const loadNetwork = () => getAgentNetwork(perspective).then(setNetwork).catch((loadError: Error) => setNetworkError(loadError.message))
   useEffect(() => { void loadNetwork() }, [])
 
   const ranked = network ? rankedNetworkList(network) : []
-  const top = ranked.slice(0, 5)
-  const rest = ranked.slice(5)
   const memberNpis = new Set([
     ...(network?.nodes.filter((node) => node.in_network).map((node) => node.npi) || []),
     ...(network?.members.map((member) => member.npi) || []),
   ])
-  const suggestions = buildSuggestions(network, memberNpis, 6, perspective)
+  const needle = query.trim().toLowerCase()
+  const shown = ranked.filter((member) => !needle || [member.name, member.specialty, member.location ?? ''].some((value) => (value ?? '').toLowerCase().includes(needle)))
+  // Colleagues grouped by specialty (alphabetical), each row with its provenance and Lamina status.
+  const groups = [...shown.reduce((map, member) => map.set(member.specialty || 'Specialty not listed', [...(map.get(member.specialty || 'Specialty not listed') ?? []), member]), new Map<string, typeof ranked>())]
+    .sort(([a], [b]) => a.localeCompare(b))
 
-  const addSuggestion = async (npi: string) => {
-    setPendingSuggestionNpi(npi)
-    try { await addNetworkMember(npi, perspective); loadNetwork() }
-    finally { setPendingSuggestionNpi(null) }
-  }
-
-  return <div className="my-network-tab">
-    <NetworkHero onAdd={() => setAddOpen(true)} />
-
-    {/* Active-network pass, Part H: a restrained right rail alongside the
-     * existing Colleagues content -- the Feed itself is untouched, and this
-     * layout only applies to the Colleagues tab. */}
-    <div className="network-colleagues-layout">
-      <div className="network-colleagues-main">
-        {network && <SuggestedConnections suggestions={suggestions} navigate={navigate} perspective={perspective} pendingNpi={pendingSuggestionNpi} onAdd={addSuggestion} />}
-
-        <section className="network-primary-section">
-          {networkError && <div className="error-banner" role="alert">Network relationships unavailable: {networkError}</div>}
-          {!network && !networkError && <div className="directory-loading"><NetworkGlyph active /><p>Loading your physician relationships…</p></div>}
-          {network && !ranked.length && <div className="empty-state">
-            <NetworkGlyph />
-            <h2>Your network will grow as you consult physician agents and add colleagues you already work with.</h2>
-            <button className="button-primary" onClick={() => setAddOpen(true)}>Add a colleague <span>→</span></button>
-          </div>}
-          {ranked.length > 0 && <>
-            <h2 className="network-section-title">Most connected in your network</h2>
-            <div className="lam-list">{top.map((member) => <ConnectionRow key={member.npi} member={member} navigate={navigate} perspective={perspective} />)}</div>
-            {rest.length > 0 && <>
-              <button className="text-button network-see-all" aria-expanded={showAllColleagues} onClick={() => setShowAllColleagues((value) => !value)}>{showAllColleagues ? 'Hide full list ↑' : 'See all colleagues ↓'}</button>
-              <div className={`network-full-list ${showAllColleagues ? 'open' : ''}`}>
-                <div className="lam-list">{rest.map((member) => <ConnectionRow key={member.npi} member={member} navigate={navigate} perspective={perspective} />)}</div>
-              </div>
-            </>}
-            <p className="network-roster-note">{ranked.length} physician{ranked.length === 1 ? '' : 's'} in your network.</p>
-          </>}
-        </section>
+  return <div className="my-network-tab network-directory">
+    <section className="network-toolbar demo-network-toolbar" aria-label="Find or add a colleague">
+      <label className="network-search"><span>Find a colleague</span>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, specialty or location" /></label>
+      <div className="network-add"><span className="network-add-label">Someone you already work with?</span>
+        <button className="button-primary" onClick={() => setAddOpen(true)}>Add a colleague</button></div>
+    </section>
+    <div className="network-directory-layout">
+      <div className="network-directory-main">
+        {networkError && <div className="error-banner" role="alert">Network relationships unavailable: {networkError}</div>}
+        {!network && !networkError && <div className="directory-loading"><NetworkGlyph active /><p>Loading your physician relationships…</p></div>}
+        {network && !ranked.length && <div className="network-empty">
+          <h2>No colleagues yet</h2>
+          <p>Your network grows as you consult physician agents and add colleagues you already work with.</p>
+        </div>}
+        {ranked.length > 0 && shown.length === 0 && <p className="agent-empty-note">No colleague matches “{query}”.</p>}
+        {groups.map(([specialty, members]) => <section key={specialty} className="network-specialty" aria-label={specialty}>
+          <h2 className="network-specialty-heading">{specialty} <span>{members.length}</span></h2>
+          <div className="lam-list">{members.map((member) => <ConnectionRow key={member.npi} member={member} navigate={navigate} perspective={perspective} />)}</div>
+        </section>)}
+        {ranked.length > 0 && <p className="network-roster-note">{ranked.length} physician{ranked.length === 1 ? '' : 's'} in your network. Synthetic demo physicians.</p>}
       </div>
-      <ActiveNetworkRail navigate={navigate} perspective={perspective} onViewInFeed={(postId) => onViewInFeed?.(postId)} />
+      <aside className="network-directory-rail">
+        <ActiveNetworkRail navigate={navigate} perspective={perspective} />
+      </aside>
     </div>
-
     {addOpen && <AddColleagueModal navigate={navigate} perspective={perspective} onClose={() => setAddOpen(false)} memberNpis={memberNpis} onChanged={loadNetwork} />}
   </div>
 }
 
 /** The ONE Network page (physician UX consistency pass, Part B) -- Lucy,
- * Chen, and Iain previously each had their own copy. Colleagues is the
- * default tab; Feed is shown when explicitly requested (?tab=feed, including
- * the legacy /updates aliases). "View source in Feed" switches tabs in
- * place and focuses the post, never a separate detail route. */
-export function PhysicianNetworkPage({ navigate, params, perspective }: { navigate: Navigate; params?: URLSearchParams; perspective: DemoPhysicianPerspective }) {
-  const tabParam = params?.get('tab') ?? null
-  const [tab, setTab] = useState<NetworkTab>(tabParam === 'feed' ? 'feed' : 'my-network')
-  const [focusPostId, setFocusPostId] = useState<string | null>(null)
-  useEffect(() => { setTab(tabParam === 'feed' ? 'feed' : 'my-network') }, [tabParam])
-  const base = networkBasePath(perspective)
-  const selectTab = (next: NetworkTab) => { setTab(next); window.history.replaceState({}, '', next === 'feed' ? `${base}?tab=feed` : `${base}?tab=my-network`) }
-  const viewInFeed = (postId: string) => { setFocusPostId(postId); selectTab('feed') }
+ * Chen, and Iain previously each had their own copy. Run 5: a single colleague
+ * directory with no tabs; the legacy /updates aliases land here too. */
+export function PhysicianNetworkPage({ navigate, perspective }: { navigate: Navigate; params?: URLSearchParams; perspective: DemoPhysicianPerspective }) {
+  // Run 5: one colleague directory; the Feed tab and the "Grow your network" hero were removed.
   return <main className="page-shell physician-directory-page">
-    <header className="directory-hero"><div><p className="eyebrow">Physician-agent network</p><h1>Network</h1><p>The physicians, practices, and professional updates connected through your Lamina network.</p></div></header>
-    <NetworkTabs tab={tab} onSelect={selectTab} />
-    {tab === 'my-network'
-      ? <MyNetworkTab navigate={navigate} perspective={perspective} onViewInFeed={viewInFeed} />
-      : <NetworkFeedTab personaId={perspective} navigate={navigate} focusPostId={focusPostId} onFocused={() => setFocusPostId(null)} />}
+    <header className="network-directory-header"><p className="eyebrow">Network</p><h1>Colleagues</h1>
+      <p className="page-intro">The physicians you work with across Lamina, by specialty, with how you know them and whether their agent is on Lamina.</p></header>
+    <MyNetworkTab navigate={navigate} perspective={perspective} />
   </main>
 }
 

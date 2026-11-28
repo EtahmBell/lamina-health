@@ -135,8 +135,10 @@ export const connectionLine = (member: NetworkRelationship): string =>
   member.consultationCount > 0
     ? `Consulted ${member.consultationCount} time${member.consultationCount === 1 ? '' : 's'}`
     : member.recommendedCount > 0
-      ? 'Recent referral guidance'
-      : 'In your network'
+      ? 'Recommended in a recent consultation'
+      : member.source === 'consulted'
+        ? 'From a consultation through Lamina'
+        : 'Added by you from the NPPES directory'
 
 /**
  * The clinician's network ranked flat by connection strength (most recommended,

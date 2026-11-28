@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { AgentAvatar } from './AgentAvatar.tsx'
+import laminaLogo from './assets/lamina-logo-source.png'
+import { openAgentPanel } from './agentScope.tsx'
 import { ApiError } from './api.ts'
 import {
   answerLearningQuestion, clarifyProposal, confirmProposal, createPracticeRule, getPilotMetrics, getPracticeRules,
@@ -15,7 +16,7 @@ import {
   itemKindEffect, itemKindLabel, TOPIC_LABELS, type AgentTab, type RuleForm, type Voice,
 } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
-import { PageLoading, TrainingReminderBand } from './pilotUi.tsx'
+import { PageLoading } from './pilotUi.tsx'
 import { PublicProfileView } from './PublicPages.tsx'
 import { ReadinessTab } from './PilotReadiness.tsx'
 
@@ -139,7 +140,7 @@ export function QuestionCard({ question, onChange, proposal, referralTypes = [] 
 }
 
 // Staff see the same tab as a read-only view of what the agent is allowed to do.
-const tabLabel = (tab: AgentTab, physician: boolean) => ({ overview: 'Overview', teach: 'Train', rules: 'Rules', readiness: physician ? 'Readiness' : 'Capabilities' })[tab]
+const tabLabel = (tab: AgentTab, physician: boolean) => ({ overview: 'Overview', teach: physician ? 'Train' : 'Suggest', rules: 'Rules', readiness: physician ? 'Readiness' : 'Capabilities' })[tab]
 
 /** My Agent, in the demo's structure: agent hero, Overview / Train / Rules tabs. Overview
  * follows the demo's order — learning band, current representation, the agent's real
@@ -173,13 +174,17 @@ export function AgentPage({ status, navigate, tab }: { status: PilotStatus; navi
   const trainBadge = summary ? summary.counts.pending_learnings + summary.counts.open_questions : 0
   const doctor = physicianLabel(status.physician_name)
   return <main className="page-shell agent-page pilot-agent-page">
-    <section className="agent-hero"><div className="agent-hero-mark"><AgentAvatar tone="copper" /></div><div>
-      <p className="eyebrow">{physician ? 'Your physician agent' : `${doctor}’s agent`}</p>
-      <h1>{practice?.name ?? 'Your practice'}</h1>
-      <p>{practice?.specialty ? `${practice.specialty} · ` : ''}{physician
-        ? <>Represents how you and your practice work. {lifecycle?.label ?? 'Shadow mode — your agent recommends; you decide.'}</>
-        : <>Represents how {doctor} and the practice work. It recommends; {doctor} decides. You can see what it represents and suggest changes for {doctor} to confirm.</>}</p>
-    </div></section>
+    <section className="agent-identity" aria-label={physician ? 'Your agent' : `${doctor}’s agent`}>
+      <span className="agent-identity-mark" aria-hidden="true"><span className="brand-symbol"><img src={laminaLogo} alt="" /></span></span>
+      <div>
+        <p className="eyebrow">{physician ? 'Your physician agent' : `${doctor}’s agent`}</p>
+        <h1>{practice?.name ?? 'Your practice'}</h1>
+        <p className="agent-identity-line">{practice?.specialty ? `${practice.specialty} · ` : ''}{physician
+          ? 'Represents how you and your practice work. It recommends; you decide.'
+          : `Represents how ${doctor} and the practice work. It recommends; ${doctor} decides. You can suggest changes for ${doctor} to confirm.`}</p>
+        {lifecycle?.label && <p className="pilot-lifecycle-line agent-status-line"><span className={`pilot-lifecycle-dot state-${lifecycle.state ?? 'none'}`} aria-hidden="true" />{lifecycleLine(lifecycle, { physician, doctor })}</p>}
+      </div>
+    </section>
     <nav className="agent-tabs" aria-label="My Agent sections">{AGENT_TABS.map((item) => <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => navigate(pilotPaths.agentTab(item))}>{tabLabel(item, physician)}{item === 'teach' && trainBadge > 0 ? ` · ${trainBadge}` : ''}</button>)}</nav>
     {error && <div className="error-banner" role="alert">{error}</div>}
     {tab === 'overview' && <AgentOverview status={status} navigate={navigate} rules={rules} summary={summary} representation={representation} referrals={referrals} weekly={weekly} />}
@@ -204,7 +209,12 @@ function AgentOverview({ status, navigate, rules, summary, representation, refer
   // Only claim "triaged against the confirmed representation" when something is confirmed.
   const hasConfirmed = representation.types.some((type) => representationGroups(type).confirmed.length > 0)
   const { counts } = summary
-  return <div className="agent-overview-v2">
+  const triagedLine = !referrals ? null : referrals.length === 0
+    ? 'No referrals yet: this fills in once your practice enters or receives its first referral.'
+    : hasConfirmed
+      ? `${plural(triaged.length, 'referral triaged', 'referrals triaged')} against ${whose} confirmed representation · ${plural(open.length, 'open now', 'open now')}${open.filter((item) => item.status === 'needs_information').length ? ` · ${plural(open.filter((item) => item.status === 'needs_information').length, 'waiting on the referring office', 'waiting on the referring office')}` : ''}`
+      : `${plural(referrals.length, 'referral recorded', 'referrals recorded')}, not judged against a representation (nothing is confirmed yet).`
+  return <div className="agent-overview-v3">
     {/* Resume entry: the one "your move" while the agent doesn't represent the physician yet. */}
     {physician && lifecycle.state === 'initializing' && <section className="pilot-setup-resume" aria-label="Agent setup">
       <div><p className="eyebrow">Set up your agent</p>
@@ -212,64 +222,50 @@ function AgentOverview({ status, navigate, rules, summary, representation, refer
         <p>{setupProgressLine(lifecycle)}. Until you confirm it, your agent records referrals but doesn’t represent you.</p></div>
       <button className="button-primary" onClick={() => navigate(pilotPaths.setup(lifecycle.next_stage ?? 'review'))}>Continue setup <span>→</span></button>
     </section>}
-    <TrainingReminderBand
-      title={physician ? 'Your agent keeps learning from your work.' : `${doctor}’s agent keeps learning from ${doctor}’s corrections.`}
-      support={physician ? 'It drafts an update when your corrections repeat, and asks only when your judgment adds something it can’t safely infer. You can always train it directly.' : `Only ${doctor} can confirm what it learns. You can suggest something; it stays a suggestion until ${doctor} confirms it.`}
-      action={<button className="button-secondary" onClick={() => navigate(pilotPaths.agentTab('teach'))}>{physician ? 'Train your agent' : `Suggest something to ${doctor}`} <span>→</span></button>} />
-    <section className="agent-portrait-card">
-      <p className="eyebrow">{physician ? 'Your agent currently represents your practice as' : `${doctor}’s agent currently represents the practice as`}</p>
+    {triagedLine && <p className="agent-activity-line">{triagedLine}{weekly ? <> · <button type="button" className="text-button" onClick={() => navigate(pilotPaths.metrics)}>This week’s metrics</button></> : null}
+      {referrals && referrals.length > 0 && <> · <button type="button" className="text-button" onClick={() => navigate(pilotPaths.patients)}>Patients</button></>}</p>}
+
+    <section className="agent-section" aria-labelledby="agent-represents">
+      <h2 id="agent-represents">{physician ? 'How your agent currently represents you' : `How ${doctor}’s agent currently represents the practice`}</h2>
       <p className="agent-portrait-text">{representationPortrait(status.practice, representation)}</p>
-      {lifecycle.label && <p className="pilot-lifecycle-line"><span className={`pilot-lifecycle-dot state-${lifecycle.state ?? 'none'}`} aria-hidden="true" />{lifecycleLine(lifecycle, { physician, doctor })}</p>}
+      <p className="page-intro">{physician
+        ? 'Built only from what you confirmed. Requirements and scope drive triage; preferences and your judgment shape suggestions and explanations. Every recommendation cites the version it used.'
+        : `Built only from what ${doctor} confirmed. Requirements and scope drive triage; preferences and ${doctor}’s judgment shape suggestions and explanations. Every recommendation cites the version it used.`}</p>
+      <PracticeRepresentation representation={representation} navigate={navigate} physician={physician} doctor={doctor} />
     </section>
-    <hr className="agent-overview-divider" />
-    <section className="agent-network-activity">
-      <h2 className="band-heading">{physician ? 'Your agent at work' : `${doctor}’s agent at work`}</h2>
-      <p className="practice-subheading">Recent activity in the practice</p>
-      {referrals && referrals.length === 0
-        ? <p className="agent-empty-note">No referrals yet. This fills in once your practice enters or receives its first referral.</p>
-        : <ul className="network-activity-list">
-          {weekly && <li className="network-activity-item"><div><strong>This week</strong><span className="network-activity-detail">{weekly}</span></div>
-            <button type="button" className="text-button" onClick={() => navigate(pilotPaths.metrics)}>View metrics →</button></li>}
-          {referrals && <li className="network-activity-item"><div>
-            {hasConfirmed
-              ? <><strong>{plural(triaged.length, 'referral triaged', 'referrals triaged')} against {whose} confirmed representation</strong>
-                <span className="network-activity-detail">Fit, readiness, priority, and visit type checked; missing information flagged</span></>
-              : <><strong>{plural(referrals.length, 'referral recorded', 'referrals recorded')}, not judged against a representation</strong>
-                <span className="network-activity-detail">Nothing is confirmed yet, so fit and completeness weren’t checked against {whose} rules.{physician ? ' Confirm setup to start.' : ''}</span></>}
-            {open.length > 0 && <span className="network-activity-outcome">✓ {plural(open.length, 'referral', 'referrals')} open now</span>}
-            {open.filter((item) => item.status === 'needs_information').length > 0 && <span className="network-activity-outcome">✓ {plural(open.filter((item) => item.status === 'needs_information').length, 'referral', 'referrals')} waiting on the referring office</span>}
-          </div><button type="button" className="text-button" onClick={() => navigate(pilotPaths.patients)}>View patients →</button></li>}
-        </ul>}
-    </section>
-    <hr className="agent-overview-divider" />
-    <section className="agent-learned-this-week-card">
-      <p className="eyebrow">{physician ? 'What your agent learned this week' : `What ${doctor}’s agent learned this week`}</p>
-      {/* Every number here comes from the one summary endpoint — the same one Home and the Train badge use. */}
+
+    <section className="agent-section" aria-labelledby="agent-learned">
+      <h2 id="agent-learned">{physician ? 'Learned recently, and open questions' : `What ${doctor}’s agent learned recently`}</h2>
+      {/* Every number here comes from the one summary endpoint -- the same one Home and the Train badge use. */}
       <ul className="pilot-learned-counts" aria-label="This week">
-        <li><strong>{counts.confirmed_this_week}</strong> newly confirmed</li>
+        <li><strong>{counts.confirmed_this_week}</strong> newly confirmed this week</li>
         <li><strong>{counts.pending_learnings}</strong> pending {counts.pending_learnings === 1 ? 'learning' : 'learnings'}</li>
         <li><strong>{counts.open_questions}</strong> {counts.open_questions === 1 ? 'question' : 'questions'} for {physician ? 'today' : `${doctor} today`}</li>
         {counts.queued_questions > 0 && <li><strong>{counts.queued_questions}</strong> queued</li>}
       </ul>
-      {counts.queued_questions > 0 && <p className="agent-empty-note">{physician ? 'Your agent asks' : `The agent asks ${doctor}`} one question a day; {plural(counts.queued_questions, 'more question waits', 'more questions wait')} for the coming days.</p>}
+      {counts.queued_questions > 0 && <p className="muted-note">{physician ? 'Your agent asks' : `The agent asks ${doctor}`} one question a day; {plural(counts.queued_questions, 'more question waits', 'more questions wait')} for the coming days.</p>}
       {summary.confirmed_this_week.length > 0 && <ul className="learned-this-week-list">{summary.confirmed_this_week.slice(0, 5).map((item) => <li key={item.rule_id}>
         <span>{item.referral_type} — version {item.version} confirmed {formatDate(item.confirmed_at)}{item.layer === 'physician' ? ' · just you' : ''}</span>
         <button type="button" className="text-button" onClick={() => navigate(pilotPaths.agentTab('rules'))}>{physician ? 'Review →' : 'View →'}</button>
       </li>)}</ul>}
-      {counts.pending_learnings + counts.open_questions > 0
-        ? (physician
-          ? <button className="button-primary" onClick={() => navigate(pilotPaths.agentTab('teach'))}>Review learnings <span>→</span></button>
-          : <button className="button-secondary" onClick={() => navigate(pilotPaths.agentTab('teach'))}>See what’s waiting for {doctor} <span>→</span></button>)
-        : counts.confirmed_this_week === 0 && <p className="agent-empty-note">{physician ? 'Nothing new this week, and nothing needs your input right now.' : `Nothing new this week, and nothing is waiting for ${doctor}.`}</p>}
+      {counts.pending_learnings + counts.open_questions === 0 && counts.confirmed_this_week === 0
+        && <p className="muted-note">{physician ? 'Nothing new this week, and nothing needs your input right now.' : `Nothing new this week, and nothing is waiting for ${doctor}.`}</p>}
     </section>
-    <hr className="agent-overview-divider" />
-    <div className="agent-detail-divider">
-      <h2>{physician ? 'How your agent currently represents your practice' : `How ${doctor}’s agent currently represents the practice`}</h2>
-      <p className="page-intro">{physician
-        ? 'Built only from what you confirmed. Requirements and scope drive triage; preferences and your judgment shape suggestions and explanations. Every recommendation cites the version it used.'
-        : `Built only from what ${doctor} confirmed. Requirements and scope drive triage; preferences and ${doctor}’s judgment shape suggestions and explanations. Every recommendation cites the version it used.`}</p>
-    </div>
-    <PracticeRepresentation representation={representation} navigate={navigate} physician={physician} doctor={doctor} />
+
+    <section className="agent-entry-points" aria-label={physician ? 'Work with your agent' : `Work with ${doctor}’s agent`}>
+      <button type="button" className="agent-entry" onClick={() => navigate(pilotPaths.agentTab('teach'))}>
+        <strong>{physician ? 'Train' : 'Suggest'}{counts.pending_learnings + counts.open_questions > 0 ? ` · ${counts.pending_learnings + counts.open_questions} waiting` : ''}</strong>
+        <span>{physician ? 'Review what it learned from your corrections, answer its questions, or teach it directly.' : `Suggest something; it stays a suggestion until ${doctor} confirms it.`}</span>
+      </button>
+      <button type="button" className="agent-entry" onClick={() => openAgentPanel(physician ? 'How would you triage a new referral that’s missing recent labs?' : 'How would the agent triage a new referral that’s missing recent labs?')}>
+        <strong>Test</strong>
+        <span>Ask it how it would handle a case; it answers from {whose} confirmed statements, in the agent panel.</span>
+      </button>
+      <button type="button" className="agent-entry" onClick={() => navigate(pilotPaths.agentTab('readiness'))}>
+        <strong>Readiness</strong>
+        <span>What it may do on {physician ? 'your' : `${doctor}’s`} behalf, and how it has done in shadow mode.</span>
+      </button>
+    </section>
   </div>
 }
 
@@ -285,6 +281,19 @@ function PracticeRepresentation({ representation, navigate, physician, doctor }:
       <h3 className="practice-section-heading">Referral types</h3>
       <div className="practice-chip-group prominent pilot-representation-chips">{types.map((type) => <span className="practice-chip" key={type.referral_type}>{type.referral_type}{type.scope_policy === 'out_of_scope' ? ' · out of scope' : type.scope_policy === 'case_by_case' ? ' · case by case' : ''}</span>)}</div>
     </section>
+    <ul className="pilot-representation-summary" aria-label="At a glance, by referral type">{types.map((type) => {
+      const { confirmed } = representationGroups(type)
+      const required = confirmed.filter((item) => item.kind === 'hard_requirement')
+      const judgment = confirmed.filter((item) => item.kind === 'physician_judgment')
+      return <li key={type.referral_type}>
+        <strong>{type.referral_type}</strong>
+        {required.length > 0 && <span>Needs: {required.map((item) => representationItemText(item.text, voice)).join('; ')}</span>}
+        {judgment.length > 0 && <span>Always comes to {physician ? 'you' : doctor}: {judgment.map((item) => representationItemText(item.text, voice)).join('; ')}</span>}
+        {type.unknown_topics.length > 0 && <span className="pilot-unknown-line">Not answered yet: {type.unknown_topics.map((topic) => TOPIC_LABELS[topic].toLowerCase()).join(', ')}</span>}
+      </li>
+    })}</ul>
+    <details className="pilot-representation-details">
+      <summary>Show every confirmed statement, with versions ({types.length} referral types)</summary>
     {types.map((type) => { const { confirmed } = representationGroups(type); return <section key={type.referral_type} className="practice-section pilot-representation-type">
       <h3 className="practice-section-heading">{type.referral_type}{type.aliases.length > 0 && <small className="muted-note"> · also {type.aliases.join(', ')}</small>}</h3>
       <ul className="pilot-statement-list">{confirmed.map((item, index) => <li key={`${item.rule_id}-${index}`}>
@@ -294,6 +303,7 @@ function PracticeRepresentation({ representation, navigate, physician, doctor }:
       </li>)}</ul>
       {physician && type.unknown_topics.length > 0 && <p className="pilot-unknown-line">Not answered yet: {type.unknown_topics.map((topic) => TOPIC_LABELS[topic].toLowerCase()).join(', ')}. Your agent says these aren’t confirmed yet.</p>}
     </section> })}
+    </details>
     {physician && representation.conflicts.length > 0 && <section className="practice-section"><h3 className="practice-section-heading">Conflicts to review</h3>
       <ul className="pilot-statement-list">{representation.conflicts.map((conflict, index) => <li key={index}><span className="pilot-kind-tag">Conflict</span><span>{conflict.referral_type}: practice and your own statements disagree ({conflict.kind === 'scope_policy' ? 'scope' : 'a requirement'}). Your agent won’t choose between them.</span></li>)}</ul></section>}
     {physician && <p className="muted-note">Representation version {representation.version?.version ?? '—'}. <button type="button" className="text-button" onClick={() => navigate(pilotPaths.setup('review'))}>Review everything →</button></p>}

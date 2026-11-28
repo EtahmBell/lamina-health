@@ -524,7 +524,7 @@ TRAINING_QUESTIONS: dict[str, list[dict[str, Any]]] = {
             "prompt": "Would this presentation fit your endocrinology practice before the diagnosis is confirmed?",
             "question_type": "yes_no_depends",
             "answer_options": ["Yes", "Depends", "No"],
-            "why_this_matters": "Helps your agent understand which referrals are a good fit even before a diagnosis is confirmed.",
+            "why_this_matters": "Helps your agent represent which referrals are a good fit even before a diagnosis is confirmed.",
             "asked_count": None,
             "synthetic": True,
             "created_at": BASE_TIMESTAMP,
@@ -1167,19 +1167,19 @@ def question_by_id(persona_id: str, question_id: str) -> dict | None:
 # without adding a friendly purpose here is a visible KeyError rather than
 # a silent ontology-language leak.
 _DIMENSION_FRIENDLY_PURPOSE: dict[str, str] = {
-    "diagnosis_phenotype": "Helps your agent understand which referrals are a good fit even before a diagnosis is confirmed.",
-    "disease_severity": "Helps your agent understand how severity affects whether a referral is a good fit.",
-    "trajectory": "Helps your agent understand how a changing or worsening course affects fit.",
-    "comorbidity": "Helps your agent understand how other conditions affect whether a case is a good fit.",
-    "prior_workup": "Helps your agent understand how much workup you want completed first.",
-    "required_labs": "Helps your agent understand what information should be available before a referral.",
-    "treatment_history": "Helps your agent understand how prior treatment affects whether a referral is a good fit.",
-    "geography_access": "Helps your agent understand how distance or access affects scheduling.",
-    "procedure_need": "Helps your agent understand when a procedure question should involve you.",
-    "care_setting": "Helps your agent understand when you prefer to become involved.",
-    "age_context": "Helps your agent understand how a patient's age affects fit.",
-    "exclusion_conditions": "Helps your agent understand when a case is better handled elsewhere.",
-    "interests": "Helps your agent understand which cases you're most interested in seeing.",
+    "diagnosis_phenotype": "Helps your agent represent which referrals are a good fit even before a diagnosis is confirmed.",
+    "disease_severity": "Helps your agent represent how severity affects whether a referral is a good fit.",
+    "trajectory": "Helps your agent represent how a changing or worsening course affects fit.",
+    "comorbidity": "Helps your agent represent how other conditions affect whether a case is a good fit.",
+    "prior_workup": "Helps your agent represent how much workup you want completed first.",
+    "required_labs": "Helps your agent represent what information should be available before a referral.",
+    "treatment_history": "Helps your agent represent how prior treatment affects whether a referral is a good fit.",
+    "geography_access": "Helps your agent represent how distance or access affects scheduling.",
+    "procedure_need": "Helps your agent represent when a procedure question should involve you.",
+    "care_setting": "Helps your agent represent when you prefer to become involved.",
+    "age_context": "Helps your agent represent how a patient's age affects fit.",
+    "exclusion_conditions": "Helps your agent represent when a case is better handled elsewhere.",
+    "interests": "Helps your agent represent which cases you're most interested in seeing.",
 }
 
 

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { ROOT_DIR } from '../support/env.ts'
 
-type Shot = { name: string; to: string; ready?: (page: Page) => Promise<unknown>; act?: (page: Page) => Promise<unknown> }
+type Shot = { name: string; to: string; ready?: (page: Page) => Promise<unknown>; act?: (page: Page) => Promise<unknown>; prepare?: (page: Page) => Promise<unknown> }
 
 const main = (page: Page) => expect(page.locator('main').first()).toBeVisible()
 
@@ -31,13 +31,19 @@ const SHOTS: Shot[] = [
   // The receiving specialist (closest to the pilot's specialist practice)
   { name: 'demo-specialist-home', to: '/chen/home' },
   { name: 'demo-specialist-patients', to: '/chen/patients' },
+  // The hosted synthetic deployment's strip (the API says `deployment: synthetic`): it must take layout space.
+  { name: 'demo-home-synthetic-banner', to: '/home', prepare: async (page: Page) => { await page.route(/\/health$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', data_mode: 'synthetic', deployment: 'synthetic' }) })) } },
 ]
 
 test('capture the demo comparator screens', async ({ page }, testInfo) => {
   const size = testInfo.project.use.viewport!
-  const dir = path.join(ROOT_DIR, 'ui-review', 'demo', `${size.width}x${size.height}`)
+  // E2E_RUN_NAME=<round> writes ui-review/<round>/demo/ (before/after rounds); default ui-review/demo/.
+  const run = (process.env.E2E_RUN_NAME ?? '').replace(/[^\w.-]/g, '-')
+  const dir = path.join(ROOT_DIR, 'ui-review', ...(run ? [run, 'demo'] : ['demo']), `${size.width}x${size.height}`)
   mkdirSync(dir, { recursive: true })
   for (const [index, shot] of SHOTS.entries()) {
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await shot.prepare?.(page)
     await page.goto(shot.to)
     await (shot.ready ?? main)(page)
     await page.waitForLoadState('networkidle').catch(() => undefined)

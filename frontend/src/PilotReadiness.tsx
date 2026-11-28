@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from './api.ts'
 import {
   acknowledgeCapabilityNotice, getActivation, pauseAllCapabilities, resolveAgentFlag, setCapabilityLimit, setCapabilityState,
@@ -45,13 +45,27 @@ export function ReadinessTab({ physician, doctor, navigate }: { physician: boole
   const [windowKey, setWindowKey] = useState<'current_rules' | 'all_time'>('current_rules')
   const [confirming, setConfirming] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
-  const load = () => { getActivation().then((data) => { setReview(data); setError('') }).catch((err) => setError(errorText(err, 'Could not load the readiness review'))) }
+  // Only the newest read is applied: an action triggers two overlapping reloads (its own and the
+  // data-change one), and a slower, older response must never overwrite a newer state (e.g. show
+  // "Shadow" after the physician turned a capability on).
+  const ticket = useRef(0)
+  const load = () => {
+    const mine = ++ticket.current
+    getActivation().then((data) => { if (mine === ticket.current) { setReview(data); setError('') } })
+      .catch((err) => { if (mine === ticket.current) setError(errorText(err, 'Could not load the readiness review')) })
+  }
   useEffect(load, [])
   useOnPilotDataChange(load)
   /** Runs one change; true when it worked (the error, if any, shows above the page). */
   const act = async (action: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true); setActionError('')
-    try { await action(); setConfirming(null); load(); return true } catch (err) { setActionError(errorText(err, 'That didn’t work.')); return false } finally { setBusy(false) }
+    try {
+      // Writes return the updated review: apply it directly as the newest state (the data-change
+      // reload that every write triggers then can't overwrite it with an older read).
+      const result = await action()
+      if (result && typeof result === 'object' && 'capabilities' in result) { ticket.current += 1; setReview(result as ActivationReview) }
+      setConfirming(null); return true
+    } catch (err) { setActionError(errorText(err, 'That didn’t work.')); return false } finally { setBusy(false) }
   }
   if (error && !review) return <PageError title="Couldn’t open the readiness review" detail={error} onRetry={load} />
   if (!review) return <PageLoading label="Opening the readiness review…" />

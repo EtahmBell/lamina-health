@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web home, chat in the centre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <header style="border-bottom: 1px solid #E4E0D8; background: #FBFAF7">
+    <div style="max-width: 1280px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M4 8h16M4 12h16M6 16h12"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 22px">lamina</span>
+      </div>
+      <nav style="display: flex; gap: 22px; flex-grow: 1; font-size: 14px">
+        <a href="#" style="text-decoration: none; font-weight: 600; color: #1C2430; border-bottom: 2px solid #34475B; padding: 6px 0">Home</a>
+        <a href="WebPatients.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Patients</a>
+        <a href="WebActivity.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: #E8ECF0; color: #34475B; font-size: 12px">2</span></a>
+      </nav>
+      <span style="font-size: 12px; color: #5A6270">Synthetic demo · no PHI</span>
+      <button aria-label="Search" style="width: 40px; height: 40px; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+      <button aria-label="Profile, your agent and settings" style="width: 36px; height: 36px; border-radius: 50%; border: none; background: #34475B; color: #FFFFFF; font-size: 13px; font-weight: 600">LS</button>
+    </div>
+  </header>
+
+  <div style="max-width: 1280px; margin: 0 auto; padding: 48px 32px 64px; display: flex; flex-wrap: wrap; gap: 48px; justify-content: center">
+    <main style="flex: 999 1 560px; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 32px">
+      <div>
+        <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 46px; line-height: 1.1">Good morning, Lucy.</h1>
+        <p style="margin: 14px 0 0; font-family: Newsreader, Georgia, serif; font-size: 23px; line-height: 1.45; color: #1C2430">Two things need you today. The most important is <a href="#" style="color: #1C2430; text-decoration: none; background: #E8ECF0; padding: 0 5px; border-radius: 4px">Tonjit Askarov</a>, whose diabetes has kept worsening. <span style="color: #5A6270">I'm handling the rest.</span></p>
+      </div>
+
+      <section style="background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 22px; padding: 20px 22px 16px; box-shadow: 0 1px 2px rgba(28,36,48,0.04)">
+        <label for="v3-ask" style="display: flex; gap: 10px; align-items: center; font-size: 13px; color: #5A6270; margin-bottom: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>Ask Lamina or give it a task</label>
+        <textarea id="v3-ask" rows="2" placeholder="e.g. Why Chen over Patel for Tonjit? Or draft a reply to Dr. Okafor…" style="width: 100%; box-sizing: border-box; border: none; outline: none; resize: none; font-size: 18px; line-height: 1.5; font-family: inherit; color: #1C2430; background: transparent"></textarea>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px">
+          <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 13px">Review Tonjit's options</button>
+          <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 13px">Prepare my afternoon</button>
+          <button style="padding: 7px 13px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 13px">Find a patient</button>
+          <a href="WebChat.dc.html" aria-label="Send" style="margin-left: auto; width: 42px; height: 42px; border-radius: 50%; background: #34475B; color: #FFFFFF; display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 18px">↑</a>
+        </div>
+      </section>
+
+      <section>
+        <div style="display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600; margin-bottom: 6px"><span>Needs you</span><span style="text-transform: none; letter-spacing: 0; font-weight: 400">2 items</span></div>
+        <div style="border-top: 1px solid #E4E0D8">
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 18px 0; border-bottom: 1px solid #E4E0D8">
+            <div style="flex: 1 1 300px; min-width: 0"><div style="font-size: 16px; font-weight: 500">Tonjit Askarov</div><div style="font-size: 14px; color: #5A6270; margin-top: 3px">Worsening type 2 diabetes · two endocrinologists fit, Dr. Chen in about 3 weeks</div></div>
+            <button style="padding: 9px 16px; border-radius: 8px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px">Later</button>
+            <button style="padding: 9px 16px; border-radius: 8px; border: none; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500">Review</button>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 18px 0; border-bottom: 1px solid #E4E0D8">
+            <div style="flex: 1 1 300px; min-width: 0"><div style="font-size: 16px; font-weight: 500">One question about how you practise</div><div style="font-size: 14px; color: #5A6270; margin-top: 3px">Iron deficiency without a source work-up: gastroenterology first?</div></div>
+            <button style="padding: 9px 16px; border-radius: 8px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px">Later</button>
+            <button style="padding: 9px 16px; border-radius: 8px; border: none; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500">Answer</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 style="margin: 0 0 14px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600">While you were away</h2>
+        <ul style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; font-size: 15px; color: #3E4652">
+          <li style="display: flex; gap: 10px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>2 referral packets sent</li>
+          <li style="display: flex; gap: 10px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M9 14l2 2 4-4"/></svg>BMP for Jordan Lee received</li>
+          <li style="display: flex; gap: 10px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9h16M8 3v4M16 3v4M9 14l2 2 4-4"/></svg>Marcus Chen booked, Dec 9</li>
+          <li style="display: flex; gap: 10px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Thank-you to Dr. Okafor drafted</li>
+        </ul>
+        <a href="WebActivity.dc.html" style="display: inline-block; margin-top: 16px; font-size: 14px">See all activity →</a>
+      </section>
+    </main>
+
+    <aside style="flex: 1 1 260px; min-width: 0; max-width: 320px; display: flex; flex-direction: column; gap: 28px; padding-top: 6px">
+      <section>
+        <h2 style="margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600">Continue</h2>
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <a href="WebChat.dc.html" style="display: block; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 12px; padding: 12px 14px; text-decoration: none; color: #1C2430"><span style="display: block; font-size: 14px; font-weight: 500">Tonjit's referral options</span><span style="display: block; font-size: 13px; color: #5A6270; margin-top: 2px">“Chen's interests include treatment escalation…”</span></a>
+          <a href="#" style="display: block; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 12px; padding: 12px 14px; text-decoration: none; color: #1C2430"><span style="display: block; font-size: 14px; font-weight: 500">Jordan Lee's nephrology packet</span><span style="display: block; font-size: 13px; color: #5A6270; margin-top: 2px">Waiting on UPCR from the lab</span></a>
+        </div>
+      </section>
+      <section style="border-top: 1px solid #E4E0D8; padding-top: 20px">
+        <h2 style="margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 600">Your patients</h2>
+        <div style="display: flex; flex-direction: column; gap: 12px; font-size: 14px">
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Tonjit Askarov</span><span style="color: #34475B; font-weight: 500">Needs you</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Jordan Lee</span><span style="color: #5A6270">Waiting on labs</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 8px"><span>Maria Santos</span><span style="color: #5A6270">Not referred</span></div>
+        </div>
+        <a href="WebPatients.dc.html" style="display: inline-block; margin-top: 14px; font-size: 13px">All patients →</a>
+      </section>
+      <section style="border-top: 1px solid #E4E0D8; padding-top: 20px; font-size: 13px; color: #5A6270; line-height: 1.55">
+        <span style="display: block; font-weight: 600; color: #3E4652; margin-bottom: 4px">Your agent</span>
+        Shadow mode · 18 referrals decided · readiness review on Dec 2
+      </section>
+    </aside>
+  </div>
+  <sc-if value="{{docked}}" hint-placeholder-val="{{ false }}">
+    <div style="position: fixed; left: 0; right: 0; bottom: 24px; display: flex; justify-content: center; padding: 0 24px; pointer-events: none">
+      <div style="pointer-events: auto; width: 100%; max-width: 680px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 18px; box-shadow: 0 6px 20px rgba(28,36,48,0.12)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+        <input aria-label="Ask Lamina or give it a task…" placeholder="Ask Lamina or give it a task…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; font-size: 15px; font-family: inherit; background: transparent; color: #1C2430; padding: 8px 0">
+        <button aria-label="Send" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: #34475B; color: #FFFFFF; font-size: 17px">↑</button>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+componentDidMount() {
+this.onScroll = () => {
+const d = window.scrollY > 320;
+if (d !== Boolean(this.state && this.state.docked)) this.setState({ docked: d });
+};
+window.addEventListener('scroll', this.onScroll, { passive: true });
+}
+componentWillUnmount() {
+window.removeEventListener('scroll', this.onScroll);
+}
+renderVals() {
+return {
+docked: Boolean(this.state && this.state.docked) };
+}
+}
+</script>
+</body>
+</html>

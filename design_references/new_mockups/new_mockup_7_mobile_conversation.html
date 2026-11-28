@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lamina mobile conversation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1260px; box-sizing: border-box; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430; display: flex; flex-direction: column">
+  <header style="display: flex; align-items: center; gap: 6px; padding: 14px 12px; border-bottom: 1px solid #E4E0D8">
+    <a href="MobileHome.dc.html" aria-label="Back to home" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <span style="font-size: 15px; font-weight: 600; flex-grow: 1">Referral review</span>
+    <button aria-label="More" style="width: 44px; height: 44px; border: none; background: transparent; color: #3E4652; font-size: 20px">⋯</button>
+  </header>
+
+  <main style="flex: 1 1 auto; padding: 22px 18px; display: flex; flex-direction: column; gap: 20px; font-size: 15px; line-height: 1.55">
+    <div style="align-self: flex-end; max-width: 82%; background: #E8ECF0; border-radius: 18px 18px 4px 18px; padding: 10px 14px">Show me the referral that needs me.</div>
+
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      <p style="margin: 0; color: #3E4652">This is Priya Shah, referred by Dr. Okafor for a 3.4 cm adrenal incidentaloma. Your rules accept incidentalomas under 3 cm, so I didn't decide it for you.</p>
+
+      <article style="background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; gap: 8px; align-items: baseline">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 20px">Priya Shah, 58</h2>
+          <span style="font-size: 12px; color: #5A6270">Referral · Nov 27</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+          <div style="display: flex; justify-content: space-between; gap: 10px"><span>CT: 3.4 cm, 8 HU</span><a href="#" style="font-size: 12px">source ↗</a></div>
+          <div style="display: flex; justify-content: space-between; gap: 10px"><span>Plasma metanephrines normal</span><a href="#" style="font-size: 12px">source ↗</a></div>
+          <div style="display: flex; justify-content: space-between; gap: 10px"><span style="color: #5A6270">Dexamethasone test not done</span><span style="font-size: 12px; color: #5A6270">missing</span></div>
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #5A6270">Question from Dr. Okafor: “Surgery, or surveillance?”</p>
+      </article>
+
+      <p style="margin: 0; color: #3E4652">What would you like to do?</p>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <button style="padding: 12px 14px; border-radius: 12px; border: none; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-align: left">Accept — ask Maria to request the dex test</button>
+        <button style="padding: 12px 14px; border-radius: 12px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px; text-align: left">Suggest a redirect to endocrine surgery</button>
+        <button style="padding: 12px 14px; border-radius: 12px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px; text-align: left">Open in my EHR</button>
+      </div>
+    </div>
+
+    <div style="align-self: flex-end; max-width: 82%; background: #E8ECF0; border-radius: 18px 18px 4px 18px; padding: 10px 14px">Accept. And remember I take these up to 4 cm.</div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <p style="margin: 0; color: #3E4652">Done. Priya is accepted and Maria has the dex test request in her queue.</p>
+      <div style="background: #FBFAF7; border: 1px dashed #CFCAC0; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+        <span style="font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #5A6270; font-weight: 600">Proposed change to how I represent you</span>
+        <span style="font-size: 14px">Adrenal incidentaloma: accept up to <strong>4 cm</strong> (was 3 cm)</span>
+        <div style="display: flex; gap: 8px">
+          <button style="padding: 8px 14px; border-radius: 999px; border: none; background: #34475B; color: #FFFFFF; font-size: 13px">Confirm</button>
+          <button style="padding: 8px 14px; border-radius: 999px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 13px">Not now</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div style="padding: 12px 14px 26px; border-top: 1px solid #E4E0D8; background: #FBFAF7">
+    <div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 16px">
+      <label for="mc-ask" style="position: absolute; left: -9999px">Message Lamina</label>
+      <input id="mc-ask" placeholder="Reply or give a task…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; font-size: 15px; font-family: inherit; background: transparent; color: #1C2430">
+      <button aria-label="Send" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: #34475B; color: #FFFFFF; font-size: 18px">↑</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1260}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

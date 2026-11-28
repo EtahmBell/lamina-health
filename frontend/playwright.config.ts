@@ -37,7 +37,8 @@ export default defineConfig({
       command: 'node e2e/support/start-api.ts',
       url: `${API_URL}/health`,
       reuseExistingServer: false,
-      timeout: 120_000,
+      // Includes the reset + seed (about 2 minutes on a local Postgres), so leave headroom.
+      timeout: 300_000,
       stdout: 'ignore',
       stderr: 'pipe',
     },

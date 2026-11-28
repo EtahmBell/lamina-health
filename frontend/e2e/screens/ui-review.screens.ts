@@ -170,6 +170,9 @@ const SHOTS: Shot[] = [
   { name: 'referral-evidence-outside-window', actor: 'staff', to: () => referralPath(seedState().intake!.old_result_referral!), ready: text('Outside the window.') },
   { name: 'patient-possible-duplicate', actor: 'staff', to: () => `/me/patients/${seedState().intake!.duplicate_patient}`,
     ready: (p) => expect(p.getByRole('region', { name: 'Possible duplicates' })).toBeVisible() },
+  // The hosted synthetic deployment's strip, with the agent panel open: it must take layout space.
+  { name: 'physician-home-synthetic-banner', actor: 'physician', to: () => '/me/home', prepare: async (page: Page) => { await page.route(/\/health$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', data_mode: 'synthetic', deployment: 'synthetic' }) })) },
+    ready: text(/Synthetic demo · no PHI/) },
   { name: 'teach-input-privacy-hint', actor: 'physician', to: () => '/me/agent?tab=teach', ready: text('Avoid patient names or identifiers.') },
 ]
 

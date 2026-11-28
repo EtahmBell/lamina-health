@@ -43,7 +43,7 @@ test('the one-time mandatory initialization sequence still works -- the SAME mod
 
 test('the training modal backdrop dims the page, never the modal content itself (no opacity/filter on the dialog)', () => {
   const quickModal = slice(engagement, 'function QuickTrainingModal', 'export function TrainingPage')
-  assert.match(quickModal, /return <div className="post-flow-overlay" role="presentation"/)
+  assert.match(quickModal, /return <ModalPortal><div className="post-flow-overlay" role="presentation"/)
   assert.match(quickModal, /<div className="training-modal" role="dialog"/)
   // The dialog itself carries no opacity/filter rule in CSS (checked structurally: the overlay, not .training-modal, owns the dim background).
   const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
@@ -95,9 +95,10 @@ test('Review opens the ClarificationModal over the current page with the real qu
 
 test('the learned-this-week card sits above the practice-representation detail, and never shows a fake aggregate score', () => {
   const fn = slice(engagement, 'export function AgentOverviewPanel', 'export type AgentActivityRow')
-  const learnedIndex = fn.indexOf('What your agent learned this week')
-  const detailIndex = fn.indexOf('How your agent currently represents your practice')
-  assert.ok(learnedIndex > -1 && detailIndex > -1 && learnedIndex < detailIndex)
+  // Run 5: representation first, then what it learned (the old order is reversed by request).
+  const learnedIndex = fn.indexOf('Learned recently, and open questions')
+  const detailIndex = fn.indexOf('How your agent currently represents you')
+  assert.ok(learnedIndex > -1 && detailIndex > -1 && detailIndex < learnedIndex)
   assert.match(fn, /\{clarificationCountLabel\(overview\.learning_opportunities\.length\)\}/)
   assert.doesNotMatch(fn, /[Aa]gent [Ss]core/)
 })
@@ -124,17 +125,8 @@ test('readiness copy is never hardcoded to claim the agent is untrained', () => 
 
 // ---------------------------------------------------------------- Network default + Chen parity
 
-test('every persona\'s Network page defaults to Colleagues, never Feed, on a fresh visit', () => {
-  // Physician UX consistency pass: one shared page, so one default.
-  const shared = readFileSync(new URL('../src/PhysicianNetwork.tsx', import.meta.url), 'utf8')
-  assert.match(slice(shared, 'export function PhysicianNetworkPage', shared.length), /tabParam === 'feed' \? 'feed' : 'my-network'/)
-  for (const perspective of ['lucy', 'iain', 'chen']) {
-    assert.match(app, new RegExp(`<PhysicianNetworkPage perspective="${perspective}" navigate=\\{navigate\\} params=\\{params\\} />`), `${perspective} Network uses the shared page`)
-  }
-})
-
 test('Chen\'s Colleagues tab gets the same ActiveNetworkRail as Lucy\'s, not a persona-specific fork', () => {
   const shared = readFileSync(new URL('../src/PhysicianNetwork.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(referral, /function ChenMyNetworkTab/)
-  assert.match(slice(shared, 'export function MyNetworkTab', 'export function PhysicianNetworkPage'), /<ActiveNetworkRail navigate=\{navigate\} perspective=\{perspective\} onViewInFeed=\{/)
+  assert.match(slice(shared, 'export function MyNetworkTab', 'export function PhysicianNetworkPage'), /<ActiveNetworkRail navigate=\{navigate\} perspective=\{perspective\} \/>/)
 })

@@ -111,7 +111,6 @@ export const networkProfilePath = (perspective: DemoPhysicianPerspective, contro
  * page can show a small "Previewing your public profile" bar -- ordinary
  * visitors reaching the same URL without this flag never see it. */
 export const networkProfilePreviewPath = (perspective: DemoPhysicianPerspective, controlledId: string) => `${networkProfilePath(perspective, controlledId)}?preview=1`
-export const networkUpdatesPath = (perspective: DemoPhysicianPerspective) => (perspective === 'iain' ? '/specialist/network?tab=feed' : perspective === 'chen' ? '/chen/network?tab=feed' : '/network?tab=feed')
 export const networkPath = (perspective: DemoPhysicianPerspective) => (perspective === 'iain' ? '/specialist/network' : perspective === 'chen' ? '/chen/network' : '/network')
 export const settingsPath = '/settings'
 /** My Agent -> Train, and the same with one clarification focused (routing
@@ -477,268 +476,8 @@ function humanizeClinicalTerm(raw: string): string {
   }).join(' ')
 }
 
-const FEED_TYPE_LABELS: Record<string, string> = {
-  practice_focus: 'Practice', referral_guidance: 'Referral guidance', availability: 'Availability',
-  publication: 'Research', research: 'Research', research_update: 'Research', teaching: 'Teaching', teaching_update: 'Teaching',
-  location: 'Practice', professional_update: 'Practice update', profile_update: 'Profile update', practice_update: 'Practice',
-  share_paper: 'Research', interesting_case: 'Case reflection', other: 'Update',
-}
-
-/** Posts optionally carry a plain static path under frontend/public/post_images/
- * (served by Vite as-is — never a data: URI, never fetched from an external host).
- * A post with no image_url renders as text-only; nothing here requires an image. */
-function FeedPostImage({ item }: { item: NetworkFeedItem }) {
-  if (!item.image_url) return null
-  const fit = item.media_style === 'contain' ? 'contain' : 'cover'
-  return <div className={`feed-post-image-frame fit-${fit}`}>
-    <img className="feed-post-image" src={item.image_url} alt={item.image_alt ?? ''} loading="lazy" />
-  </div>
-}
-
-function feedInitials(name: string) {
-  return name.split(' ').filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase()
-}
-
-/** A small, frontend-only synthetic extension of NetworkFeedItem for the 1-2
- * agent-authored example posts (see AGENT_FEED_POSTS) -- never persisted, never
- * claiming a real model generated them. `physician.name` carries the AGENT's
- * name (e.g. "Dr. Chris Mithel's Agent") since that's what the byline renders;
- * `representedPhysicianName` powers the separate "representing Dr. X" line so
- * the post never reads as though the physician authored it directly. */
-type FeedListItem = NetworkFeedItem & { isAgentAuthored?: true; representedPhysicianName?: string; agentTone?: AgentAvatarTone }
-
-function FeedCard({ item, navigate, perspective, focused }: { item: FeedListItem; navigate: Navigate; perspective: DemoPhysicianPerspective; focused?: boolean }) {
-  const when = item.published_at ?? item.created_at
-  const [expanded, setExpanded] = useState(false)
-  const isLong = item.body.length > 220
-  const preview = isLong && !expanded ? `${item.body.slice(0, 220).trimEnd()}…` : item.body
-  const linkable = Boolean(item.physician.id)
-  return <article id={`feed-post-${item.id}`} className={`feed-post ${item.isAgentAuthored ? 'agent-authored' : ''} ${focused ? 'focused' : ''}`}>
-    <div className="feed-post-header">
-      {item.isAgentAuthored
-        ? <span className="feed-post-agent-avatar"><AgentAvatar tone={item.agentTone} /></span>
-        : <span className="feed-post-avatar" aria-hidden="true">{feedInitials(item.physician.name)}</span>}
-      <div className="feed-post-byline">
-        {linkable
-          ? <button className="feed-post-author" onClick={() => navigate(networkProfilePath(perspective, item.physician.id))}>{item.physician.name}</button>
-          : <span className="feed-post-author no-link">{item.physician.name}</span>}
-        {item.isAgentAuthored && <span className="feed-post-agent-badge">Agent</span>}
-        <small>
-          {item.isAgentAuthored
-            ? `${item.physician.specialty} · representing ${item.representedPhysicianName}`
-            : item.physician.specialty} · {relativeDayLabel(when)}
-        </small>
-      </div>
-      <span className="feed-post-tag">{FEED_TYPE_LABELS[item.type] ?? 'Update'}</span>
-    </div>
-    <p className="feed-post-title">{item.title}</p>
-    <p className="feed-post-body">{preview}{isLong && <button type="button" className="text-button feed-post-more" onClick={() => setExpanded((value) => !value)}>{expanded ? 'See less' : 'See more'}</button>}</p>
-    <FeedPostImage item={item} />
-  </article>
-}
-
-/** Home's tiny network preview — at most 2 compact rows, omitted entirely when there is nothing to show. Never a feed, never an empty state on Home. */
-export function NetworkHighlights({ feed, navigate, perspective }: { feed: NetworkFeed | null; navigate: Navigate; perspective: DemoPhysicianPerspective }) {
-  if (!feed || feed.items.length === 0) return null
-  const items = feed.items.slice(0, 2)
-  return <section className="home-network-highlights">
-    <div className="home-section-heading"><h2>Recent network</h2></div>
-    <div className="home-network-highlight-rows">{items.map((item) => <button key={item.id} className="home-network-highlight-row" onClick={() => navigate(networkProfilePath(perspective, item.physician.id))}>
-      <span className="home-network-highlight-physician">{item.physician.name} · {item.physician.specialty}</span>
-      <span className="home-network-highlight-title">{item.title}</span>
-      <b>View →</b>
-    </button>)}</div>
-    <button className="text-button" onClick={() => navigate(networkUpdatesPath(perspective))}>View network →</button>
-  </section>
-}
-
-export const NETWORK_TABS = ['my-network', 'feed'] as const
-export type NetworkTab = typeof NETWORK_TABS[number]
-const NETWORK_TAB_LABELS: Record<NetworkTab, string> = { 'my-network': 'Colleagues', feed: 'Feed' }
-
-export function NetworkTabs({ tab, onSelect }: { tab: NetworkTab; onSelect: (next: NetworkTab) => void }) {
-  return <nav className="network-tabs" aria-label="Network sections">{NETWORK_TABS.map((item) => <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => onSelect(item)}>{NETWORK_TAB_LABELS[item]}</button>)}</nav>
-}
-
-/** Network → Feed: the canonical professional-update destination. Published items only, chronological, backend-decided eligibility. */
-/** Two example agent-authored posts, frontend-only and clearly labeled (see
- * FeedCard's isAgentAuthored branch) -- never claiming a real model wrote them,
- * never presented as though the physician authored them directly. Both
- * physicians are real, already-modeled controlled demo identities (PERSONAS
- * "chris"/"iain" on the backend), so their bylines link to a real professional
- * profile. Dates are relative to page load so they always interleave near the
- * top of the chronological feed rather than risking a stale hardcoded date. */
-const AGENT_FEED_POSTS: FeedListItem[] = [
-  {
-    id: 'agent-post-mithel-dermatitis', type: 'referral_guidance', status: 'published', synthetic: true,
-    title: 'When recurrent dermatitis referrals benefit from clearer treatment history',
-    body: "A pattern Dr. Mithel frequently emphasizes is documenting prior topical response before escalation. When a referral note already states which topical steroids were tried, for how long, and how the skin responded, the visit can move straight to next steps instead of repeating a workup that primary care already completed. The clearest referrals tend to include a brief timeline: onset, what was tried first, what changed, and why topical treatment alone no longer feels sufficient. That context is often what separates a routine follow-up slot from one that needs to be seen sooner.",
-    provenance: 'synthetic_demo', created_at: new Date(Date.now() - 86400000).toISOString(),
-    published_at: new Date(Date.now() - 86400000).toISOString(),
-    physician: { id: 'chris', physician_id: 'physician-mithel', npi: '9900000016', name: "Dr. Chris Mithel's Agent", specialty: 'Dermatology', location: 'Berkeley, CA', agent_id: 'agent-9900000016', agent_name: "Dr. Chris Mithel's Agent", synthetic: true },
-    relationship_basis: ['canonical_agent_interaction'],
-    isAgentAuthored: true, representedPhysicianName: 'Dr. Chris Mithel', agentTone: 'copper-light',
-  },
-  {
-    id: 'agent-post-jung-ckd-workup', type: 'referral_guidance', status: 'published', synthetic: true,
-    title: 'Getting a CKD referral workup right the first time',
-    body: "For progressive CKD with resistant hypertension, a current BMP, UPCR, and home BP log before referral is consistently the single biggest factor in a fast nephrology response -- a pattern that shows up across recent network consultations. Referrals that arrive without a recent UPCR often stall while that result is chased down after the fact, which adds days the patient usually doesn't have. A short home BP log, even just two weeks of readings, also does more to clarify urgency than another isolated office reading. None of this needs to be exhaustive -- it just needs to be current.",
-    provenance: 'synthetic_demo', created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
-    published_at: new Date(Date.now() - 3 * 86400000).toISOString(),
-    physician: { id: 'iain', physician_id: 'physician-jung', npi: '9900000001', name: "Dr. Iain Jung's Agent", specialty: 'Nephrology', location: 'Oakland, CA', agent_id: 'agent-9900000001', agent_name: "Dr. Iain Jung's Agent", synthetic: true },
-    relationship_basis: ['canonical_agent_interaction'],
-    isAgentAuthored: true, representedPhysicianName: 'Dr. Iain Jung', agentTone: 'copper',
-  },
-]
-
-type DraftIdea = { id: string; title: string; body: string; basis: string; tagType: PostType; tagLabel: string }
-
-/** Two controlled synthetic draft ideas -- clearly demo content, grounded in
- * context that already exists elsewhere in the app (recent network
- * consultations, confirmed practice representation), never claiming a real
- * model generated them. */
-const AGENT_DRAFT_IDEAS: DraftIdea[] = [
-  {
-    id: 'draft-resistant-htn-workup',
-    title: 'Referral workup patterns in resistant hypertension',
-    body: 'Progressive CKD with resistant hypertension most often routes to nephrology first, especially once eGFR is declining. A current BMP, UPCR, and home BP log before referral keeps the handoff clean and avoids a round trip for missing labs.',
-    basis: 'Based on your recent network consultations.',
-    tagType: 'referral_guidance', tagLabel: 'Referral guidance',
-  },
-  {
-    id: 'draft-ckd-coordination',
-    title: 'What I’ve learned about coordinating CKD referrals',
-    body: 'Clear referral questions and documented trajectory make the biggest difference for specialists reviewing a CKD case -- especially when the primary concern is resistant hypertension rather than an isolated lab abnormality.',
-    basis: 'Based on your confirmed practice representation.',
-    tagType: 'practice_update', tagLabel: 'Practice update',
-  },
-]
-
-const POSTING_WATCH_TOPICS = ['Research', 'Referral guidance', 'Teaching', 'Practice updates', 'Interesting findings']
-
-/** A real preview of a synthetic draft idea -- same "Drafted by your agent"
- * framing and dialog shell as PostButton's own preview stage. "Edit draft" is a
- * local textarea, never a backend call. "Post" is literally PostButton's own
- * trigger, prefilled with this draft's (possibly edited) text -- clicking it
- * hands off into the real compose -> draft-with-agent -> preview -> publish
- * pipeline, so nothing here pretends to post on the physician's behalf. */
-function DraftIdeaPreviewModal({ personaId, draft, onClose }: { personaId: DemoPhysicianPerspective; draft: DraftIdea; onClose: () => void }) {
-  const [editing, setEditing] = useState(false)
-  const [body, setBody] = useState(draft.body)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-  return <div className="post-flow-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="post-flow-dialog draft-preview-dialog" role="dialog" aria-modal="true" aria-label="Draft idea preview">
-      <button className="text-button post-flow-close" onClick={onClose} aria-label="Close">×</button>
-      <p className="post-drafted-label">Drafted by your agent</p>
-      <h2 className="draft-preview-title">{draft.title}</h2>
-      {editing
-        ? <textarea className="post-composer-body" value={body} onChange={(event) => setBody(event.target.value)} maxLength={2000} autoFocus />
-        : <p className="practice-update-body draft-preview-body">{body}</p>}
-      <span className="post-tag-chip active draft-preview-tag">{draft.tagLabel}</span>
-      <p className="draft-preview-provenance">Based on your confirmed practice representation and recent network activity.</p>
-      <div className="post-flow-actions">
-        <button className="button-secondary" onClick={() => setEditing((value) => !value)}>{editing ? 'Done editing' : 'Edit draft'}</button>
-        <PostButton personaId={personaId} prefillNote={body} prefillIntent={draft.tagType} triggerLabel="Post" buttonClassName="button-primary" onOpen={onClose} />
-      </div>
-    </div>
-  </div>
-}
-
-/** "Your agent quietly helping you participate," not an ad rail. The rail itself
- * is sticky (top: 76px); putting the Post action in its own card first means it
- * -- not just the draft ideas below it -- stays reachable while scrolling a long
- * feed, so posting never requires scrolling back up to a header button. Below
- * that: draft ideas the physician can preview before anything is posted, plus a
- * lightweight, frontend-local "what to watch for" preference (no settings
- * persistence implied, no autonomous-posting toggle). */
-function AgentAssistRail({ personaId, onPublished }: { personaId: DemoPhysicianPerspective; onPublished?: (post: ProfessionalPost) => void }) {
-  const [previewId, setPreviewId] = useState<string | null>(null)
-  const [watching, setWatching] = useState<string[]>(['Referral guidance', 'Practice updates'])
-  const toggleWatch = (topic: string) => setWatching((prev) => prev.includes(topic) ? prev.filter((item) => item !== topic) : [...prev, topic])
-  const activeDraft = AGENT_DRAFT_IDEAS.find((item) => item.id === previewId) ?? null
-  return <aside className="agent-assist-rail">
-    <section className="agent-assist-card agent-assist-post-card">
-      <h3>Share an update</h3>
-      <p>Post to your network without losing your place in the feed.</p>
-      <PostButton personaId={personaId} triggerLabel="Post" compact={false} buttonClassName="button-primary agent-assist-post-trigger" onPublished={onPublished} />
-    </section>
-    <section className="agent-assist-card">
-      <h3>Your agent can help you share</h3>
-      <p>Your agent can surface ideas from your work and turn them into drafts for you to review.</p>
-      <div className="draft-idea-list">{AGENT_DRAFT_IDEAS.map((draft) => <div className="draft-idea-card" key={draft.id}>
-        <span className="draft-idea-label">Draft idea</span>
-        <strong>{draft.title}</strong>
-        <small>{draft.basis}</small>
-        <button className="text-button" onClick={() => setPreviewId(draft.id)}>Preview →</button>
-      </div>)}</div>
-    </section>
-    <section className="agent-assist-card">
-      <h3>What should your agent watch for?</h3>
-      <div className="watch-topic-chips">{POSTING_WATCH_TOPICS.map((topic) => <button key={topic} type="button" className={`post-tag-chip ${watching.includes(topic) ? 'active' : ''}`} aria-pressed={watching.includes(topic)} onClick={() => toggleWatch(topic)}>{topic}</button>)}</div>
-      <button className="text-button agent-assist-prefs-link" disabled title="Coming soon">Posting preferences →</button>
-    </section>
-    {/* Active-network pass, Part R: restrained -- a short explanatory note,
-     * not a new large card, and never claiming automatic/unreviewed
-     * learning from everything posted. */}
-    <section className="agent-assist-card agent-assist-representation-note">
-      <h3>Representation in the network</h3>
-      <p>What you share helps your agent represent you across the network.</p>
-      <p>Other physician agents can use your approved updates as attributed professional context. You review any proposed change to how your agent represents your practice.</p>
-    </section>
-    {activeDraft && <DraftIdeaPreviewModal personaId={personaId} draft={activeDraft} onClose={() => setPreviewId(null)} />}
-  </aside>
-}
-
-export function NetworkFeedTab({ personaId, navigate, onPublished, focusPostId, onFocused }: {
-  personaId: DemoPhysicianPerspective; navigate: Navigate; onPublished?: (post: ProfessionalPost) => void
-  /** Active-network pass, Part M: an "Ask the Network" broadcast result's
-   * "View in Feed" switches tabs and focuses this exact post with a subtle
-   * temporary highlight, then normal Feed behavior resumes -- no separate
-   * detail route, no persisted focus state. */
-  focusPostId?: string | null; onFocused?: () => void
-}) {
-  const [feed, setFeed] = useState<NetworkFeed | null>(null)
-  const [error, setError] = useState('')
-  const load = () => { getNetworkFeed(personaId).then(setFeed).catch((err: Error) => setError(err.message)) }
-  useEffect(load, [personaId]) // eslint-disable-line react-hooks/exhaustive-deps
-  const items: FeedListItem[] = feed
-    ? [...feed.items, ...AGENT_FEED_POSTS].sort((a, b) => (b.published_at ?? b.created_at).localeCompare(a.published_at ?? a.created_at))
-    : []
-  useEffect(() => {
-    if (!focusPostId || !feed) return
-    const frame = window.requestAnimationFrame(() => {
-      document.getElementById(`feed-post-${focusPostId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    })
-    const timer = window.setTimeout(() => onFocused?.(), 2600)
-    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusPostId, feed])
-  return <div className="network-feed-tab">
-    <div className="network-feed-tab-header">
-      <div><h2>Feed</h2><p className="page-intro">Professional updates from physicians and practices your network interacts with.</p></div>
-    </div>
-    {error && <div className="error-banner" role="alert">{error}</div>}
-    {!feed && !error && <p className="muted-note">Loading your network feed…</p>}
-    {/* The rail (and its sticky Post action) renders whenever the feed has
-     * loaded, even with no real items yet -- posting must never require
-     * waiting for network content to exist. */}
-    {feed && <div className="feed-layout">
-      <div className="feed-stream">
-        {feed.items.length === 0 && <div className="empty-state history-empty">
-          <NetworkMark />
-          <h2>No updates from your network yet.</h2>
-          <p>Updates will appear as physicians and agents in your network share professional changes.</p>
-        </div>}
-        {items.map((item) => <FeedCard key={item.id} item={item} navigate={navigate} perspective={personaId} focused={item.id === focusPostId} />)}
-      </div>
-      <AgentAssistRail personaId={personaId} onPublished={(post) => { onPublished?.(post); load() }} />
-    </div>}
-  </div>
-}
+/* Run 5: the Network Feed (tab, highlights, posting rail) was removed from the UI; professional
+ * updates will be posted to LinkedIn later. Nothing here renders a feed any more. */
 
 /* --------------------------------------------------------------------- Train */
 
@@ -757,7 +496,7 @@ function questionSource(question: TrainingQuestion): { tag: string; detail: stri
     case 'deterministic_branch':
       return { tag: 'Practice gap', detail: 'Your agent is missing guidance here' }
     case 'bounded_practice_context':
-      return { tag: 'Practice context', detail: 'Helps your agent understand bounded practice context' }
+      return { tag: 'Practice context', detail: 'Helps your agent represent bounded practice context' }
     case 'agent_chat_correction':
       return { tag: 'From a chat correction', detail: "Based on your \"Not quite\" feedback in Chat" }
     default:
@@ -1725,7 +1464,7 @@ function TrainingFollowUpBanner({ trainPath, navigate }: { trainPath: string; na
   return <section className="training-followup-banner">
     <TrainingFollowUpGlyph />
     <div className="training-followup-copy">
-      <h2>Help your agent understand these preferences better</h2>
+      <h2>Help your agent represent these preferences better</h2>
       <p className="training-followup-support">Training can refine how your agent represents these interests and referral preferences.</p>
       <div className="training-followup-actions">
         <button className="button-primary" onClick={() => navigate(trainPath)}>Continue training <span>→</span></button>
@@ -1736,40 +1475,7 @@ function TrainingFollowUpBanner({ trainPath, navigate }: { trainPath: string; na
 
 /* ------------------------------------------------------------- My Agent: Overview */
 
-/**
- * The single, clearest CTA on Overview -- "what should I teach my agent next?"
- * Reuses agentBannerPlan's real, state-driven label/href/support (the same logic
- * the Dashboard banner uses) so the copy never drifts, just presented as its own
- * band instead of a card beside KPI tiles. Replaces the old InitializationCard +
- * agent-overview-actions pairing, which could render two differently-worded
- * "continue setup"-shaped CTAs on the same screen.
- */
-/** The copper radiating-rings glyph, same technique as the Dashboard hero banner's
- * mineral version (concentric circles centered off the card's edge, clipped by
- * overflow:hidden so only the portion reaching toward the text stays visible) --
- * adapted, not copied: copper-toned, smaller, and anchored to one side of a single
- * unified card surface rather than its own split-off panel. */
-function TrainingReminderGlyph() {
-  return <div className="training-reminder-glyph" aria-hidden="true">
-    <span className="training-reminder-ring r1" /><span className="training-reminder-ring r2" /><span className="training-reminder-ring r3" /><span className="training-reminder-ring r4" />
-    <span className="training-reminder-spark">✧</span>
-  </div>
-}
 
-/** Routing consolidation pass, Part O/T: describes passive learning plus
- * optional control -- never a prompt to answer a batch of questions. */
-function TrainingReminder({ navigate, trainPath }: { navigate: Navigate; trainPath: string }) {
-  return <section className="training-reminder">
-    <TrainingReminderGlyph />
-    <div className="training-reminder-copy">
-      <h2>Your agent keeps learning from your work.</h2>
-      <p className="training-reminder-support">It asks only when your judgment adds something it can't safely infer. You can always teach it directly.</p>
-      <div className="training-reminder-actions">
-        <button className="button-primary" onClick={() => navigate(agentTrainTabPath(trainPath))}>Open Train <span>→</span></button>
-      </div>
-    </div>
-  </section>
-}
 
 /**
  * What the agent is actually doing in the network, not an onboarding/completion
@@ -1857,24 +1563,23 @@ export function AgentOverviewPanel({ overview, representation, navigate, trainPa
   const training = overview.training
   const reviewHref = training.state === 'review_pending' && training.review_session_id ? `${trainPath}?review=${training.review_session_id}` : null
   const opportunity = overview.learning_opportunities[0] ?? null
-  return <div className="agent-overview-v2">
-    <TrainingReminder navigate={navigate} trainPath={trainPath} />
-    <section className="agent-portrait-card">
-      <p className="eyebrow">Your agent currently represents you as</p>
+  // Run 5 hierarchy: how it represents you -> learned / open questions -> Train / Test -> activity.
+  return <div className="agent-overview-v3">
+    <section className="agent-section" aria-labelledby="demo-agent-represents">
+      <h2 id="demo-agent-represents">How your agent currently represents you</h2>
       <p className="agent-portrait-text">{overview.portrait}</p>
+      <p className="page-intro">A structured picture built from setup, training, and your confirmed preferences.</p>
+      {representation
+        ? <PracticeTab representation={representation} personaId={personaId} portrait={null} reviewHref={reviewHref} navigate={navigate} heading={false} extra={extra} />
+        : <div className="page-state embedded"><div className="loading-line" /><p>Opening your confirmed representation…</p></div>}
     </section>
-    <hr className="agent-overview-divider" />
-    {(overview.network_activity ?? []).length > 0
-      ? <NetworkActivityList items={overview.network_activity ?? []} navigate={navigate} patientsPath={patientsPathFor(personaId)} />
-      : <AgentNetworkActivity records={consultationRecords} />}
-    <hr className="agent-overview-divider" />
     {/* Demo coherence pass, Part H/I/Y: at most the one real, currently-open
      * clarification opportunity -- never a fabricated analytics backlog.
      * Routing consolidation pass, Part T: a compact attention summary only;
      * Review opens Train with that clarification focused. No counts are
      * shown that the backend doesn't actually produce. */}
-    <section className="agent-learned-this-week-card">
-      <p className="eyebrow">What your agent learned this week</p>
+    <section className="agent-section" aria-labelledby="demo-agent-learned">
+      <h2 id="demo-agent-learned">Learned recently, and open questions</h2>
       {/* My Agent cleanup pass, Part F/O: ONLY real changes to this
        * physician's confirmed representation, each correctable via the
        * safe edit flow -- never patient/workflow events. */}
@@ -1886,19 +1591,24 @@ export function AgentOverviewPanel({ overview, representation, navigate, trainPa
         ? <>
           <p>Most new signals were resolved using your existing representation.</p>
           <p className="agent-learned-count">{clarificationCountLabel(overview.learning_opportunities.length)}</p>
-          <button className="button-primary" onClick={() => navigate(clarificationFocusPath(trainPath, opportunity.id))}>Review <span>→</span></button>
+          <button className="button-secondary" onClick={() => navigate(clarificationFocusPath(trainPath, opportunity.id))}>Review <span>→</span></button>
         </>
         : (overview.recent_learnings ?? []).length === 0 && <p className="agent-empty-note">Nothing needs your input right now.</p>}
     </section>
     {editingPreferenceId && <EditLearningModal personaId={personaId} preferenceId={editingPreferenceId} onClose={() => setEditingPreferenceId(null)} onConfirmed={() => onRepresentationChanged?.()} />}
-    <hr className="agent-overview-divider" />
-    <div className="agent-detail-divider">
-      <h2>How your agent currently represents your practice</h2>
-      <p className="page-intro">A detailed, structured picture built from setup, training, and your confirmed preferences.</p>
-    </div>
-    {representation
-      ? <PracticeTab representation={representation} personaId={personaId} portrait={null} reviewHref={reviewHref} navigate={navigate} heading={false} extra={extra} />
-      : <div className="page-state embedded"><div className="loading-line" /><p>Opening your confirmed representation…</p></div>}
+    <section className="agent-entry-points" aria-label="Work with your agent">
+      <button type="button" className="agent-entry" onClick={() => navigate(agentTrainTabPath(trainPath))}>
+        <strong>Train</strong><span>Answer its questions and review what it learned from your work. It asks only when your judgment adds something it can’t safely infer.</span>
+      </button>
+      <button type="button" className="agent-entry" onClick={() => navigate(agentTrainTabPath(trainPath).replace('tab=train', 'tab=test'))}>
+        <strong>Test</strong><span>Ask it about a case and see how it would represent you.</span>
+      </button>
+    </section>
+    <section className="agent-section" aria-label="Your agent in the network">
+      {(overview.network_activity ?? []).length > 0
+        ? <NetworkActivityList items={overview.network_activity ?? []} navigate={navigate} patientsPath={patientsPathFor(personaId)} />
+        : <AgentNetworkActivity records={consultationRecords} />}
+    </section>
   </div>
 }
 
@@ -2647,7 +2357,7 @@ export function ProfessionalProfilePage({ personaId, navigate, params }: { perso
   useEffect(load, [personaId]) // eslint-disable-line react-hooks/exhaustive-deps
   const tabParam = params?.get('tab') ?? null
   useEffect(() => {
-    if (tabParam === 'updates') { if (personaId !== 'owner') navigate(networkUpdatesPath(personaId)); return }
+    if (tabParam === 'updates') { if (personaId !== 'owner') navigate(networkPath(personaId)); return }  // run 5: no feed
     const sectionId = tabParam ? LEGACY_PROFILE_TAB_SECTION[tabParam] : null
     if (!sectionId || !profile) return
     const frame = window.requestAnimationFrame(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
@@ -2837,17 +2547,6 @@ export function NetworkPhysicianProfilePage({ controlledId, navigate, backPath, 
   const clinicalFocusSeen = new Set(rep.clinical_focus.map((item) => item.toLowerCase()))
   const dedupedGoodFit = rep.good_fit.filter((item) => !clinicalFocusSeen.has(item.toLowerCase()))
 
-  // A miniature slice of the real Network Feed, not a second post renderer:
-  // reuses FeedCard directly by shaping this physician's own published
-  // updates into the same FeedListItem shape the Feed uses. Every one of
-  // these updates was authored and published by this physician themselves
-  // (practice updates are never republished under an invented agent byline),
-  // so isAgentAuthored is always false here -- unlike the Feed's own 1-2
-  // hardcoded agent-authored demo examples, which are a separate concept.
-  const recentPosts: FeedListItem[] = [...data.published_updates]
-    .sort((a, b) => new Date(b.published_at ?? b.created_at).getTime() - new Date(a.published_at ?? a.created_at).getTime())
-    .slice(0, 3)
-    .map((update) => ({ ...update, physician: data.physician, relationship_basis: [] }))
 
   return <main className="page-shell profile-page member-profile-page">
     {isPreview && <div className="profile-preview-bar">
@@ -2909,13 +2608,6 @@ export function NetworkPhysicianProfilePage({ controlledId, navigate, backPath, 
         <ProfilePracticeLocationsSection sections={sections} readOnly />
         <ProfileResearchTeachingSection sections={sections} interests={interests} readOnly />
 
-        <section className="member-profile-section">
-          <h2>Recent network updates</h2>
-          {recentPosts.length > 0
-            ? <div className="profile-feed-slice">{recentPosts.map((item) => <FeedCard key={item.id} item={item} navigate={navigate} perspective={perspective} />)}</div>
-            : <p className="agent-empty-note">{name} hasn’t published any network updates yet.</p>}
-          <button type="button" className="text-button" onClick={() => navigate(networkUpdatesPath(perspective))}>View network posts →</button>
-        </section>
 
         <MemberProfileAnalytics rep={rep} />
 

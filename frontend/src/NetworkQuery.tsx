@@ -40,7 +40,7 @@ const askablePatients = (perspective: DemoPhysicianPerspective) => (perspective 
  * renders when a real Lamina agent persona exists for the physician. */
 function PhysicianAgentResultCard({ match, navigate, perspective, onAskAgent, onViewInFeed }: {
   match: NetworkPhysicianAgentMatch; navigate: Navigate; perspective: DemoPhysicianPerspective; onAskAgent: (match: NetworkPhysicianAgentMatch) => void
-  onViewInFeed: (postId: string) => void
+  onViewInFeed?: (postId: string) => void
 }) {
   const personaId = PERSONA_BY_PHYSICIAN_ID[match.physician_id]
   const reasons = match.match_reasons ?? match.reasons.map((reason) => {
@@ -64,7 +64,7 @@ function PhysicianAgentResultCard({ match, navigate, perspective, onAskAgent, on
     </>}
     {(match.grounded_in ?? []).map((post) => <p className="ask-network-grounding" key={post.post_id}>
       <span>Grounded in “{post.title}”</span>
-      <button type="button" className="text-button" onClick={() => onViewInFeed(post.post_id)}>View source in Feed →</button>
+      {onViewInFeed && <button type="button" className="text-button" onClick={() => onViewInFeed(post.post_id)}>View source →</button>}
     </p>)}
     <div className="ask-network-card-actions">
       {personaId && <button type="button" className="text-button" onClick={() => onAskAgent(match)}>Ask agent →</button>}
@@ -73,7 +73,7 @@ function PhysicianAgentResultCard({ match, navigate, perspective, onAskAgent, on
   </div>
 }
 
-export function AskNetworkCard({ navigate, onViewInFeed, perspective = 'lucy' }: { navigate: Navigate; onViewInFeed: (postId: string) => void; perspective?: DemoPhysicianPerspective }) {
+export function AskNetworkCard({ navigate, onViewInFeed, perspective = 'lucy' }: { navigate: Navigate; onViewInFeed?: (postId: string) => void; perspective?: DemoPhysicianPerspective }) {
   const patients = askablePatients(perspective)
   const [question, setQuestion] = useState('')
   const [patientId, setPatientId] = useState('')
@@ -104,7 +104,7 @@ export function AskNetworkCard({ navigate, onViewInFeed, perspective = 'lucy' }:
 
   return <section className="ask-network-card">
     <h3>Ask the network</h3>
-    <p className="muted-note">Ask physician agents in your network.</p>
+    <p className="muted-note">Asks the synthetic physician agents on Lamina, not only your colleagues. Answers come only from what each physician confirmed.</p>
     <label htmlFor="ask-network-question" className="sr-only">Ask a question</label>
     <textarea id="ask-network-question" rows={2} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask a question…" />
     {patients.length > 0 && <div className="ask-network-patient-context">
@@ -139,7 +139,7 @@ export function AskNetworkCard({ navigate, onViewInFeed, perspective = 'lucy' }:
   </section>
 }
 
-export function ActiveNetworkRail({ navigate, onViewInFeed, perspective = 'lucy' }: { navigate: Navigate; onViewInFeed: (postId: string) => void; perspective?: DemoPhysicianPerspective }) {
+export function ActiveNetworkRail({ navigate, onViewInFeed, perspective = 'lucy' }: { navigate: Navigate; onViewInFeed?: (postId: string) => void; perspective?: DemoPhysicianPerspective }) {
   return <aside className="active-network-rail">
     <AskNetworkCard navigate={navigate} perspective={perspective} onViewInFeed={onViewInFeed} />
   </aside>
