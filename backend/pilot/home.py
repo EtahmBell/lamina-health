@@ -6,6 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .clock import day_label, practice_zone
 from .intake import IntakeService
 from .learning import LearningService
 from .missing_info import MissingInformationService
@@ -65,7 +66,17 @@ class HomeService:
 
     def projection(self, context: PracticeContext, record_view: bool = True) -> dict:
         """record_view=False is the read-only variant (the agent's pending-work tool): it
-        neither records a home view nor marks today's learning question as shown."""
+        neither records a home view nor marks today's learning question as shown.
+
+        Reads a fixed number of rows (tests/test_home_performance.py holds the query budget):
+        member names are read once for the whole projection (reading.reference_scope); referral
+        state is always read fresh."""
+        from .reading import reference_scope
+
+        with reference_scope():
+            return self._projection(context, record_view)
+
+    def _projection(self, context: PracticeContext, record_view: bool) -> dict:
         physician = context.role == "physician"
         since = self._since(context, record_view)
         needs, waiting, prepared, done = [], [], [], []
@@ -74,6 +85,7 @@ class HomeService:
 
         voice = Voice.for_context(context, self.intake.physician_name(context.practice_id))
         doctor = voice.doctor
+        zone = practice_zone(context.practice)
         # Who does the paperwork: staff when the practice has any; otherwise the physician does it all.
         staff_paperwork = any(member["role"] == "staff" for member in self.store.members(context.practice_id))
         paperwork_is_mine = not physician or not staff_paperwork
@@ -161,7 +173,6 @@ class HomeService:
                                  "title": f"Information request for {name}", "detail": f"Asks for {labels}. Needs your OK to send.",
                                  "action": "Review & send"})
             elif request["status"] in {"sent", "partially_resolved"}:
-                days = max(0, (datetime.now(UTC) - datetime.fromisoformat(request["sent_at"])).days) if request["sent_at"] else 0
                 listed = next((row for row in needs + waiting if row.get("referral_id") == request["referral_id"]), None)
                 if listed is not None:
                     # e.g. marked ready while an item is still missing: ONE row, owned by the decision,
@@ -173,7 +184,8 @@ class HomeService:
                     continue
                 waiting.append({"kind": "waiting_sender", "referral_id": request["referral_id"], "path": path,
                                 "title": f"{name} — waiting on the referring office",
-                                "detail": f"Asked for {labels} {('today' if days == 0 else f'{days} day' + ('' if days == 1 else 's') + ' ago')}"
+                                # When, in the practice's day ("today", "yesterday", "Nov 20"), not UTC's.
+                                "detail": f"Asked for {labels} {day_label(request['sent_at'], zone) or 'today'}"
                                           + (" · partial response received" if request["status"] == "partially_resolved" else "")})
         if paperwork_is_mine:
             needs.extend(self._document_confirmations(context, summaries))
@@ -237,6 +249,31 @@ class HomeService:
         for event in public_new:
             done.append({"kind": "public_referral", "title": f"New referral via your public page: {names.get(event['referral_id'], 'referral')}",
                          "at": event["created_at"], "by_agent": True, "path": f"/me/referrals/{event['referral_id']}"})
+        # Possible duplicate patient records: staff resolve them (or a physician without staff). Listed
+        # once per group of matching records, on an open referral; a physician with staff sees it only where it
+        # bears on their own decision (a note on that row), never as paperwork to do.
+        flagged_patients: set[str] = set()
+        names_by_patient = {item.get("patient_id"): item["patient_name"] for item in summaries.values() if item.get("patient_id")}
+        for item in summaries.values():
+            duplicate, patient_id = item.get("possible_duplicate"), item.get("patient_id")
+            if not duplicate or not patient_id or item["status"] in closed:
+                continue
+            if paperwork_is_mine:
+                if patient_id in flagged_patients:
+                    continue  # one row per group of matching records
+                flagged_patients.update([patient_id, *duplicate.get("with", [])])
+                others = [names_by_patient.get(other) for other in duplicate.get("with", [])]
+                others = [name for name in others if name] or ["another record"]
+                needs.append({"kind": "possible_duplicate", "rank": 4, "referral_id": item["id"], "patient_id": patient_id,
+                              "patient_name": item["patient_name"], "referral_type": item["referral_type"],
+                              "path": f"/me/patients/{patient_id}", "action": "Review",
+                              "title": f"Check whether {item['patient_name']} and {' / '.join(others)} are the same patient",
+                              "detail": f"{duplicate['strength'].capitalize()} match: {', '.join(duplicate['reasons'])} · nothing is merged until someone confirms",
+                              "duplicate_status": "Possible duplicate · to check"})
+            else:
+                decision = next((row for row in needs if row.get("referral_id") == item["id"]), None)
+                if decision is not None:
+                    decision["detail"] = f"{decision.get('detail') or ''} · possible duplicate record, staff checking"
         if physician and self.activation is not None:
             needs.extend(self.activation.home_items(context))
         # Run 3: received documents waiting in Intake -- for whoever does the paperwork.
@@ -289,6 +326,9 @@ class HomeService:
                 item["status"] = summary["phase"]["label"]
         for item in prepared:
             item["status"] = "Request to send"  # the row's own action (the referral's other owner is in its detail)
+        for item in needs:
+            if item.get("duplicate_status"):
+                item["status"] = item.pop("duplicate_status")  # the resolver's own task, not the referral's other owner
         home_needs = [item for item in needs if item["place"] == "home"]
         return {"briefing": self._briefing(needs, waiting, prepared, done, physician, voice),
                 "narrative": self._narrative(home_needs, waiting, prepared, voice), "needs_you": needs,
@@ -322,9 +362,7 @@ class HomeService:
         for referral_id, summary in summaries.items():
             if summary["status"] not in {"needs_information", "triaged", "ready_for_review"}:
                 continue
-            row = self.store.referral_row(context.practice_id, referral_id)
-            recommendation = self.intake.recommendation(context.practice_id, row["current_recommendation_id"])
-            proposed = [r.label for r in (recommendation.requirements if recommendation else []) if r.state == "proposed_from_document"]
+            proposed = summary.get("evidence_to_confirm") or []
             if proposed:
                 items.append({"kind": "confirm_evidence", "rank": 3, "referral_id": referral_id,
                               "path": f"/me/referrals/{referral_id}",
@@ -332,7 +370,7 @@ class HomeService:
                               "detail": f"Possibly found: {', '.join(proposed)}", "action": "Confirm"})
             # The referring office replied with values: received, not yet verified. Staff and
             # physicians both see this -- verifying is intake work, not a physician decision.
-            reported = [r.label for r in (recommendation.requirements if recommendation else []) if r.state == "sender_reported"]
+            reported = summary.get("reported_to_verify") or []
             if reported:
                 items.append({"kind": "verify_sender_information", "rank": 3, "referral_id": referral_id,
                               "path": f"/me/referrals/{referral_id}",

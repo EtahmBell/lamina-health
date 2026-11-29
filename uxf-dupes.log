@@ -1,0 +1,31 @@
+..F...                                                                   [100%]
+================================== FAILURES ===================================
+______ test_a_physician_without_staff_resolves_it_and_a_merge_clears_it _______
+
+pilot = <tests.test_pilot_foundation.Pilot object at 0x000001FDC93D18B0>
+
+    def test_a_physician_without_staff_resolves_it_and_a_merge_clears_it(pilot: Pilot) -> None:
+        pilot.ready_physician()
+        pilot.add_rule()
+        first, second = _referral(pilot, SAME), _referral(pilot, SAME)
+        rows = [row for row in pilot.get(f"{BASE}/home", "user-a").json()["needs_you"] if row["kind"] == "possible_duplicate"]
+>       assert len(rows) == 1 and rows[0]["path"].startswith("/me/patients/") and rows[0]["place"] == "home"
+E       assert (0 == 1)
+E        +  where 0 = len([])
+
+tests\test_duplicate_flags.py:75: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:53
+  C:\lamina-world\lamina\.venv\Lib\site-packages\starlette\testclient.py:53: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_home_performance.py::test_db_mode
+  C:\lamina-world\lamina\.venv\Lib\site-packages\_pytest\python.py:161: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_home_performance.py::test_db_mode returned <class 'str'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_duplicate_flags.py::test_a_physician_without_staff_resolves_it_and_a_merge_clears_it
+1 failed, 5 passed, 2 warnings in 13.00s

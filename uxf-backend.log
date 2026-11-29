@@ -1,0 +1,103 @@
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 31%]
+........................................................................ [ 39%]
+........................................................................ [ 46%]
+.............................F.......................................... [ 54%]
+......................F................................................. [ 62%]
+........................................................................ [ 70%]
+........................................................................ [ 78%]
+........................................................................ [ 85%]
+........................................................................ [ 93%]
+.........................................................                [100%]
+================================== FAILURES ===================================
+_____ test_agent_draft_keeps_status_until_staff_send_and_history_says_so ______
+
+pilot = <tests.test_pilot_foundation.Pilot object at 0x0000018A42B9C830>
+
+    def test_agent_draft_keeps_status_until_staff_send_and_history_says_so(pilot: Pilot) -> None:
+        rid, request_id, _item = _active_with_draft(pilot)
+        detail = pilot.get(f"/api/me/practice/referrals/{rid}", "user-c").json()
+        drafted = [event for event in detail["history"] if event["event_type"] == "information_requested"]
+        assert len(drafted) == 1 and drafted[0]["metadata"]["by_agent"] is True
+        assert drafted[0]["actor_name"].endswith("’s agent")
+        created = [event for event in detail["history"] if event["event_type"] == "missing_information_request_created"]
+        assert not created, "one history row per draft"
+        assert not [event for event in detail["history"] if event["event_type"] == "referral_status_changed"
+                    and event["metadata"]["to"] == "needs_information"]
+        listed = next(item for item in pilot.get("/api/me/practice/referrals", "user-c").json() if item["id"] == rid)
+        assert listed["status"] == "triaged"
+        assert listed["standing"]["status_label"] == "Triaged · draft request ready for staff"
+        # Staff Home lists the draft once (prepared), not also as "check and mark ready".
+        home = pilot.get("/api/me/practice/home", "user-c").json()
+>       assert not [item for item in home["needs_you"] if item.get("referral_id") == rid]
+E       AssertionError: assert not [{'action': 'Review', 'detail': 'Possible duplicate patient record (strong match: same date of birth, same name) · nothing is merged until someone confirms', 'kind': 'possible_duplicate', 'path': '/me/patients/pat_zSquDYq9R36wkr7K', ...}]
+
+tests\test_pilot_activation.py:435: AssertionError
+________ test_home_says_what_is_still_open_on_a_referral_marked_ready _________
+
+pilot = <tests.test_pilot_foundation.Pilot object at 0x0000018A42B80530>
+
+    def test_home_says_what_is_still_open_on_a_referral_marked_ready(pilot: Pilot) -> None:
+        _ready(pilot)
+        rid = pilot.referral("user-c", submitted_items=[COMPLETE_ITEMS[0]])["referral"]["id"]  # renal function missing
+        _send_request(pilot, rid)
+        # Step 18 decision: "Ready" with a required item missing needs a confirmation naming it.
+        assert pilot.post(f"/api/me/practice/referrals/{rid}/mark-ready", "user-c", {"note": "A1c is in"}).status_code == 409
+        pilot.post(f"/api/me/practice/referrals/{rid}/mark-ready", "user-c", {"note": "A1c is in", "confirm_missing": ["Renal function"]})
+        home = pilot.get("/api/me/practice/home", "user-a").json()
+        [row] = [item for item in home["needs_you"] if item.get("referral_id") == rid]
+        assert "complete per your rules" not in row["detail"]
+        # UX rehaul: one row per referral -- the open request is said on this row, not listed again.
+        # One row; the request isn't repeated item-by-item when the row already names what's missing.
+        assert row["detail"] == ("Diabetes management · marked ready by Front desk · missing Renal function"
+                                 " · requested from the referring office, no reply yet")
+        assert not [item for item in home["waiting"] if item.get("referral_id") == rid]
+        detail = pilot.get(f"/api/me/practice/referrals/{rid}", "user-a").json()
+        assert detail["standing"]["still_open"].startswith("Still open: Renal function")
+        listed = {item["id"]: item for item in pilot.get("/api/me/practice/referrals", "user-a").json()}
+        assert listed[rid]["standing"] == {**detail["standing"]}, "the list and the referral page read one standing"
+        complete = pilot.referral("user-c", submitted_items=COMPLETE_ITEMS)["referral"]["id"]
+        pilot.post(f"/api/me/practice/referrals/{complete}/mark-ready", "user-c", {})
+        home = pilot.get("/api/me/practice/home", "user-a").json()
+        [row] = [item for item in home["needs_you"] if item.get("referral_id") == complete]
+>       assert row["detail"].endswith("complete per your rules")
+E       AssertionError: assert False
+E        +  where False = <built-in method endswith of str object at 0x0000018A407DD200>('complete per your rules')
+E        +    where <built-in method endswith of str object at 0x0000018A407DD200> = 'Diabetes management · marked ready by Front desk · complete per your rules · possible duplicate patient record (strong match: same date of birth, same name), staff are checking'.endswith
+
+tests\test_pilot_followup.py:97: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:53
+  C:\lamina-world\lamina\.venv\Lib\site-packages\starlette\testclient.py:53: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_database_postgres.py::test_db_mode
+  C:\lamina-world\lamina\.venv\Lib\site-packages\_pytest\python.py:161: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_database_postgres.py::test_db_mode returned <class 'str'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_e2e_seed.py::test_db_mode
+  C:\lamina-world\lamina\.venv\Lib\site-packages\_pytest\python.py:161: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_e2e_seed.py::test_db_mode returned <class 'str'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_home_performance.py::test_db_mode
+  C:\lamina-world\lamina\.venv\Lib\site-packages\_pytest\python.py:161: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_home_performance.py::test_db_mode returned <class 'str'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+tests/test_synthetic_deployment_profile.py::test_a_limited_call_falls_back_to_the_non_ai_behaviour_and_the_response_says_so
+tests/test_synthetic_deployment_profile.py::test_a_limited_call_falls_back_to_the_non_ai_behaviour_and_the_response_says_so
+  C:\lamina-world\lamina\.venv\Lib\site-packages\starlette\testclient.py:455: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.
+    return super().request(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_pilot_activation.py::test_agent_draft_keeps_status_until_staff_send_and_history_says_so
+FAILED tests/test_pilot_followup.py::test_home_says_what_is_still_open_on_a_referral_marked_ready
+2 failed, 919 passed, 6 warnings in 619.65s (0:10:19)

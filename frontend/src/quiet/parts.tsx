@@ -41,14 +41,7 @@ export function QuietLink({ to, navigate, children, label }: { to: string; navig
 
 export const initialsOf = (name: string) => name.replace(/^dr\.?\s+/i, '').split(/[\s,]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
 
-export function timeLabel(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  const today = new Date()
-  if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  const days = Math.round((today.getTime() - date.getTime()) / 86_400_000)
-  return days < 7 ? date.toLocaleDateString(undefined, { weekday: 'short' }) : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
+export { birthDateLabel, dateLabel, dayIn, setPracticeTimeZone, timeLabel, whenLabel } from './dates.ts'
 
 /** A section that's still loading, failed, or has nothing: each says what is true and what to do. */
 export function SectionState({ loading, error, empty, onRetry }: { loading?: string | false; error?: string; empty?: ReactNode | false; onRetry?: () => void }) {

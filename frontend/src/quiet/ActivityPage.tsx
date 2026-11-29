@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNewestAnswer } from '../newestAnswer.ts'
 import { ApiError } from '../api.ts'
 import {
   answerLearningQuestion, confirmProposal, getActivity, getHome, getLearningSummary, rejectProposal,
@@ -29,16 +30,14 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
   const [error, setError] = useState({ home: '', log: '' })
   const [tab, setTab] = useState<Tab>('inbox')
   const [shown, setShown] = useState(12)
-  const ticket = useRef(0)
-  const shownHome = useRef(0)  // the newest response shown (an older one never replaces it)
-  const shownLog = useRef(0)  // the newest response shown (an older one never replaces it)
+  const homeRead = useNewestAnswer()
+  const logRead = useNewestAnswer()
   const load = useCallback(() => {
-    const mine = ++ticket.current
-    getHome(false).then((next) => { if (mine > shownHome.current) { shownHome.current = mine; setHome(next); setError((e) => ({ ...e, home: '' })); publishInboxCount(inboxCountOf(next)) } })
-      .catch((err) => { if (mine > shownHome.current) setError((e) => ({ ...e, home: errorText(err, 'Could not load your inbox') })) })
-    getActivity().then((data) => { if (mine > shownLog.current) { shownLog.current = mine; setLog(data.entries); setError((e) => ({ ...e, log: '' })) } })
-      .catch((err) => { if (mine > shownLog.current) setError((e) => ({ ...e, log: errorText(err, 'Could not load what happened') })) })
-  }, [])
+    homeRead.read('home:read-only', () => getHome(false), (next) => { setHome(next); setError((e) => ({ ...e, home: '' })); publishInboxCount(inboxCountOf(next)) },
+      (err) => setError((e) => ({ ...e, home: errorText(err, 'Could not load your inbox') })))
+    logRead.read('activity', getActivity, (data) => { setLog(data.entries); setError((e) => ({ ...e, log: '' })) },
+      (err) => setError((e) => ({ ...e, log: errorText(err, 'Could not load what happened') })))
+  }, [homeRead, logRead])
   useEffect(load, [load])
   useOnPilotDataChange(load)
 

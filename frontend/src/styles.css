@@ -4161,3 +4161,15 @@ body.agent-dock-open .physician-shell.has-agent-dock { padding-right: var(--dock
   .quiet-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .quiet-filter { flex: 0 0 auto; }
 }
+
+/* ---- UX follow-up: a quiet possible-duplicate marker (neutral, never an alarm colour) ---- */
+.quiet-flag { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--q-border-strong); border-radius: 999px;
+  background: var(--q-surface-2); color: var(--q-muted); font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 500;
+  line-height: 18px; vertical-align: 2px; white-space: nowrap; }
+
+/* ---- UX follow-up, review: calm 44 px selects inside the shell; timestamps on one line ---- */
+.quiet select { min-height: 44px; padding: 8px 36px 8px 12px; border: 1px solid var(--q-border-strong); border-radius: 10px;
+  background-color: var(--q-surface); color: var(--q-ink); font: inherit; font-size: 15px; }
+.quiet .pilot-idle-setting button { min-height: 44px; }
+.quiet-away-when { flex: 0 0 auto; min-width: 60px; white-space: nowrap; }
+@media (max-width: 760px) { .quiet-flag { margin-left: 0; margin-top: 4px; } }

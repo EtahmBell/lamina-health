@@ -91,6 +91,17 @@ export const IDLE_TIMEOUT_MINUTES = 30
 export const IDLE_WARNING_MINUTES = 2
 /** The choices an admin has for the practice's idle sign-out (server allows 15-60). */
 export const IDLE_TIMEOUT_CHOICES = [15, 20, 30, 45, 60]
+/** The practice's time zone (dates and "today" are shown in it); the default for a new practice. */
+export const DEFAULT_TIME_ZONE = 'America/Los_Angeles'
+export const TIME_ZONE_CHOICES: { zone: string; label: string }[] = [
+  { zone: 'America/Los_Angeles', label: 'Pacific (Los Angeles)' },
+  { zone: 'America/Denver', label: 'Mountain (Denver)' },
+  { zone: 'America/Phoenix', label: 'Arizona (Phoenix)' },
+  { zone: 'America/Chicago', label: 'Central (Chicago)' },
+  { zone: 'America/New_York', label: 'Eastern (New York)' },
+  { zone: 'America/Anchorage', label: 'Alaska (Anchorage)' },
+  { zone: 'Pacific/Honolulu', label: 'Hawaii (Honolulu)' },
+]
 
 /** Run 2: a correction/rule conflict worded for THIS reader. Two physicians can share a practice,
  * so "your" is used only for the reader's own correction or rule; otherwise the author is named.

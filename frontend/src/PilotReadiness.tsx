@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useNewestAnswer } from './newestAnswer.ts'
 import { ApiError } from './api.ts'
 import {
   acknowledgeCapabilityNotice, getActivation, pauseAllCapabilities, resolveAgentFlag, setCapabilityLimit, setCapabilityState,
@@ -48,13 +49,9 @@ export function ReadinessTab({ physician, doctor, navigate }: { physician: boole
   // Only the newest read is applied: an action triggers two overlapping reloads (its own and the
   // data-change one), and a slower, older response must never overwrite a newer state (e.g. show
   // "Shadow" after the physician turned a capability on).
-  const ticket = useRef(0)
-  const shown = useRef(0)  // the newest response shown: the first answer appears at once; an older one never replaces a newer one
-  const load = () => {
-    const mine = ++ticket.current
-    getActivation().then((data) => { if (mine > shown.current) { shown.current = mine; setReview(data); setError('') } })
-      .catch((err) => { if (mine > shown.current) setError(errorText(err, 'Could not load the readiness review')) })
-  }
+  const reviewRead = useNewestAnswer()
+  const load = () => reviewRead.read('activation', getActivation, (data) => { setReview(data); setError('') },
+    (err) => setError(errorText(err, 'Could not load the readiness review')))
   useEffect(load, [])
   useOnPilotDataChange(load)
   /** Runs one change; true when it worked (the error, if any, shows above the page). */
@@ -64,7 +61,7 @@ export function ReadinessTab({ physician, doctor, navigate }: { physician: boole
       // Writes return the updated review: apply it directly as the newest state (the data-change
       // reload that every write triggers then can't overwrite it with an older read).
       const result = await action()
-      if (result && typeof result === 'object' && 'capabilities' in result) { shown.current = ++ticket.current; setReview(result as ActivationReview) }
+      if (result && typeof result === 'object' && 'capabilities' in result) { reviewRead.show(() => setReview(result as ActivationReview)) }
       setConfirming(null); return true
     } catch (err) { setActionError(errorText(err, 'That didn’t work.')); return false } finally { setBusy(false) }
   }

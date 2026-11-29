@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useNewestAnswer } from '../newestAnswer.ts'
+import { setPracticeTimeZone } from './parts.tsx'
 import { useAuth } from '../AuthProvider.tsx'
 import laminaLogo from '../assets/lamina-logo-source.png'
 import { IdleWarning, signInWithReason, useIdleSignOut } from '../PilotAccess.tsx'
@@ -31,6 +33,7 @@ export function QuietMark() {
  */
 export function QuietShell({ status, navigate, section, children }: { status: PilotStatus; navigate: Navigate; section: QuietSection; children: ReactNode }) {
   const { user, signOut } = useAuth()
+  setPracticeTimeZone(status.practice?.time_zone)  // every date below is in the practice's day
   const me = accountIdentity(status, user?.email)
   const physician = status.role === 'physician'
   const idleMinutes = status.practice?.idle_timeout_minutes ?? 30
@@ -38,17 +41,16 @@ export function QuietShell({ status, navigate, section, children }: { status: Pi
   const idle = useIdleSignOut(onIdle, idleMinutes)
   const notice = useHostedSyntheticNotice()
   const [inbox, setInbox] = useState<number | null>(null)
-  const ticket = useRef(0)
+  const countRead = useNewestAnswer()
   // Home and Activity publish the count from the projection they already read; elsewhere the bar
   // asks for the read-only counts (shortly after the page's own requests).
   const pageCounts = section === 'home' || section === 'activity'
   const loadCounts = useCallback(() => {
     if (pageCounts) return
-    const mine = ++ticket.current
-    getHomeCounts().then((counts) => { if (mine === ticket.current) setInbox(counts.inbox) }).catch(() => undefined)
-  }, [pageCounts])
+    countRead.read('home:counts', getHomeCounts, (counts) => setInbox(counts.inbox))
+  }, [pageCounts, countRead])
   useEffect(() => {
-    const unsubscribe = subscribeInboxCount((value) => { ticket.current += 1; setInbox(value) })
+    const unsubscribe = subscribeInboxCount((value) => countRead.show(() => setInbox(value)))
     const known = recentInboxCount(60_000)
     if (known !== null) setInbox(known)
     const timer = window.setTimeout(loadCounts, known === null ? 600 : 0)

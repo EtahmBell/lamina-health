@@ -20,6 +20,13 @@ translated deterministically -- and only these constructs, which the pilot uses:
 
 Errors raised by triggers or constraints come back as `sqlite3.IntegrityError` (the type the code
 and tests already handle), so behaviour on violations is identical across both databases.
+
+Connections are reused (a small per-database pool): each `with` block still gets its own connection
+and its own transaction, exclusively, but the physical connection is handed back afterwards instead
+of closed, so a page that reads many rows doesn't pay a new connection per statement. Only idle,
+healthy connections are reused, with the session reset to the default isolation level; nothing is
+cached but the connection itself (every read still goes to the database). `LAMINA_PG_POOL=0`
+turns reuse off.
 """
 
 from __future__ import annotations
@@ -27,13 +34,15 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import threading
+import time
 from pathlib import Path
 from typing import Any, ClassVar, Self
 
 # Tables whose primary key is an integer identity (lastrowid is meaningful).
 INTEGER_ID_TABLES = frozenset({"provider_claims", "physician_onboarding_events", "pilot_events"})
 HIDDEN_COLUMNS = frozenset({"_rowid"})
-MIGRATION_HEAD = "0004_practice_colleagues"
+MIGRATION_HEAD = "0005_practice_time_zone"
 
 
 def database_url() -> str:
@@ -140,6 +149,61 @@ class PgCursor:
         return iter(self.fetchall())
 
 
+_READ = re.compile(r"\s*(SELECT|WITH)\b(?![\s\S]*\b(INSERT|UPDATE|DELETE|FOR\s+UPDATE|FOR\s+SHARE)\b)", re.IGNORECASE)
+POOL_MAX_IDLE = 4  # idle connections kept per database
+POOL_IDLE_SECONDS = 30.0  # an idle connection older than this is closed, not reused
+_pool: dict[str, list[tuple[float, Any]]] = {}
+_pool_lock = threading.Lock()
+
+
+def _pooling() -> bool:
+    return os.environ.get("LAMINA_PG_POOL", "1").strip() != "0"
+
+
+def _checkout(url: str, psycopg: Any) -> Any:
+    now = time.monotonic()
+    stale = []
+    connection = None
+    with _pool_lock:
+        idle = _pool.get(url) or []
+        while idle and connection is None:
+            since, candidate = idle.pop()
+            if now - since < POOL_IDLE_SECONDS and not candidate.closed and not candidate.broken:
+                connection = candidate
+            else:
+                stale.append(candidate)
+    for candidate in stale:
+        candidate.close()
+    return connection or psycopg.connect(_psycopg_url(url), autocommit=False)
+
+
+def _checkin(url: str, connection: Any, psycopg: Any) -> None:
+    """Back to the pool only when idle and healthy, with the session reset; otherwise closed."""
+    reusable = (_pooling() and not connection.closed and not connection.broken
+                and connection.info.transaction_status == psycopg.pq.TransactionStatus.IDLE)
+    if reusable:
+        try:
+            connection.isolation_level = None  # SERIALIZABLE (BEGIN IMMEDIATE) never carries over
+        except psycopg.Error:
+            reusable = False
+    if reusable:
+        with _pool_lock:
+            idle = _pool.setdefault(url, [])
+            if len(idle) < POOL_MAX_IDLE:
+                idle.append((time.monotonic(), connection))
+                return
+    connection.close()
+
+
+def release_pool(url: str | None = None) -> None:
+    """Close idle connections (all, or one database's), e.g. before that database is dropped."""
+    with _pool_lock:
+        urls = list(_pool) if url is None else [url]
+        closing = [connection for key in urls for _, connection in _pool.pop(key, [])]
+    for connection in closing:
+        connection.close()
+
+
 class PgConnection:
     """One transaction per `with` block, like sqlite3: commit on success, roll back on error."""
 
@@ -147,10 +211,15 @@ class PgConnection:
         import psycopg
 
         self._psycopg = psycopg
-        self._connection = psycopg.connect(_psycopg_url(url), autocommit=False)
-        # Operator scripts open the database read-only: Postgres refuses any write in the session.
+        self._url = url
+        # Operator scripts open the database read-only (never pooled): Postgres refuses any write.
+        self._pooled = _pooling() and not read_only
+        self._connection = (_checkout(url, psycopg) if self._pooled
+                            else psycopg.connect(_psycopg_url(url), autocommit=False))
         self._connection.read_only = read_only
         self._started = False
+        self._wrote = False
+        self._closed = False
 
     def execute(self, sql: str, params: tuple | list = ()) -> PgCursor:
         statement = translate(sql)
@@ -162,6 +231,18 @@ class PgConnection:
             return PgCursor(self._connection.cursor(), returning_id=False)
         self._started = True
         cursor = self._connection.cursor()
+        if not self._wrote and _READ.match(statement):
+            # A read before any write: nothing to protect, so no savepoint (one round trip, not
+            # three). If it fails, rolling back the transaction loses nothing and leaves it usable,
+            # exactly as the savepoint would.
+            try:
+                cursor.execute(statement, tuple(params or ()))
+            except self._psycopg.Error:
+                self._connection.rollback()
+                self._started = False
+                raise
+            return PgCursor(cursor, returning_id=False)
+        self._wrote = True
         # A savepoint per statement: like SQLite, a failed statement is undone on its own and the
         # transaction stays usable (Postgres would otherwise abort the whole transaction).
         cursor.execute("SAVEPOINT lamina_statement")
@@ -183,14 +264,26 @@ class PgConnection:
 
     def commit(self) -> None:
         self._connection.commit()
-        self._started = False
+        self._started = self._wrote = False
 
     def rollback(self) -> None:
         self._connection.rollback()
-        self._started = False
+        self._started = self._wrote = False
 
     def close(self) -> None:
-        self._connection.close()
+        if self._closed:
+            return  # idempotent: a connection is never handed back to the pool twice
+        self._closed = True
+        if self._pooled:
+            try:
+                if self._connection.info.transaction_status != self._psycopg.pq.TransactionStatus.IDLE:
+                    self._connection.rollback()  # like closing: anything uncommitted is discarded
+            except self._psycopg.Error:
+                self._connection.close()
+                return
+            _checkin(self._url, self._connection, self._psycopg)
+        else:
+            self._connection.close()
 
     def __enter__(self) -> Self:
         return self
@@ -202,7 +295,7 @@ class PgConnection:
             else:
                 self._connection.rollback()
         finally:
-            self._connection.close()
+            self.close()
 
 
 def connect(url: str) -> PgConnection:

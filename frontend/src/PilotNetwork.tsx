@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNewestAnswer } from './newestAnswer.ts'
 import { ApiError } from './api.ts'
 import { addColleague, getNetwork, getPublicProfile, getPublicProfilePreview, removeColleague, type NetworkColleague, type NetworkView, type PilotStatus } from './pilotApi.ts'
 import { pilotErrorCopy, pilotPaths } from './pilotState.ts'
@@ -31,11 +32,11 @@ export function NetworkPage({ status, navigate }: { status: PilotStatus; navigat
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
-  // Only the newest read or write result is applied (an add/remove also triggers a data-change reload).
-  const ticket = useRef(0)
-  const shown = useRef(0)  // the newest result shown; an older read never replaces it
-  const apply = (mine: number, next: NetworkView) => { if (mine > shown.current) { shown.current = mine; setView(next); setError('') } }
-  const load = () => { const mine = ++ticket.current; getNetwork().then((next) => apply(mine, next)).catch((err) => { if (mine > shown.current) setError(errorText(err, 'Could not load your network')) }) }
+  // The newest read or write result is applied (an add/remove also triggers a data-change reload).
+  const networkRead = useNewestAnswer()
+  const show = (next: NetworkView) => networkRead.show(() => { setView(next); setError('') })
+  const load = () => networkRead.read('network', getNetwork, (next) => { setView(next); setError('') },
+    (err) => setError(errorText(err, 'Could not load your network')))
   useEffect(load, [])
   useOnPilotDataChange(load)
   // What referring offices can see today: the PUBLISHED page only.
@@ -55,12 +56,12 @@ export function NetworkPage({ status, navigate }: { status: PilotStatus; navigat
     const digits = npi.replace(/\D/g, '')
     if (digits.length !== 10) { setAddError('Enter the colleague’s 10-digit NPI.'); return }
     setAdding(true); setAddError('')
-    try { const mine = ++ticket.current; apply(mine, await addColleague(digits)); setNpi('') } catch (err) { setAddError(errorText(err, 'Could not add that colleague.')) } finally { setAdding(false) }
+    try { show(await addColleague(digits)); setNpi('') } catch (err) { setAddError(errorText(err, 'Could not add that colleague.')) } finally { setAdding(false) }
   }
   const remove = async (colleague: NetworkColleague) => {
     if (!colleague.id) return
     setBusyId(colleague.id)
-    try { const mine = ++ticket.current; apply(mine, await removeColleague(colleague.id)) } catch (err) { setError(errorText(err, 'Could not remove that colleague.')) } finally { setBusyId(null) }
+    try { show(await removeColleague(colleague.id)) } catch (err) { setError(errorText(err, 'Could not remove that colleague.')) } finally { setBusyId(null) }
   }
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase()

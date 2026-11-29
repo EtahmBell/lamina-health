@@ -90,7 +90,9 @@ def test_home_says_what_is_still_open_on_a_referral_marked_ready(pilot: Pilot) -
     assert detail["standing"]["still_open"].startswith("Still open: Renal function")
     listed = {item["id"]: item for item in pilot.get("/api/me/practice/referrals", "user-a").json()}
     assert listed[rid]["standing"] == {**detail["standing"]}, "the list and the referral page read one standing"
-    complete = pilot.referral("user-c", submitted_items=COMPLETE_ITEMS)["referral"]["id"]
+    # Another patient (the same name and birth date would be flagged as a possible duplicate record).
+    complete = pilot.referral("user-c", patient={"name": "Jamie Example", "date_of_birth": "1971-03-04"},
+                              submitted_items=COMPLETE_ITEMS)["referral"]["id"]
     pilot.post(f"/api/me/practice/referrals/{complete}/mark-ready", "user-c", {})
     home = pilot.get("/api/me/practice/home", "user-a").json()
     [row] = [item for item in home["needs_you"] if item.get("referral_id") == complete]

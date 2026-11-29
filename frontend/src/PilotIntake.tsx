@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useNewestAnswer } from './newestAnswer.ts'
 import { ApiError } from './api.ts'
 import {
   attachIntakeItem, createReferralFromIntake, dismissIntakeItem, getIntakeItem, getPatient, getPracticeRules, intakeDocumentUrl,
@@ -13,6 +14,7 @@ import {
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
 import { AskBox } from './quiet/AskLamina.tsx'
+import { birthDateLabel, whenLabel } from './quiet/dates.ts'
 
 type Navigate = (path: string) => void
 type View = 'open' | 'routed' | 'dismissed'
@@ -31,13 +33,12 @@ export function IntakePage({ status, navigate, params }: { status: PilotStatus; 
   const [view, setView] = useState<View>('open')
   const [items, setItems] = useState<IntakeItemSummary[] | null>(null)
   const [error, setError] = useState('')
-  // Only the latest request may set the list: switching tabs quickly must not show the old tab's items.
-  const latest = useRef(0)
+  // The newest answer for the tab being shown: switching tabs quickly never shows the old tab's items.
+  const listRead = useNewestAnswer()
   const load = useCallback(() => {
-    const ticket = ++latest.current
-    listIntakeItems(view).then((found) => { if (ticket === latest.current) { setItems(found); setError('') } })
-      .catch((err) => { if (ticket === latest.current) setError(errorText(err, 'Could not load Intake.')) })
-  }, [view])
+    listRead.read(`intake:${view}`, () => listIntakeItems(view), (found) => { setItems(found); setError('') },
+      (err) => setError(errorText(err, 'Could not load Intake.')))
+  }, [view, listRead])
   useEffect(load, [load])
   useOnPilotDataChange(load)
   if (error && !items) return <main className="page-shell"><PageError title="Intake didn’t load" detail={error} onRetry={load} /></main>
@@ -352,7 +353,7 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
     <button className="text-button back-link" onClick={() => navigate(pilotPaths.patients)}>← All patients</button>
     <p className="eyebrow">Patient record</p>
     <h1>{patient.name}</h1>
-    <p className="muted-note">{[patient.date_of_birth && `Born ${patient.date_of_birth}`, patient.mrn && `MRN ${patient.mrn}`, patient.phone_last4 && `phone ending ${patient.phone_last4}`].filter(Boolean).join(' · ') || 'No date of birth recorded'}</p>
+    <p className="muted-note">{[patient.date_of_birth && `Born ${birthDateLabel(patient.date_of_birth)}`, patient.mrn && `MRN ${patient.mrn}`, patient.phone_last4 && `phone ending ${patient.phone_last4}`].filter(Boolean).join(' · ') || 'No date of birth recorded'}</p>
     {patient.merged_into_id && <p className="pilot-intake-outcome" role="status">This record was merged into another. <button className="text-button" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record →</button></p>}
     {status && <AskBox page="patient" navigate={navigate} label={`Ask about ${patient.name}`} placeholder={`e.g. What’s still missing for ${patient.name}?`}
       dockPlaceholder={`Ask about ${patient.name}…`} chips={[`Summarize ${patient.name}’s referrals.`, `What’s still missing for ${patient.name}?`]}
@@ -360,12 +361,12 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
         return open ? { referralId: open.id, patientName: patient.name, referralType: open.referral_type } : null })()} />}
     <section className="clinical-block"><h3>Referrals</h3>
       {detail.referrals.length === 0 ? <p className="muted-note">No referrals on this record.</p>
-        : <ul className="pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id}><button className="text-button" onClick={() => navigate(pilotPaths.referral(referral.id))}>{referral.referral_type}</button> <small className="muted-note">received {when(referral.received_at)} · {STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')}</small></li>)}</ul>}
+        : <ul className="pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id}><button className="text-button" onClick={() => navigate(pilotPaths.referral(referral.id))}>{referral.referral_type}</button> <small className="muted-note">received {whenLabel(referral.received_at)} · <span className="quiet-status-word">{referral.phase?.label ?? STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')}</span>{referral.next_step_now ? ` · Next: ${referral.next_step_now}` : ''}</small></li>)}</ul>}
     </section>
     {detail.possible_duplicates.length > 0 && <section className="clinical-block" aria-label="Possible duplicates"><h3>Possible duplicate records</h3>
       <p className="muted-note">Suggested from name, date of birth, phone and MRN. Records are only merged when a person confirms — and a merge can be undone.</p>
       {detail.possible_duplicates.map((match) => <div className="pilot-intake-suggestion" key={match.patient.id}>
-        <p><strong>{match.patient.name}</strong>{match.patient.date_of_birth ? ` · born ${match.patient.date_of_birth}` : ''} — {match.strength === 'strong' ? 'likely the same patient' : 'possibly the same patient'} ({match.reasons.join(', ')})</p>
+        <p><strong>{match.patient.name}</strong>{match.patient.date_of_birth ? ` · born ${birthDateLabel(match.patient.date_of_birth)}` : ''} — {match.strength === 'strong' ? 'likely the same patient' : 'possibly the same patient'} ({match.reasons.join(', ')})</p>
         {confirming === match.patient.id ? <div className="pilot-actions">
           <button className="button-primary" disabled={busy} onClick={() => void act(() => mergePatient(patient.id, match.patient.id, 'Confirmed the same patient'))}>Confirm: merge this record into {match.patient.name}</button>
           <button className="text-button" onClick={() => setConfirming(null)}>Cancel</button>

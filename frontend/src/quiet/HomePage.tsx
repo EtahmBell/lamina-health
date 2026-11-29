@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNewestAnswer } from '../newestAnswer.ts'
 import { useAuth } from '../AuthProvider.tsx'
 import { ApiError } from '../api.ts'
 import { greetingPrefix, timeAwareGreeting } from '../greeting.ts'
@@ -37,14 +38,14 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
   const [rules, setRules] = useState<PracticeRule[] | null>(null)
   const [error, setError] = useState('')
   const [later, setLater] = useState<string[]>([])
-  const ticket = useRef(0)
-  const shown = useRef(0)  // the newest response shown (an older one never replaces it)
+  const homeRead = useNewestAnswer()
+  const rulesRead = useNewestAnswer()
   const load = useCallback(() => {
-    const mine = ++ticket.current
-    getHome().then((next) => { if (mine > shown.current) { shown.current = mine; setHome(next); setError(''); publishInboxCount(inboxCountOf(next)) } })
-      .catch((err) => { if (mine > shown.current) setError(errorText(err, 'Could not load your day')) })
-    getPracticeRules().then(setRules).catch(() => setRules([]))
-  }, [])
+    // One Home request per load (the newest answer wins; see newestAnswer.ts).
+    homeRead.read('home', () => getHome(), (next) => { setHome(next); setError(''); publishInboxCount(inboxCountOf(next)) },
+      (err) => setError(errorText(err, 'Could not load your day')))
+    rulesRead.read('rules', getPracticeRules, setRules, () => setRules([]))
+  }, [homeRead, rulesRead])
   useEffect(load, [load])
   useOnPilotDataChange(load)
 
@@ -115,11 +116,16 @@ function HomeRail({ status, navigate, start }: { status: PilotStatus; navigate: 
   const [patients, setPatients] = useState<ReferralSummary[] | null>(null)
   const [summary, setSummary] = useState<LearningSummary | null | undefined>(undefined)
   const [problem, setProblem] = useState({ recent: '', patients: '' })
+  const recentRead = useNewestAnswer()
+  const patientsRead = useNewestAnswer()
+  const summaryRead = useNewestAnswer()
   const load = useCallback(() => {
-    getAssistantRecent().then((data) => setRecent(data.recent)).catch(() => { setRecent([]); setProblem((p) => ({ ...p, recent: 'Couldn’t load recent conversations.' })) })
-    listReferrals().then(setPatients).catch(() => { setPatients([]); setProblem((p) => ({ ...p, patients: 'Couldn’t load patients.' })) })
-    getLearningSummary().then(setSummary).catch(() => setSummary(null))
-  }, [])
+    recentRead.read('assistant:recent', getAssistantRecent, (data) => { setRecent(data.recent); setProblem((p) => ({ ...p, recent: '' })) },
+      () => { setRecent([]); setProblem((p) => ({ ...p, recent: 'Couldn’t load recent conversations.' })) })
+    patientsRead.read('referrals', listReferrals, (rows) => { setPatients(rows); setProblem((p) => ({ ...p, patients: '' })) },
+      () => { setPatients([]); setProblem((p) => ({ ...p, patients: 'Couldn’t load patients.' })) })
+    summaryRead.read('learning:summary', getLearningSummary, setSummary, () => setSummary(null))
+  }, [recentRead, patientsRead, summaryRead])
   useEffect(() => { if (start) load() }, [start, load])
   useOnPilotDataChange(() => { if (start) load() })
   const top = (patients ?? []).filter((item) => !CLOSED.has(item.status)).sort(byUrgency).slice(0, 3)

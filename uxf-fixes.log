@@ -1,0 +1,78 @@
+......F......................................................            [100%]
+================================== FAILURES ===================================
+_ test_asked_where_a_referral_is_the_assistant_uses_the_status_patients_shows _
+
+pilot = <tests.test_pilot_foundation.Pilot object at 0x0000021A4D8CCDD0>
+
+    def test_asked_where_a_referral_is_the_assistant_uses_the_status_patients_shows(pilot: Pilot) -> None:
+        _setup(pilot)
+        phases = {}
+        # To check (staff paperwork) -- just received and triaged.
+        phases["to_check"] = _new(pilot, "Avery Tocheck")
+        # A drafted request: prepared, not sent.
+        drafted = _new(pilot, "Blair Drafted")
+        pilot.post(f"/api/me/practice/referrals/{drafted}/request-information", "user-c", {})
+        phases["request_to_send"] = drafted
+        # Sent: waiting on the referring office.
+        sent = _new(pilot, "Casey Waiting")
+        _request_and_send(pilot, sent, user="user-c")
+        phases["waiting_office"] = sent
+        # Marked ready by staff while an item is still missing.
+        ready = _new(pilot, "Devon Ready")
+        assert pilot.post(f"/api/me/practice/referrals/{ready}/mark-ready", "user-c", {"confirm_missing": ["Renal function"]}).status_code == 200
+        phases["ready"] = ready
+        # Flagged for the physician.
+        flagged = _new(pilot, "Emery Flagged")
+        pilot.post(f"/api/me/practice/referrals/{flagged}/escalate", "user-c", {"note": "Please look"})
+        phases["flagged"] = flagged
+        # Closed by the physician's decision.
+        accepted = _new(pilot, "Finley Accepted")
+        assert pilot.post(f"/api/me/practice/referrals/{accepted}/disposition", "user-a", {"decision": "accept"}).status_code == 200
+        phases["accepted"] = accepted
+        declined = _new(pilot, "Gray Declined")
+        pilot.post(f"/api/me/practice/referrals/{declined}/disposition", "user-a", {"decision": "decline", "reason": "Outside scope"})
+        phases["declined"] = declined
+    
+        names = {"to_check": "Avery Tocheck", "request_to_send": "Blair Drafted", "waiting_office": "Casey Waiting",
+                 "ready": "Devon Ready", "flagged": "Emery Flagged", "accepted": "Finley Accepted", "declined": "Gray Declined"}
+        seen_labels = set()
+        for phase, rid in phases.items():
+            for user in ("user-a", "user-c"):
+                label = _label(pilot, rid, user)
+                seen_labels.add(label)
+                answer = _say(pilot, f"Where is {names[phase]}'s referral?", user)
+                assert f"Status: {label}." in answer, (phase, user, label, answer)
+                # The assistant never uses the old raw words the app no longer shows.
+                for raw in ("triaged — needs review", "waiting on information", "ready for the physician's decision"):
+                    assert raw not in answer, (phase, user, raw, answer)
+        assert len(seen_labels) >= 8, "the phases above really are different statuses"
+    
+        # A drafted request is "Prepared · not sent" -- never "Sent".
+        drafted_answer = _say(pilot, "Where is Blair Drafted's referral?", "user-c")
+        assert REQUEST_STAGES["draft"] in drafted_answer and "Sent" not in drafted_answer.replace(REQUEST_STAGES["draft"], "")
+        # The next step is the Patients "Next:" line, and staff read the agent in the third person.
+        for user in ("user-a", "user-c"):
+            summary = next(item for item in pilot.get("/api/me/practice/referrals", user).json() if item["id"] == phases["to_check"])
+            answer = _say(pilot, "Where is Avery Tocheck's referral?", user)
+            assert f"Next: {summary['standing']['next_step_now']}." in answer, (user, answer)
+            assert "next step:" not in answer
+        staff_answer = _say(pilot, "Where is Avery Tocheck's referral?", "user-c")
+>       assert "Dr. Avery Testwell’s agent triaged it" in staff_answer and "I triaged" not in staff_answer
+E       AssertionError: assert ('Dr. Avery Testwell’s agent triaged it' in 'Avery Tocheck — Diabetes management from Dr. Pat Rivera, Rivera Family Medicine, received today. Status: To check. Ne...Q Smith’s agent triaged it as a strong fit, in-person. Missing: Renal function Information requests: none prepared yet')
+
+tests\test_status_vocabulary.py:108: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:53
+  C:\lamina-world\lamina\.venv\Lib\site-packages\starlette\testclient.py:53: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = Callable[[], AbstractContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_home_performance.py::test_db_mode
+  C:\lamina-world\lamina\.venv\Lib\site-packages\_pytest\python.py:161: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_home_performance.py::test_db_mode returned <class 'str'>.
+  Did you mean to use `assert` instead of `return`?
+  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_status_vocabulary.py::test_asked_where_a_referral_is_the_assistant_uses_the_status_patients_shows
+1 failed, 60 passed, 2 warnings in 113.34s (0:01:53)

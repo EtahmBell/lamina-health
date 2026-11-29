@@ -3,9 +3,9 @@ import { useAuth } from './AuthProvider.tsx'
 import { ApiError } from './api.ts'
 import { enrollTotp, mfaState, signOutEverywhere, verifyTotp, type MfaState, type TotpEnrollment } from './authClient.ts'
 import { ClaimShell, signInPath, signUpPath } from './Claim.tsx'
-import { acceptInvitation, previewInvitation, requestMfaRecovery, revokeAllSessions, updateIdleTimeout, type InvitationPreview, type PilotStatus } from './pilotApi.ts'
+import { acceptInvitation, previewInvitation, requestMfaRecovery, revokeAllSessions, updateIdleTimeout, updateTimeZone, type InvitationPreview, type PilotStatus } from './pilotApi.ts'
 import {
-  formatSetupKey, IDLE_TIMEOUT_CHOICES, IDLE_TIMEOUT_MINUTES, IDLE_WARNING_MINUTES, idleState, invitationCopy, normalizeTotpInput, pilotErrorCopy, pilotPaths,
+  DEFAULT_TIME_ZONE, formatSetupKey, IDLE_TIMEOUT_CHOICES, TIME_ZONE_CHOICES, IDLE_TIMEOUT_MINUTES, IDLE_WARNING_MINUTES, idleState, invitationCopy, normalizeTotpInput, pilotErrorCopy, pilotPaths,
 } from './pilotState.ts'
 import { safeReturnPath } from './safeReturn.ts'
 
@@ -311,6 +311,14 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
   const [draftMinutes, setDraftMinutes] = useState(idleMinutes)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState('')
+  const timeZone = status.practice?.time_zone ?? DEFAULT_TIME_ZONE
+  const [draftZone, setDraftZone] = useState(timeZone)
+  const zoneLabel = (zone: string) => TIME_ZONE_CHOICES.find((choice) => choice.zone === zone)?.label ?? zone
+  const saveZone = async (event: FormEvent) => {
+    event.preventDefault(); setSaving(true); setError(''); setSaved('')
+    try { await updateTimeZone(draftZone); setSaved(`Saved: dates are shown in ${zoneLabel(draftZone)} time.`); onSettingsChanged?.() }
+    catch (err) { setError(errorText(err, 'Could not save the time zone.')) } finally { setSaving(false) }
+  }
   const saveIdle = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSaved('')
     try { await updateIdleTimeout(draftMinutes); setSaved(`Saved: everyone in the practice is signed out after ${draftMinutes} minutes without activity.`); onSettingsChanged?.() }
@@ -332,6 +340,7 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
       <div><dt>Account</dt><dd>{user?.email ?? status.account?.email ?? '—'}</dd></div>
       <div><dt>Two-step sign-in</dt><dd>{status.account?.mfa_verified === false ? 'Not completed for this session' : 'On · authenticator app'}</dd></div>
       <div><dt>Inactivity</dt><dd>Signed out after {idleMinutes} minutes without activity{status.is_admin ? '' : ' (set by a practice admin)'}</dd></div>
+      <div><dt>Time zone</dt><dd>{zoneLabel(timeZone)} — dates and “today” are shown in it{status.is_admin ? '' : ' (set by a practice admin)'}</dd></div>
     </dl>
     {status.is_admin && <form className="pilot-idle-setting" onSubmit={(event) => void saveIdle(event)} aria-label="Idle sign-out for the practice">
       <label><span>Sign everyone out after (minutes without activity)</span>
@@ -340,6 +349,14 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
         </select></label>
       <button className="button-secondary" type="submit" disabled={saving || draftMinutes === idleMinutes}>{saving ? 'Saving…' : 'Save'}</button>
       {saved && <p className="muted-note" role="status">{saved}</p>}
+    </form>}
+    {status.is_admin && <form className="pilot-idle-setting" onSubmit={(event) => void saveZone(event)} aria-label="The practice’s time zone">
+      <label><span>Practice time zone</span>
+        <select value={draftZone} onChange={(event) => { setDraftZone(event.target.value); setSaved('') }} disabled={saving}>
+          {[...TIME_ZONE_CHOICES, ...(TIME_ZONE_CHOICES.some((choice) => choice.zone === timeZone) ? [] : [{ zone: timeZone, label: timeZone }])]
+            .map((choice) => <option key={choice.zone} value={choice.zone}>{choice.label}{choice.zone === DEFAULT_TIME_ZONE ? ' (default)' : ''}</option>)}
+        </select></label>
+      <button className="button-secondary" type="submit" disabled={saving || draftZone === timeZone}>{saving ? 'Saving…' : 'Save'}</button>
     </form>}
     <p className="profile-section-explainer">Lost your authenticator? Use “Lost your authenticator?” on the sign-in code screen. Only the Lamina team can reset two-step sign-in — a practice admin can’t.</p>
     {error && <div className="error-banner" role="alert">{error}</div>}

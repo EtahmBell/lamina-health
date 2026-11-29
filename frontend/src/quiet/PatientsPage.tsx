@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNewestAnswer } from '../newestAnswer.ts'
 import { ApiError } from '../api.ts'
 import { listReferrals, type PilotStatus, type ReferralSummary } from '../pilotApi.ts'
 import { countWord, physicianLabel, pilotErrorCopy, pilotPaths } from '../pilotState.ts'
@@ -6,7 +7,7 @@ import { useOnPilotDataChange } from '../pilotSync.ts'
 import { AskBox } from './AskLamina.tsx'
 import { looksLikeQuestion } from './askState.ts'
 import { byUrgency } from './HomePage.tsx'
-import { initialsOf, PageHead, QuietLink, Rail, RailSection, SectionState, timeLabel } from './parts.tsx'
+import { initialsOf, PageHead, QuietLink, Rail, RailSection, SectionState, timeLabel, whenLabel } from './parts.tsx'
 
 type Navigate = (path: string) => void
 type Filter = 'all' | 'mine' | 'waiting' | 'recent'
@@ -46,13 +47,11 @@ export function PatientsPage({ status, navigate, params }: { status: PilotStatus
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>(() => params.get('show') === 'waiting' ? 'waiting' : params.get('show') === 'mine' ? 'mine' : 'all')
   const find = useRef<HTMLInputElement | null>(null)
-  const ticket = useRef(0)
-  const shownAt = useRef(0)  // the newest response shown (an older one never replaces it)
+  const listRead = useNewestAnswer()
   const load = useCallback(() => {
-    const mine = ++ticket.current
-    listReferrals().then((rows) => { if (mine > shownAt.current) { shownAt.current = mine; setItems(rows); setError('') } })
-      .catch((err) => { if (mine > shownAt.current) setError(errorText(err, "Could not load patients")) })
-  }, [])
+    listRead.read('referrals', listReferrals, (rows) => { setItems(rows); setError('') },
+      (err) => setError(errorText(err, 'Could not load patients')))
+  }, [listRead])
   useEffect(load, [load])
   useOnPilotDataChange(load)
   useEffect(() => { if (params.get('find')) find.current?.focus() }, [params])
@@ -133,15 +132,17 @@ function nextLine(lead: ReferralSummary, physician: boolean, doctor: string): st
 function PatientLine({ row, navigate, physician, doctor }: { row: PatientRow; navigate: Navigate; physician: boolean; doctor: string }) {
   const { lead } = row
   const next = nextLine(lead, physician, doctor)
+  const duplicate = lead.possible_duplicate  // per patient: every referral in the row is the same patient
   return <a className="quiet-patient" href={pilotPaths.referral(lead.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(lead.id)) }}>
     <span className="quiet-initials" aria-hidden="true">{initialsOf(lead.patient_name)}</span>
     <span className="quiet-patient-main">
-      <span className="quiet-patient-name">{lead.patient_name}{lead.patient_age != null && <span className="quiet-quieter"> · {lead.patient_age}</span>}</span>
+      <span className="quiet-patient-name">{lead.patient_name}{lead.patient_age != null && <span className="quiet-quieter"> · {lead.patient_age}</span>}
+        {duplicate && <span className="quiet-flag" title={`Possible duplicate record (${duplicate.reasons.join(', ')}) — check it on the patient record; nothing is merged automatically`}>Possible duplicate</span>}</span>
       <span className="quiet-patient-problem">{lead.referral_type}{lead.reason ? ` · ${lead.reason}` : ''}</span>
     </span>
     <span className="quiet-patient-status">
       <span className={`quiet-status-word ${lead.phase?.needs_you ? 'mine' : ''}`}>{lead.phase?.label ?? lead.status}</span>
-      <span className="quiet-patient-next">{next ? `Next: ${next}` : CLOSED.has(lead.status) ? `Referral received ${timeLabel(lead.received_at)}` : ''}{row.others > 0 ? ` · ${row.others} more ${row.others === 1 ? 'referral' : 'referrals'}` : ''}</span>
+      <span className="quiet-patient-next">{next ? `Next: ${next}` : CLOSED.has(lead.status) ? `Referral received ${whenLabel(lead.received_at)}` : ''}{row.others > 0 ? ` · ${row.others} more ${row.others === 1 ? 'referral' : 'referrals'}` : ''}</span>
     </span>
   </a>
 }

@@ -8,7 +8,7 @@ import { physicianLabel, pilotErrorCopy, pilotPaths, REQUIREMENT_STATE_LABELS, s
 import { notifyPilotDataChanged } from '../pilotSync.ts'
 import { SparkIcon } from './AskLamina.tsx'
 import { PAGE_LABELS, takePendingAsk, type AskSubject } from './askState.ts'
-import { QuietLink, SectionState } from './parts.tsx'
+import { dateLabel, QuietLink, SectionState } from './parts.tsx'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
@@ -197,7 +197,7 @@ function Evidence({ subject, summary, physician, doctor, navigate }: { subject: 
   const rule = requirements[0] ? `${detail?.referral.referral_type} rule, v${requirements[0].rule_version}` : null
   const open = async (documentId: string) => { try { await openReferralDocument(documentId) } catch { /* the referral page has the documents */ } }
   return <aside className="quiet-evidence" aria-label="Referral evidence">
-    <span className="quiet-eyebrow">Referral{detail ? ` · ${new Date(detail.referral.received_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}</span>
+    <span className="quiet-eyebrow">Referral{detail ? ` · ${dateLabel(detail.referral.received_at)}` : ''}</span>
     <h2>{subject.patientName}{summary?.patient_age != null ? `, ${summary.patient_age}` : ''}</h2>
     <SectionState loading={!detail && !error && 'Loading the evidence…'} error={error} />
     {detail && <>

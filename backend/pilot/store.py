@@ -768,6 +768,9 @@ class PilotStore:
             db.execute("CREATE INDEX IF NOT EXISTS intake_referrals_patient ON intake_referrals(practice_id, patient_id)")
             # Run 5: the colleague directory (Network).
             db.executescript(_SCHEMA_V10)
+            # UX follow-up (migration 0005): the practice's time zone; Home's per-type event reads.
+            self._add_column(db, "practices", "time_zone", "TEXT NOT NULL DEFAULT 'America/Los_Angeles'")
+            db.execute("CREATE INDEX IF NOT EXISTS pilot_events_practice_type ON pilot_events(practice_id, event_type, id)")
 
     @staticmethod
     def _rebuild_invitations(db: sqlite3.Connection) -> None:
@@ -1028,6 +1031,12 @@ class PilotStore:
         return dict(row) if row else None
 
     def members(self, practice_id: str) -> list[dict]:
+        from .reading import remembered
+
+        # Read once per page projection (reference scope); a fresh copy for each caller.
+        return [dict(row) for row in remembered(("members", self.key, practice_id), lambda: self._members(practice_id))]
+
+    def _members(self, practice_id: str) -> list[dict]:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT * FROM practice_members WHERE practice_id = ? AND status = 'active' "
@@ -1471,6 +1480,22 @@ class PilotStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def documents_by_referral(self, practice_id: str) -> dict[str, list[dict]]:
+        """Every referral's documents in one read (lists), in upload order."""
+        grouped: dict[str, list[dict]] = {}
+        for row in self.fetch_all("SELECT * FROM referral_documents WHERE practice_id = ? ORDER BY uploaded_at", (practice_id,)):
+            grouped.setdefault(row["referral_id"], []).append(row)
+        return grouped
+
+    def recommendation_rows_by_id(self, practice_id: str, ids: list[str]) -> dict[str, dict]:
+        """Several recommendations in one read, by id."""
+        wanted = sorted({rid for rid in ids if rid})
+        if not wanted:
+            return {}
+        marks = ", ".join("?" for _ in wanted)
+        return {row["id"]: row for row in self.fetch_all(
+            f"SELECT * FROM triage_recommendations WHERE practice_id = ? AND id IN ({marks})", (practice_id, *wanted))}
+
     def document_row(self, practice_id: str, document_id: str) -> dict | None:
         with self._connect() as db:
             row = db.execute(
@@ -1552,6 +1577,15 @@ class PilotStore:
                 "SELECT * FROM triage_corrections WHERE practice_id = ? AND referral_id = ? ORDER BY created_at, rowid",
                 (practice_id, referral_id))
         ]
+
+    def corrections_by_referral(self, practice_id: str) -> dict[str, list[dict]]:
+        """Every referral's corrections in one read (same shape and order as `corrections`)."""
+        grouped: dict[str, list[dict]] = {}
+        for row in self.fetch_all("SELECT * FROM triage_corrections WHERE practice_id = ? ORDER BY created_at, rowid", (practice_id,)):
+            grouped.setdefault(row["referral_id"], []).append(
+                {**row, "from_value": json.loads(row["from_value"]), "to_value": json.loads(row["to_value"]),
+                 "agent_value": json.loads(row["agent_value"])})
+        return grouped
 
     def signoff(self, practice_id: str, referral_id: str) -> dict | None:
         row = self.fetch_one(

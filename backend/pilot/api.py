@@ -228,6 +228,16 @@ def update_security_settings(update: SessionSettingsInput, context: Practice, se
     return _run(lambda: services.practice.set_idle_timeout(context, update.idle_timeout_minutes))
 
 
+class TimeZoneInput(_Strict):
+    time_zone: str = Field(min_length=3, max_length=64)
+
+
+@router.put("/time-zone")
+def update_time_zone(update: TimeZoneInput, context: Practice, services: Services) -> dict:
+    """Admin: the practice's time zone (dates and "today" are shown in it; audited)."""
+    return _run(lambda: services.practice.set_time_zone(context, update.time_zone))
+
+
 @router.post("/sessions/revoke-all")
 def revoke_all_sessions(user: PilotSession, services: Services) -> dict:
     """Sign out everywhere: every session issued up to now is refused from now on."""
@@ -1220,7 +1230,16 @@ def intake_add_address(update: IntakeAddressInput, context: Practice, services: 
 
 @router.get("/patients/{patient_id}")
 def patient_detail(patient_id: str, context: Practice, services: Services) -> dict:
-    return _run(lambda: services.patients.detail(context, patient_id))
+    def read() -> dict:
+        detail = services.patients.detail(context, patient_id)
+        # One status vocabulary: each referral carries the label and next step Patients shows this reader.
+        summaries = {item["id"]: item for item in services.intake.list(context)}
+        for referral in detail["referrals"]:
+            summary = summaries.get(referral["id"]) or {}
+            referral["phase"] = summary.get("phase")
+            referral["next_step_now"] = (summary.get("standing") or {}).get("next_step_now")
+        return detail
+    return _run(read)
 
 
 class PatientMergeInput(_Strict):

@@ -169,7 +169,7 @@ const SHOTS: Shot[] = [
   { name: 'intake-physician-read-only', actor: 'physician', to: () => intakeItem('fax:Quinn Harbor-Synthetic'), ready: text('Act on this item') },
   { name: 'staff-home-intake-waiting', actor: 'staff', to: () => '/me/home', ready: text(/waiting in Intake/) },
   { name: 'referral-evidence-outside-window', actor: 'staff', to: () => referralPath(seedState().intake!.old_result_referral!), ready: text('Outside the window.') },
-  { name: 'patient-possible-duplicate', actor: 'staff', to: () => `/me/patients/${seedState().intake!.duplicate_patient}`,
+  { name: 'patient-possible-duplicate', actor: 'staff', before: () => seedStep('intake-inbox'), to: () => `/me/patients/${seedState().intake!.duplicate_patient}`,
     ready: (p) => expect(p.getByRole('region', { name: 'Possible duplicates' })).toBeVisible() },
   // The hosted synthetic deployment's strip, with the agent panel open: it must take layout space.
   { name: 'physician-home-synthetic-banner', actor: 'physician', to: () => '/me/home', prepare: async (page: Page) => { await page.route(/\/health$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', data_mode: 'synthetic', deployment: 'synthetic' }) })) },
@@ -197,7 +197,26 @@ const SHOTS: Shot[] = [
   { name: 'state-loading-home', actor: 'physician', mock: 'loading', mockRoute: /\/api\/me\/practice\/home(\?.*)?$/, to: () => '/me/home', ready: text('Gathering what needs you…') },
   { name: 'state-error-activity', actor: 'staff', mock: 'error', mockRoute: /\/api\/me\/practice\/(activity|home\?record_view=false)$/, to: () => '/me/activity', ready: (p) => expect(p.getByRole('alert').first()).toBeVisible() },
   { name: 'staff-patients', actor: 'staff', to: () => '/me/patients', ready: text('Vega Verify-E2E') },
+  // UX follow-up (appended): the possible-duplicate flag on the list and the record, for both roles, and
+  // Ask Lamina answering a status question in the app's own status words.
+  { name: 'staff-patients-duplicate-flag', actor: 'staff', before: () => seedStep('intake-inbox'), to: () => '/me/patients', ready: text('Possible duplicate') },
+  { name: 'physician-patients-duplicate-flag', actor: 'physician', before: () => seedStep('intake-inbox'), to: () => '/me/patients', ready: text('Possible duplicate') },
+  { name: 'physician-patient-possible-duplicate', actor: 'physician', before: () => seedStep('intake-inbox'), to: () => `/me/patients/${seedState().intake!.duplicate_patient}`,
+    ready: (p) => expect(p.getByRole('region', { name: 'Possible duplicates' })).toBeVisible() },
+  { name: 'conversation-status-physician', actor: 'physician', to: () => '/me/home', ready: main, act: askStatus('Vega Verify-E2E') },
+  { name: 'conversation-status-staff', actor: 'staff', to: () => '/me/home', ready: main, act: askStatus('Vega Verify-E2E') },
 ]
+
+/** Ask "Where is <patient>'s referral?" from Home (the large box on wide screens, the docked bar on phones). */
+function askStatus(patient: string) {
+  return async (p: Page) => {
+    const wide = (p.viewportSize()?.width ?? 1440) > 760
+    const input = wide ? p.locator('.quiet-ask input').first() : p.locator('.quiet-dock-bar input')
+    await input.fill(`Where is ${patient}'s referral?`)
+    await input.press('Enter')
+    await expect(p.locator('.quiet-turn-agent').last()).toContainText('Status:', { timeout: 20_000 })
+  }
+}
 
 function intakeItem(key: string): string {
   const id = seedState().intake?.items?.[key]

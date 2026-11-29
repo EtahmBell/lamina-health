@@ -171,7 +171,7 @@ class IntakeService:
             extraction_status=row["extraction_status"], page_count=row["page_count"],
         )
 
-    def _referral(self, row: dict) -> IntakeReferral:
+    def _referral(self, row: dict, documents: list[dict] | None = None) -> IntakeReferral:
         return IntakeReferral(
             id=row["id"],
             practice_id=row["practice_id"],
@@ -202,7 +202,7 @@ class IntakeService:
             handoff=json.loads(row["handoff_json"]) if row.get("handoff_json") else None,
             documents=[
                 self._document(document)
-                for document in self.store.document_rows(row["practice_id"], row["id"])
+                for document in (documents if documents is not None else self.store.document_rows(row["practice_id"], row["id"]))
             ],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
@@ -484,7 +484,7 @@ class IntakeService:
 
     # ------------------------------------------------- corrections vs newer rules
 
-    def _correction_sources(self, referral: IntakeReferral) -> dict[str, dict]:
+    def _correction_sources(self, referral: IntakeReferral, rows: list[dict] | None = None) -> dict[str, dict]:
         """Clinical fields the physician has overridden, with the recommendation each override
         was made against: a correction, or a physician edit from the retired approval step."""
         review = referral.review or {}
@@ -496,7 +496,8 @@ class IntakeService:
                 if field in legacy and field not in cleared:
                     sources[field] = {"value": legacy[field], "recommendation_id": review.get("recommendation_id"),
                                       "by": review.get("by")}
-        rows = self.store.corrections(referral.practice_id, referral.id)
+        if review.get("corrections") and rows is None:
+            rows = self.store.corrections(referral.practice_id, referral.id)
         for field, value in (review.get("corrections") or {}).items():
             last = next((row for row in reversed(rows) if row["field"] == field), None)
             if last:
@@ -505,17 +506,24 @@ class IntakeService:
 
     def _correction_conflicts(
         self, referral: IntakeReferral, recommendation: TriageRecommendation | None,
+        current_row: dict | None = None, corrections: list[dict] | None = None,
+        rows_by_id: dict[str, dict] | None = None,
     ) -> list[dict]:
         """An override conflicts with the rule when a NEWER version of the rule now gives a value
         that differs both from what the agent said when the override was made and from the
         override itself. Closed referrals and choices already recorded for that version don't."""
         if recommendation is None or referral.status in TERMINAL_STATUSES:
             return []
-        row = self.store.recommendation_row(referral.practice_id, recommendation.id)
+        sources = self._correction_sources(referral, corrections)
+        if not sources:
+            return []  # nothing corrected: nothing can conflict (and nothing more to read)
+        row = current_row or self.store.recommendation_row(referral.practice_id, recommendation.id)
         now_rules = (json.loads((row or {}).get("rules_snapshot_json") or "{}") or {}).get("rules", [])
         conflicts = []
-        for field, source in self._correction_sources(referral).items():
-            then_row = self.store.recommendation_row(referral.practice_id, source["recommendation_id"] or "")
+        for field, source in sources.items():
+            then_id = source["recommendation_id"] or ""
+            then_row = (rows_by_id[then_id] if rows_by_id is not None and then_id in rows_by_id
+                        else self.store.recommendation_row(referral.practice_id, then_id))
             if not then_row:
                 continue
             agent_then = json.loads(then_row["recommendation_json"]).get(field)
@@ -611,9 +619,25 @@ class IntakeService:
         viewed = {row["referral_id"]: row["seen_at"] for row in self.store.fetch_all(
             "SELECT referral_id, seen_at FROM referral_views WHERE practice_id = ? AND user_id = ?",
             (context.practice_id, context.user_id))}
-        for row in self.store.referral_rows(context.practice_id):
-            referral = self._referral(row)
-            recommendation = self.recommendation(context.practice_id, referral.current_recommendation_id)
+        # A fixed number of reads for the whole list (not several per referral): documents,
+        # current recommendations and corrections are read practice-wide, once.
+        rows = self.store.referral_rows(context.practice_id)
+        documents = self.store.documents_by_referral(context.practice_id)
+        current = self.store.recommendation_rows_by_id(context.practice_id, [row["current_recommendation_id"] for row in rows])
+        corrections = self.store.corrections_by_referral(context.practice_id)
+        # Possible duplicate patient records: the same suggestions the patient record shows, read once.
+        from .patients import PatientService
+
+        duplicates = PatientService(self.store).possible_duplicates(context.practice_id)
+        referrals = {row["id"]: self._referral(row, documents.get(row["id"], [])) for row in rows}
+        # The recommendations corrections were made against (for conflict checks), in one read.
+        against = self.store.recommendation_rows_by_id(context.practice_id, [
+            source["recommendation_id"] for referral in referrals.values() if referral.status not in TERMINAL_STATUSES
+            for source in self._correction_sources(referral, corrections.get(referral.id, [])).values()])
+        for row in rows:
+            referral = referrals[row["id"]]
+            current_row = current.get(referral.current_recommendation_id or "")
+            recommendation = TriageRecommendation.model_validate_json(current_row["recommendation_json"]) if current_row else None
             effective = self._effective(recommendation, referral) or {}
             items.append({
                 "id": referral.id,
@@ -650,7 +674,8 @@ class IntakeService:
                      "rule_layer": (self.store.fetch_one("SELECT layer FROM physician_referral_preferences WHERE id = ?",
                                                          (conflict["rule_id"],)) or {}).get("layer") or "practice",
                      "referral_type": conflict["referral_type"]}
-                    for conflict in self._correction_conflicts(referral, recommendation)]),
+                    for conflict in self._correction_conflicts(referral, recommendation, current_row,
+                                                               corrections.get(referral.id, []), against)]),
                 "has_conflict": bool(conflicts),
                 "phase": referral_phase(status=referral.status, standing=standing, voice=voice, staff_paperwork=staff_paperwork,
                                         handoff=(referral.handoff or {}).get("kind"), escalated=bool(referral.escalated_at),
@@ -661,7 +686,22 @@ class IntakeService:
                                                          or c["rule_layer"] == "practice" for c in conflicts),
                                         fit_question=effective.get("fit") in {"unknown", "possible", "outside_scope"}),
                 "office_notified": referral.id in notified,
+                # A suggestion to confirm on the patient record (never merged automatically) -- shown on
+                # open referrals only, and to a physician with staff only where the row is their move.
+                "possible_duplicate": duplicates.get(referral.patient_id or "") if referral.status not in TERMINAL_STATUSES else None,
+                # Document evidence a person still has to confirm, and values the referring office
+                # reported that nobody has verified yet (labels only; Home lists them for whoever
+                # does the paperwork).
+                "evidence_to_confirm": [r.label for r in (recommendation.requirements if recommendation else [])
+                                        if r.state == "proposed_from_document"],
+                "reported_to_verify": [r.label for r in (recommendation.requirements if recommendation else [])
+                                       if r.state == "sender_reported"],
             })
+        if voice.physician and staff_paperwork:
+            # Records are staff's to reconcile: the physician sees the marker only on their own decisions.
+            for item in items:
+                if item["possible_duplicate"] and not (item.get("phase") or {}).get("needs_you"):
+                    item["possible_duplicate"] = None
         return items
 
     def allowed_actions(

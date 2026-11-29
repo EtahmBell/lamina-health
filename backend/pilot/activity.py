@@ -15,6 +15,22 @@ from .attribution import ActorDirectory
 from .practice import PracticeContext
 from .store import PilotStore
 
+# An information request's stage, in the same words (a draft is never "Sent"; a reply is
+# "Received" until it is verified; "Confirmed" only once everything asked for is in).
+REQUEST_STAGES: dict[str, str] = {
+    "draft": "Prepared · not sent",
+    "approved": "Approved · not sent yet",
+    "sent": "Sent",
+    "partially_resolved": "Received · partial reply, not yet verified",
+    "resolved": "Confirmed · everything asked for is in",
+    "cancelled": "Cancelled · not sent",
+}
+
+
+def request_stage(status: str) -> str:
+    return REQUEST_STAGES.get(status, status.replace("_", " "))
+
+
 # event_type -> (stage or None for a human decision, what happened)
 ACTIVITY_EVENTS: dict[str, tuple[str | None, str]] = {
     "referral_received": ("Received", "Referral received"),

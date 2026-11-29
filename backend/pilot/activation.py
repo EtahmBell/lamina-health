@@ -145,6 +145,17 @@ def compute_metrics(store: PilotStore, practice_id: str, owner_scope_id: str, ph
     for event in store.events(practice_id=practice_id, event_type="information_requested"):
         asked_more[event["referral_id"] or ""] += event["metadata"].get("extra_items") or []
     learnings = _learning_links(store, practice_id)
+    # Every recommendation for the decided referrals in one read: the first per referral, and each by id.
+    decided = sorted({signoff["referral_id"] for signoff in signoffs})
+    first_by_referral: dict[str, dict] = {}
+    rec_by_id: dict[str, dict] = {}
+    if decided:
+        marks = ", ".join("?" for _ in decided)
+        for row in store.fetch_all(
+                "SELECT id, referral_id, recommendation_json, rules_snapshot_json FROM triage_recommendations "
+                f"WHERE practice_id = ? AND referral_id IN ({marks}) ORDER BY created_at, rowid", (practice_id, *decided)):
+            first_by_referral.setdefault(row["referral_id"], row)
+            rec_by_id[row["id"]] = row
     cases, disagreements, possible_not_accepted = [], [], []
     for signoff in signoffs:
         rid = signoff["referral_id"]
@@ -153,12 +164,9 @@ def compute_metrics(store: PilotStore, practice_id: str, owner_scope_id: str, ph
         effective = json.loads(signoff["effective_triage_json"] or "null") or {}
         if not rec:
             continue  # decided without any recommendation: nothing to compare
-        first = store.fetch_one("SELECT recommendation_json, rules_snapshot_json FROM triage_recommendations "
-                                "WHERE practice_id = ? AND referral_id = ? ORDER BY created_at, rowid LIMIT 1",
-                                (practice_id, rid))
+        first = first_by_referral.get(rid)
         first_rec = json.loads(first["recommendation_json"]) if first else rec
-        rec_row = store.fetch_one("SELECT rules_snapshot_json FROM triage_recommendations WHERE id = ?",
-                                  (signoff["recommendation_id"] or "",))
+        rec_row = rec_by_id.get(signoff["recommendation_id"] or "")
         snapshot_rules = (json.loads((rec_row or first or {}).get("rules_snapshot_json") or "{}") or {}).get("rules", [])
         rtype = referral.get("referral_type") or "Unknown type"
         rule = next((r for r in snapshot_rules if normalize_referral_type(r["referral_type"]) == normalize_referral_type(rtype)),

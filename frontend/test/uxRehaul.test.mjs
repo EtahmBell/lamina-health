@@ -35,7 +35,7 @@ test('shell: three destinations, an Activity badge read without side effects, se
   assert.match(shell, /<nav className="quiet-nav" aria-label="Primary">/)
   assert.match(shell, /<nav className="quiet-tabs" aria-label="Primary">/, 'phones: a bottom tab bar with the same three')
   assert.match(shell, /aria-label=\{`\$\{count\} waiting on you`\}/)
-  assert.match(shell, /getHomeCounts\(\)/)
+  assert.match(shell, /countRead\.read\('home:counts', getHomeCounts,/)
   assert.match(shell, /aria-label="Find a patient"/)
   assert.match(shell, /aria-haspopup="menu" aria-expanded=\{open\}/)
   assert.match(shell, /if \(event\.key === 'Escape'\) \{ setOpen\(false\); button\.current\?\.focus\(\) \}/)

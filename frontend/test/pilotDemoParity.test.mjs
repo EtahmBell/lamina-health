@@ -50,7 +50,7 @@ test('Network is a colleague directory from real records only, with no fictional
   for (const forbidden of ['getAgentNetwork', 'addNetworkMember', 'searchProviders', 'CURATED_SUGGESTIONS', 'Suggested', 'Feed', 'NetworkGlobe', '/api/workspace', 'demoIdentity', 'PhysicianNetwork', 'Engagement', 'localStorage']) {
     assert.ok(!network.includes(forbidden), `Network references ${forbidden}`)
   }
-  assert.match(network, /getNetwork\(\)/)
+  assert.match(network, /networkRead\.read\('network', getNetwork,/, 'read through the shared newest-answer guard')
   assert.match(network, /Lamina never connects, suggests or posts on your behalf/)
   // "Ask their agent" only for a colleague whose practice has a PUBLISHED Lamina page.
   assert.match(network, /colleague\.lamina\.status === 'public_page' && colleague\.lamina\.slug\s*&& <button className="button-secondary" onClick=\{\(\) => navigate\(`\/p\/\$\{colleague\.lamina\.slug\}`\)\}/)
@@ -77,11 +77,11 @@ test('physician-only destinations and controls are hidden for staff, never shown
 })
 
 test('Home reads the projection (and records the visit); Activity and the top bar read without side effects', () => {
-  assert.match(quiet('HomePage.tsx'), /getHome\(\)\.then/)
+  assert.match(quiet('HomePage.tsx'), /homeRead\.read\('home', \(\) => getHome\(\),/, 'Home records the visit (getHome() with record_view), once per load')
   assert.match(quiet('ActivityPage.tsx'), /getHome\(false\)/, 'Activity never records a Home visit')
   const shell = quiet('QuietShell.tsx')
   assert.doesNotMatch(shell, /getHome\(/)
-  assert.match(shell, /getHomeCounts\(\)/)
+  assert.match(shell, /countRead\.read\('home:counts', getHomeCounts,/)
   assert.doesNotMatch(agent, /getHome/)
 })
 

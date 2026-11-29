@@ -25,6 +25,9 @@ dependencies = [
   # Direct Anthropic API provider: dev, e2e and the hosted synthetic demo only (no BAA; production
   # refuses it). In the base set because the Railway build installs base dependencies only.
   "anthropic>=1,<2",
+  # The IANA time-zone database for zoneinfo (practice time zones): slim Linux images may not ship
+  # one, so it is a dependency rather than an assumption about the host.
+  "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
@@ -60,3 +63,6 @@ line-length = 100
 "tests/test_intake_pipeline.py" = ["F811"]
 "tests/test_pilot_network.py" = ["F811"]
 "tests/test_ux_rehaul.py" = ["F811"]
+"tests/test_home_performance.py" = ["F811"]
+"tests/test_status_vocabulary.py" = ["F811"]
+"tests/test_duplicate_flags.py" = ["F811"]

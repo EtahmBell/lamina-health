@@ -37,6 +37,8 @@ export type Practice = {
   phone: string | null; contact_email: string | null; status: 'active' | 'archived'; created_at: string
   /** Run 2: idle sign-out for the practice, in minutes (15-60; an admin sets it). */
   idle_timeout_minutes?: number
+  /** The practice's time zone (IANA name): dates and "today" are shown in it. */
+  time_zone?: string
 }
 export type PracticeFields = Pick<Practice, 'name' | 'specialty' | 'website' | 'address' | 'phone' | 'contact_email'>
 export type PilotStatus = {
@@ -82,6 +84,7 @@ export const previewInvitation = (token: string) => apiRequest<InvitationPreview
 export const acceptInvitation = (token: string) => apiRequest<PilotStatus>('/api/me/practice/invitations/accept', json({ token }))
 /** Sign out everywhere: the server refuses every session issued up to now. */
 /** Admin: idle sign-out for everyone in the practice (15-60 minutes; audited). */
+export const updateTimeZone = (timeZone: string) => apiRequest<Practice>('/api/me/practice/time-zone', { ...json({ time_zone: timeZone }), method: 'PUT' })
 export const updateIdleTimeout = (minutes: number) => apiRequest<Practice>('/api/me/practice/security-settings', { ...json({ idle_timeout_minutes: minutes }), method: 'PUT' })
 export const revokeAllSessions = () => apiRequest<{ revoked_at: string }>('/api/me/practice/sessions/revoke-all', json({}))
 /** Lost authenticator: ask the Lamina team (never a practice admin) to reset two-step sign-in. */
@@ -248,6 +251,8 @@ export type ReferralSummary = {
   /** UX rehaul: ONE status vocabulary (whose move it is), the same on Home, Patients and Activity. */
   phase?: ReferralPhase
   patient_id?: string | null; patient_age?: number | null; reason?: string; viewed_at?: string | null
+  /** The same possible-duplicate suggestion the patient record shows (never merged automatically). */
+  possible_duplicate?: { strength: 'strong' | 'possible'; count: number; reasons: string[]; with: string[] } | null
 }
 export type ReferralPhase = { key: string; owner: 'you' | 'staff' | 'physician' | 'office' | 'none'; label: string; needs_you: boolean }
 export type NewReferral = {
@@ -629,7 +634,8 @@ export type IntakeItemDetail = IntakeItemSummary & {
 }
 export type PatientDetail = {
   patient: PatientSummary
-  referrals: Array<{ id: string; referral_type: string; status: string; received_at: string }>
+  /** `phase` and `next_step_now`: the same status words and next step the Patients list shows this reader. */
+  referrals: Array<{ id: string; referral_type: string; status: string; received_at: string; phase?: ReferralPhase | null; next_step_now?: string | null }>
   possible_duplicates: PatientMatch[]
   merges: Array<{ id: string; action: 'merge' | 'unmerge'; survivor_id: string; merged_id: string; referral_ids: string[]; reverses_id: string | null; reason: string | null; actor: string; created_at: string; undone?: boolean }>
 }
