@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import { pilotPaths, resolvePilotRoute } from '../src/pilotState.ts'
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
@@ -44,13 +45,13 @@ test('missing-information sending always requires a human click', () => {
   assert.doesNotMatch(pilot, /useEffect\([^)]*sendInformationRequest/, 'never sent from an effect')
 })
 
-test('Home shows the four agent-first sections from the server projection only', () => {
-  const home = slice(pilot, 'function PilotHomePage', '/* ------------------------------------------------------------- referrals')
-  for (const title of ['Needs you', 'Prepared for you', 'Waiting on others', 'While you were away']) assert.ok(home.includes(title), title)
+test('Home shows Needs you, While you were away and the rail from the server projection only', () => {
+  const home = quiet('HomePage.tsx')
+  for (const title of ['Needs you', 'While you were away', 'Continue', 'Your patients']) assert.ok(home.includes(title), title)
   assert.match(home, /getHome\(\)/)
-  assert.doesNotMatch(home, /<PracticeAgentDock/, 'run 5: the shell owns the one panel')
-  assert.match(pilot, /section="home" agentDock>/)
-  assert.match(pilot, /teach me how you like to work/)
+  assert.match(home, /narrative\.lead/, 'the sentence is the server’s, built from the same list')
+  assert.match(home, /\(item\.place \?\? 'home'\) === 'home'/, 'only Home items; inbox items live in Activity')
+  assert.match(pilot, /case 'home': return gate\('home'/)
 })
 
 test('teaching shows the interpretation and offers confirm, edit, reject, and clarification', () => {

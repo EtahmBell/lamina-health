@@ -74,6 +74,7 @@ test('accepted referrals await scheduling; nothing is shown as scheduled or comp
   assert.deepEqual(sections.awaitingScheduling.map((item) => item.key), ['received_referral:0'])
   assert.equal(sections.closed.length, 2)
   assert.equal(sections.active.length, 1)
-  const page = slice(pilot, 'function PatientsPage', 'function NewReferralPage')
+  const page = readFileSync(new URL('../src/quiet/PatientsPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /scheduling isn’t connected to Lamina yet/)
+  assert.match(page, /'Accepted · book in your scheduler'|phase\?\.label/)
 })

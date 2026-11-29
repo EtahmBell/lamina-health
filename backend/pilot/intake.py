@@ -44,7 +44,7 @@ from .models import (
 from .practice import PilotError, PracticeContext
 from .rationale import RuleRef, rationale_view
 from .rules import PracticeRules
-from .standing import referral_standing
+from .standing import referral_phase, referral_standing
 from .store import PilotStore, hash_token, new_id, now_iso
 from .triage import DocumentText, EvidenceExtractor, default_extractor, triage_referral
 from .voice import Voice
@@ -115,6 +115,19 @@ def _parse_received_at(value: str | None) -> str:
         raise PilotError("invalid_received_at", "Received date cannot be in the future", 422)
     return parsed.astimezone(UTC).isoformat(timespec="seconds")
 
+
+
+def patient_age(date_of_birth: str | None, today: date | None = None) -> int | None:
+    """Whole years from a recorded date of birth; None when none was recorded (never guessed)."""
+    if not date_of_birth:
+        return None
+    try:
+        born = date.fromisoformat(date_of_birth)
+    except ValueError:
+        return None
+    today = today or datetime.now(UTC).date()
+    years = today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+    return years if 0 <= years < 130 else None
 
 class IntakeService:
     def __init__(
@@ -278,6 +291,13 @@ class IntakeService:
         result["standing"] = referral_standing(
             status=referral.status, recommendation=result["recommendation"],
             next_step=(result["effective_triage"] or {}).get("next_step"), requests=requests, voice=voice)
+        # UX rehaul: the same phase words Home, Patients and Activity show for this referral.
+        result["phase"] = referral_phase(
+            status=referral.status, standing=result["standing"], voice=voice,
+            staff_paperwork=any(member["role"] == "staff" for member in self.store.members(context.practice_id)),
+            handoff=(referral.handoff or {}).get("kind"), escalated=bool(referral.escalated_at),
+            has_conflict=any(not voice.physician or c.get("corrected_by_you") or c.get("can_resolve") for c in result.get("correction_conflicts") or []),
+            fit_question=(result["effective_triage"] or {}).get("fit") in {"unknown", "possible", "outside_scope"})
         self._summarize_history(result, requests)
         result["office_notification"] = self._office_notification(context, referral, result, directory, voice)
         return result
@@ -585,6 +605,12 @@ class IntakeService:
             request_rows.setdefault(request["referral_id"], []).append({"status": request["status"]})
         notified = {event["referral_id"] for event in self.store.events(
             practice_id=context.practice_id, event_type="referring_office_notified")}
+        # UX rehaul: one status vocabulary (whose move it is), the reader's own last view, and the
+        # patient's age when a date of birth was recorded -- read-only, nothing stored.
+        staff_paperwork = any(member["role"] == "staff" for member in self.store.members(context.practice_id))
+        viewed = {row["referral_id"]: row["seen_at"] for row in self.store.fetch_all(
+            "SELECT referral_id, seen_at FROM referral_views WHERE practice_id = ? AND user_id = ?",
+            (context.practice_id, context.user_id))}
         for row in self.store.referral_rows(context.practice_id):
             referral = self._referral(row)
             recommendation = self.recommendation(context.practice_id, referral.current_recommendation_id)
@@ -608,9 +634,14 @@ class IntakeService:
                 # Decided = the physician signed it off (accept / redirect / decline).
                 "decided": bool(referral.disposition),
                 # The same standing the referral page shows (never "complete" while anything is open).
-                "standing": referral_standing(
+                "standing": (standing := referral_standing(
                     status=referral.status, recommendation=recommendation.model_dump(mode="json") if recommendation else None,
-                    next_step=effective.get("next_step"), requests=request_rows.get(referral.id, []), voice=voice),
+                    next_step=effective.get("next_step"), requests=request_rows.get(referral.id, []), voice=voice)),
+
+                "patient_id": referral.patient_id,
+                "patient_age": patient_age(referral.patient.date_of_birth),
+                "reason": referral.reason,
+                "viewed_at": viewed.get(referral.id),
                 # Who made each conflicting correction, and whose rule disagrees, so Home can show each
                 # physician their own (and name the physician for someone else's practice-wide one).
                 "conflicts": (conflicts := [
@@ -621,6 +652,14 @@ class IntakeService:
                      "referral_type": conflict["referral_type"]}
                     for conflict in self._correction_conflicts(referral, recommendation)]),
                 "has_conflict": bool(conflicts),
+                "phase": referral_phase(status=referral.status, standing=standing, voice=voice, staff_paperwork=staff_paperwork,
+                                        handoff=(referral.handoff or {}).get("kind"), escalated=bool(referral.escalated_at),
+                                        # Same rule as Home: the reader's own correction, or a practice-wide rule.
+                                        # Same rule as Home: the reader's own correction, or a practice-wide rule
+                                        # (staff see any conflict as the physician's to resolve).
+                                        has_conflict=any(not voice.physician or c["corrected_by"] == context.actor
+                                                         or c["rule_layer"] == "practice" for c in conflicts),
+                                        fit_question=effective.get("fit") in {"unknown", "possible", "outside_scope"}),
                 "office_notified": referral.id in notified,
             })
         return items

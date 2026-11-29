@@ -1,0 +1,16 @@
+
+> lamina-consult-network-ui@0.1.0 e2e
+> node e2e/support/run.ts e2e
+
+[WebServer] INFO:     Started server process [47596]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on http://127.0.0.1:8011 (Press CTRL+C to quit)
+
+Running 29 tests using 1 worker
+
+  ✓   1 [sessions] › e2e\sessions.setup.ts:9:3 › session for the physician (practice admin) is signed in and fresh (2.7s)
+  ✓   2 [sessions] › e2e\sessions.setup.ts:9:3 › session for the second physician (not an admin) is signed in and fresh (2.5s)
+  ✓   3 [sessions] › e2e\sessions.setup.ts:9:3 › session for the staff is signed in and fresh (1.7s)
+  ✓   4 [e2e] › e2e\specs\01-setup.spec.ts:5:1 › setup A–E, confirm the representation, enter shadow mode (22.6s)
+  ✓   5 [e2e] › e2e\specs\02-missing-info.spec.ts:5:1 › request → sender reply → staff Verify from Home (19.6s)

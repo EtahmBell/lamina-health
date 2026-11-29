@@ -7,7 +7,8 @@ test('"Still open" on a ready referral with an outstanding request', async ({ as
   const stillOpen = 'Still open: Thyroid ultrasound — requested from the referring office, not received yet'
   const physician = await as('physician')
   await openReferral(physician, seed.referrals.still_open)
-  await expect(nextStep(physician).locator('.status-label')).toHaveText(/Ready for physician review/i)
+  // UX rehaul: the pill carries the shared status words, and says what is still open.
+  await expect(nextStep(physician).locator('.status-label')).toHaveText(/Ready for your decision · \d+ items? still open/)
   await expect(nextStep(physician).getByRole('heading', { level: 3 })).toHaveText('Ready for your decision')
   await expect(nextStep(physician).locator('.pilot-still-open')).toHaveText(stillOpen)
   await expect(nextStep(physician)).not.toContainText('Waiting on the referring office')

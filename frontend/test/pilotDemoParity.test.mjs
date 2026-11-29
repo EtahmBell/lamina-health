@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import {
   accountIdentity, countWord, historyLabel, matchesReferral, patientInitials, patientWorkSections, pilotPaths, practicePortrait, proposalLines,
   receivedReferralWorkItem, referralGroups, referralNextStep, referringClinicians, resolveAgentTab, resolvePilotRoute, statusTone,
@@ -30,17 +31,16 @@ test('pilot shell is the demo physician shell: same classes, nav glyphs, account
 })
 
 // Run 3: Intake (received faxes, emails and uploads) joins the demo's general physician nav.
-test('pilot nav is the demo general physician nav plus Intake: Home, For you, Intake, Patients, Network, Your Agent', () => {
-  const nav = slice(pilot, 'const navFor = ', ']\n')
-  assert.deepEqual([...nav.matchAll(/title: (?:physician \? )?'([^']+)'/g)].map((match) => match[1]), ['Home', 'For you', 'Intake', 'Patients', 'Network', 'Your Agent'])
-  // Staff see the physician's agent in the third person, in the nav too.
-  assert.match(nav, /title: physician \? 'Your Agent' : `\$\{doctor\}’s agent`/)
-  assert.doesNotMatch(nav, /'Referrals'/)
-  // The Network glyph is the demo's exact people mark.
-  for (const path of ['M2 19c0-3.3 2.7-6 6-6s6 2.7 6 6', 'M14.3 13.1c.7-.26 1.5-.4 2.2-.4 2.8 0 5 2.1 5 5.3']) {
-    assert.ok(ui.includes(path), path)
-    assert.ok(app.includes(path), `demo still defines ${path}`)
-  }
+test('three destinations (Home, Patients, Activity); everything else is in the avatar menu', () => {
+  const shell = quiet('QuietShell.tsx')
+  const nav = slice(shell, 'const DESTINATIONS', ']\n')
+  assert.deepEqual([...nav.matchAll(/label: '([^']+)'/g)].map((match) => match[1]), ['Home', 'Patients', 'Activity'])
+  const menu = slice(shell, 'const menu:', ']\n')
+  for (const item of ["'Network'", "'Profile & practice'", "'Team'", "'Settings'", "'Sign out'"]) assert.ok(menu.includes(item), item)
+  // Staff see the physician's agent in the third person, in the menu too.
+  assert.match(menu, /label: physician \? 'Your agent' : `\$\{doctor\}’s agent`/)
+  assert.match(menu, /\.\.\.\(admin \? \[\{ label: 'Team'/, 'Team is for admins')
+  for (const path of ['M2 19c0-3.3 2.7-6 6-6s6 2.7 6 6', 'M14.3 13.1c.7-.26 1.5-.4 2.2-.4 2.8 0 5 2.1 5 5.3']) assert.ok(app.includes(path), `demo still defines ${path}`)
 })
 
 test('Network is a colleague directory from real records only, with no fictional colleagues or connections', () => {
@@ -58,16 +58,10 @@ test('Network is a colleague directory from real records only, with no fictional
 })
 
 test('physician-only destinations and controls are hidden for staff, never shown disabled', () => {
-  const shell = slice(pilot, 'function PilotShell', '/* ------------------------------------------------------------------ home')
+  const shell = quiet('QuietShell.tsx')
   assert.match(shell, /\.\.\.\(physician \? \[\{ label: 'Public physician profile'/)
-  // Step 15: the conversational agent is for every member; teaching stays physician-only
-  // server-side, and the dock only offers the teaching prompt to physicians.
-  assert.match(pilot, /section="home" agentDock>/)
-  assert.match(slice(pilot, 'function panelSuggestions', 'function PracticeAgentDock'), /default: return physician\s*\? \[[^\]]*eConsult/)
   assert.match(pilot, /physician && canUse\(actions, 'accept'\)/)
   const profile = slice(pilot, 'function ProfilePage')
-  // Step 17 follow-up: team and practice management belong to practice admins (a physician
-  // with admin rights), still hidden -- never disabled -- for everyone else.
   assert.match(profile, /const admin = physician && Boolean\(status\.is_admin\)/)
   assert.match(profile, /\{admin && !editing && <button className="button-primary" onClick=\{\(\) => setEditing\(true\)\}>Edit practice/)
   assert.match(profile, /\{admin && <section className="profile-section-v2" aria-labelledby="invite-heading">\s*<div className="profile-section-heading"><h2 id="invite-heading">Invite someone/)
@@ -77,29 +71,26 @@ test('physician-only destinations and controls are hidden for staff, never shown
   assert.doesNotMatch(settings, /disabled=\{!physician/, 'no disabled physician-only inputs')
   const rules = slice(agent, 'function RulesTab', '/* --------------------------------------------------------- public profile')
   assert.match(rules, /\{physician && editing === null && <button/)
+  // Only physicians answer the agent's question inline; staff are told who does.
+  const activity = quiet('ActivityPage.tsx')
+  assert.match(activity, /\{physician && question && questionId && <div className="quiet-question">/)
 })
 
-test('Home and For you use the demo dashboard structure and read only the server projection', () => {
-  const home = slice(pilot, 'function PilotHomePage', 'function ForYouPage')
-  for (const cls of ['agent-home', 'agent-home-greeting', 'agent-status', 'agent-brief', 'agent-label']) assert.ok(home.includes(cls), cls)
-  assert.doesNotMatch(home, /pilot-briefing|lam-list|KPI|kpi/, 'no banner card, KPI row, or old list')
-  const forYou = slice(pilot, 'function ForYouPage', 'function NeedRow')
-  assert.match(forYou, /className="agent-home for-you"/)
-  assert.match(slice(pilot, 'function useHomeData', 'function NeedRow'), /getHome\(\)/)
-  // GET /home records a home_viewed event: only Home and For you may call it, never the shell.
-  assert.doesNotMatch(slice(pilot, 'function PilotShell', '/* ------------------------------------------------------------------ home'), /getHome/)
+test('Home reads the projection (and records the visit); Activity and the top bar read without side effects', () => {
+  assert.match(quiet('HomePage.tsx'), /getHome\(\)\.then/)
+  assert.match(quiet('ActivityPage.tsx'), /getHome\(false\)/, 'Activity never records a Home visit')
+  const shell = quiet('QuietShell.tsx')
+  assert.doesNotMatch(shell, /getHome\(/)
+  assert.match(shell, /getHomeCounts\(\)/)
   assert.doesNotMatch(agent, /getHome/)
 })
 
-test('Patients and referral detail reuse the demo Patients worklist and Patient Detail structure', () => {
-  const list = slice(pilot, 'function PatientsPage', 'function NewReferralPage')
-  // Step 16: "Previous care" was misleading for newly accepted referrals (the visit isn't booked).
-  // Same demo section treatment, honest operational section names.
-  for (const cls of ['selector-page', 'selector-header', 'patient-search', 'home-section-heading', 'empty-state specialist-empty', 'Active patients', 'Accepted — awaiting scheduling', 'Closed referrals']) assert.ok(list.includes(cls), cls)
+test('Patients is patient-oriented with honest filters; the referral detail keeps its structure', () => {
+  const list = quiet('PatientsPage.tsx')
+  for (const text of ['quiet-filters', 'Your move · ', 'Waiting on others · ', 'Seen recently', 'scheduling isn’t connected to Lamina yet', 'Charts stay in your EHR']) assert.ok(list.includes(text), text)
   assert.ok(!list.includes('Previous care'), 'accepted referrals are not presented as previous care')
-  const rows = slice(pilot, 'function PatientWorkRows', 'function PatientsPage')
-  assert.match(rows, /lam-list patient-worklist/)
-  assert.doesNotMatch(rows, /referral|Referral/, 'the reusable row knows nothing referral-specific')
+  assert.ok(!list.includes('Coming up'), 'no bookings exist to show')
+  assert.match(list, /lead\.phase\?\.label/, 'the shared status words')
   const detail = slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile')
   for (const cls of ['patient-identity', 'patient-current-issue', 'patient-detail-grid', 'patient-next-step patient-top-card', 'next-step-card', 'patient-history-section', 'clinical-timeline', 'clinical-overview', 'care-context', 'source-record']) assert.ok(detail.includes(cls), cls)
 })
@@ -125,8 +116,10 @@ test('shared pilot UI stays data-free and free of demo modules and client storag
   }
 })
 
-test('routes: For you and agent tabs resolve; rules stay reachable at /me/rules', () => {
-  assert.deepEqual(resolvePilotRoute('/me/for-you'), { kind: 'for_you' })
+test('routes: For you redirects to Activity; Activity and the conversation resolve; rules stay at /me/rules', () => {
+  assert.deepEqual(resolvePilotRoute('/me/for-you'), { kind: 'redirect', to: '/me/activity' })
+  assert.deepEqual(resolvePilotRoute('/me/activity'), { kind: 'activity' })
+  assert.deepEqual(resolvePilotRoute('/me/ask'), { kind: 'ask' })
   assert.deepEqual(resolvePilotRoute('/me/rules'), { kind: 'rules' })
   assert.equal(pilotPaths.agentTab('overview'), '/me/agent')
   assert.equal(pilotPaths.agentTab('teach'), '/me/agent?tab=teach')

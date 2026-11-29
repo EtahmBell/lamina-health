@@ -33,8 +33,9 @@ export function NetworkPage({ status, navigate }: { status: PilotStatus; navigat
   const [busyId, setBusyId] = useState<string | null>(null)
   // Only the newest read or write result is applied (an add/remove also triggers a data-change reload).
   const ticket = useRef(0)
-  const apply = (mine: number, next: NetworkView) => { if (mine === ticket.current) { setView(next); setError('') } }
-  const load = () => { const mine = ++ticket.current; getNetwork().then((next) => apply(mine, next)).catch((err) => { if (mine === ticket.current) setError(errorText(err, 'Could not load your network')) }) }
+  const shown = useRef(0)  // the newest result shown; an older read never replaces it
+  const apply = (mine: number, next: NetworkView) => { if (mine > shown.current) { shown.current = mine; setView(next); setError('') } }
+  const load = () => { const mine = ++ticket.current; getNetwork().then((next) => apply(mine, next)).catch((err) => { if (mine > shown.current) setError(errorText(err, 'Could not load your network')) }) }
   useEffect(load, [])
   useOnPilotDataChange(load)
   // What referring offices can see today: the PUBLISHED page only.

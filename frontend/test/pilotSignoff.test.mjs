@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import { actorText, changeText, correctionText, displayTemplate, eventLabel, historyHighlights, physicianLabel } from '../src/pilotState.ts'
 
 /* Sign-off model and staff walkthrough fixes: the physician's decision is the sign-off, staff do
@@ -53,7 +54,8 @@ test('staff read the physician’s agent in the third person', () => {
   // rewriting of stored sentences): the page shows `text`, flagging older physician wording.
   assert.doesNotMatch(source('pilotState.ts'), /export function thirdPerson/)
   assert.match(pilot, /\{item\.text \?\? item\.statement\}\{item\.worded_for_physician &&/)
-  assert.match(pilot, /placeholder=\{physician \? 'Ask or teach your agent…' : `Ask about a referral, or suggest something for \$\{doctor\} to confirm…`\}/)
+  assert.match(quiet('HomePage.tsx'), /label=\{physician \? 'Ask Lamina or give it a task' : `Ask \$\{doctor\}’s agent or give it a task`\}/)
+  assert.match(quiet('ConversationPage.tsx'), /Waiting for \{doctor\} to confirm\. It changes nothing until then\./)
   assert.match(agent, /`Suggest how \$\{doctor\}’s agent should handle referrals\./)
   assert.doesNotMatch(agent, /Only the physician can teach the agent or confirm what it learned/, 'no contradictory Train intro')
 })

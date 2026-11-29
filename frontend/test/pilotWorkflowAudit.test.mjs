@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import { turnsForReferral } from '../src/pilotState.ts'
 
 /* Workflow-audit UX fixes: each test pins one behavior found while walking the real pilot
@@ -21,20 +22,20 @@ test('a referral dock shows only turns asked from that referral, never another p
   assert.deepEqual(turnsForReferral(messages, 'ref_gamma').map((m) => m.id), ['5', '6'])
   assert.deepEqual(turnsForReferral(messages, 'ref_alpha').map((m) => m.id), ['1', '2'])
   assert.deepEqual(turnsForReferral(messages, 'ref_none'), [])
-  // Run 5: the panel shows ONE thread everywhere; each question carries "About <patient>" so a turn
-  // about another patient is visibly labelled rather than hidden. The scoped question still sends
-  // only the on-screen referral id (re-validated server-side).
-  const dock = slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals')
-  assert.match(dock, /context: `About \$\{names\.current\.get\(about\) \?\? 'a referral'\}`/)
-  assert.match(dock, /sendAssistantMessage\(text, scoped\?\.referralId\)/)
+  // UX rehaul: ONE conversation; each question shows where it was asked ("Looking at: …"), and a
+  // scoped question sends only the on-screen referral id (re-validated server-side).
+  const convo = quiet('ConversationPage.tsx')
+  assert.match(convo, /Looking at: \{contextOf\(turn\)\}/)
+  assert.match(convo, /sendAssistantMessage\(textValue, about\?\.referralId \?\? null, page\)/)
 })
 
 test('an empty practice is told plainly that rules come first', () => {
-  const home = slice(pilot, 'function PilotHomePage', 'function ForYouPage')
-  assert.match(home, /setupOnly/)
-  assert.match(home, /I need your referral criteria before I can triage\./)
-  // The generic "prepared what I can" line is reserved for real prepared/pending work.
-  assert.match(home, /needs\.length \? 'I’ve prepared what I can\. The rest needs you\.'/)
+  const home = quiet('HomePage.tsx')
+  assert.match(home, /Teach Lamina your referral criteria/)
+  assert.match(home, /Until you add a rule I can record referrals but can’t judge fit or completeness\./)
+  // With nothing to do, Home says so plainly (never "prepared what I can" over an empty list).
+  assert.match(home, /Nothing needs you right now\./)
+  assert.doesNotMatch(home, /I’ve prepared what I can/)
 })
 
 test('an open request changes the next-step heading and hides a second "Request information"', () => {

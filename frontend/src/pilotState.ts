@@ -5,7 +5,11 @@ import type { Lifecycle, RepresentationItem, RepresentationType, ScopeChoice, Se
 
 export const pilotPaths = {
   home: '/me/home',
-  forYou: '/me/for-you',
+  /** UX rehaul: "For you" merged into Home (Needs you) and Activity (everything else). */
+  forYou: '/me/activity',
+  activity: '/me/activity',
+  /** The one conversation with the agent (opened from any ask box). */
+  ask: '/me/ask',
   onboarding: '/me/onboarding',
   join: '/me/join',
   /** Patients is the general clinical workspace (demo parity). `/me/referrals` stays a
@@ -33,7 +37,7 @@ export const pilotPaths = {
 } as const
 
 export type PilotRoute =
-  | { kind: 'home' } | { kind: 'for_you' } | { kind: 'onboarding' } | { kind: 'join' }
+  | { kind: 'home' } | { kind: 'activity' } | { kind: 'ask' } | { kind: 'onboarding' } | { kind: 'join' }
   | { kind: 'patients' } | { kind: 'network' } | { kind: 'new_referral' } | { kind: 'referral'; id: string }
   | { kind: 'intake' } | { kind: 'patient'; id: string }
   | { kind: 'practice' } | { kind: 'rules' } | { kind: 'agent' } | { kind: 'public_settings' } | { kind: 'metrics' } | { kind: 'setup' }
@@ -47,7 +51,10 @@ export type PilotRoute =
 export function resolvePilotRoute(path: string): PilotRoute {
   const clean = path.replace(/\/+$/, '') || '/'
   if (clean === '/me' || clean === '/me/home') return { kind: 'home' }
-  if (clean === '/me/for-you') return { kind: 'for_you' }
+  // UX rehaul: For you is gone as a page; its old links land on Activity.
+  if (clean === '/me/for-you') return { kind: 'redirect', to: pilotPaths.activity }
+  if (clean === '/me/activity') return { kind: 'activity' }
+  if (clean === '/me/ask') return { kind: 'ask' }
   if (clean === '/me/onboarding') return { kind: 'onboarding' }
   if (clean === '/me/join') return { kind: 'join' }
   if (clean === '/me/patients' || clean === '/me/referrals') return { kind: 'patients' }

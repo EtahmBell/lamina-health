@@ -406,7 +406,8 @@ class AssistantService:
                 "reply": payload.get("reply"), "interpreter": payload.get("interpreter"),
                 "focus_referral_id": payload.get("focus_referral_id"),
                 # The referral that was on screen when the user asked (user messages only).
-                "context_referral_id": payload.get("context_referral_id"), "created_at": row["created_at"]}
+                "context_referral_id": payload.get("context_referral_id"), "page": payload.get("page"),
+                "created_at": row["created_at"]}
 
     def _save(self, context: PracticeContext, role: str, text: str, intent: str | None = None, payload: dict | None = None) -> dict:
         message_id = new_id("msg")
@@ -416,12 +417,41 @@ class AssistantService:
         )])
         return self._view(self.store.fetch_one("SELECT * FROM agent_messages WHERE id = ?", (message_id,)) or {})
 
+    def recent_subjects(self, context: PracticeContext, limit: int = 4) -> list[dict]:
+        """The last few things this user talked to the agent about, newest first: one entry per
+        subject (a referral, or a page when no referral was in view), with the user's last
+        question and the start of the agent's answer. Read from the user's own retained thread."""
+        messages = self.history(context, 60)
+        # Names and types only: read straight from the rows (not the full triage index).
+        names = {}
+        for row in self.store.referral_rows(context.practice_id):
+            patient = json.loads(row["patient_json"] or "{}") if isinstance(row["patient_json"], str) else (row["patient_json"] or {})
+            names[row["id"]] = {"id": row["id"], "patient_name": patient.get("name") or "a patient", "referral_type": row["referral_type"]}
+        subjects: dict[str, dict] = {}
+        for index, message in enumerate(messages):
+            if message["role"] != "user":
+                continue
+            reply = next((m for m in messages[index + 1:] if m["role"] == "agent"), None)
+            referral_id = message.get("context_referral_id") or (reply or {}).get("focus_referral_id")
+            referral = names.get(referral_id) if referral_id else None
+            key = f"referral:{referral['id']}" if referral else f"page:{message.get('page') or 'general'}"
+            paragraphs = ((reply or {}).get("reply") or {}).get("paragraphs") or []
+            subjects.pop(key, None)  # keep only the latest turn per subject, re-ordered by recency
+            subjects[key] = {
+                "key": key, "referral_id": referral["id"] if referral else None,
+                "patient_name": referral["patient_name"] if referral else None,
+                "referral_type": referral["referral_type"] if referral else None,
+                "page": message.get("page"), "question": message["text"][:140],
+                "answer": (paragraphs[0] if paragraphs else "")[:140], "at": message["created_at"],
+            }
+        return list(reversed(list(subjects.values())))[:limit]
+
     def _recent(self, context: PracticeContext, limit: int = 8) -> list[dict]:
         return self.history(context, limit)
 
     # ------------------------------------------------------------------- turn
 
-    def respond(self, context: PracticeContext, text: str, focus_referral_id: str | None = None) -> dict:
+    def respond(self, context: PracticeContext, text: str, focus_referral_id: str | None = None, page: str | None = None) -> dict:
         """One turn. `focus_referral_id` is the referral on screen: explicit, structured context
         from the page. It is validated against this practice's own referrals (a missing or
         foreign id is refused, same answer for both) and outranks conversational memory."""
@@ -437,7 +467,7 @@ class AssistantService:
                 raise PilotError("referral_not_found", "This referral isn’t available any more. Reopen it from Patients.", 404)
         plan = self._plan(context, text, recent, index, current)
         focus = self._resolve(context, plan, index, recent, current, text)
-        user_message = self._save(context, "user", text, payload={"context_referral_id": current and current["id"]})
+        user_message = self._save(context, "user", text, payload={"context_referral_id": current and current["id"], "page": page})
         try:
             reply, tools_used = self._execute(context, plan, focus, index, text)
         except PilotError as error:  # a backend rule refused: say so, never pretend it happened

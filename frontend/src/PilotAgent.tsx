@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import laminaLogo from './assets/lamina-logo-source.png'
-import { openAgentPanel } from './agentScope.tsx'
+import { askLamina } from './quiet/AskLamina.tsx'
 import { ApiError } from './api.ts'
 import {
   answerLearningQuestion, clarifyProposal, confirmProposal, createPracticeRule, getPilotMetrics, getPracticeRules,
@@ -257,9 +257,9 @@ function AgentOverview({ status, navigate, rules, summary, representation, refer
         <strong>{physician ? 'Train' : 'Suggest'}{counts.pending_learnings + counts.open_questions > 0 ? ` · ${counts.pending_learnings + counts.open_questions} waiting` : ''}</strong>
         <span>{physician ? 'Review what it learned from your corrections, answer its questions, or teach it directly.' : `Suggest something; it stays a suggestion until ${doctor} confirms it.`}</span>
       </button>
-      <button type="button" className="agent-entry" onClick={() => openAgentPanel(physician ? 'How would you triage a new referral that’s missing recent labs?' : 'How would the agent triage a new referral that’s missing recent labs?')}>
+      <button type="button" className="agent-entry" onClick={() => askLamina(navigate, physician ? 'How would you triage a new referral that’s missing recent labs?' : 'How would the agent triage a new referral that’s missing recent labs?', 'agent', null, false)}>
         <strong>Test</strong>
-        <span>Ask it how it would handle a case; it answers from {whose} confirmed statements, in the agent panel.</span>
+        <span>Ask it how it would handle a case; it answers from {whose} confirmed statements, in the conversation.</span>
       </button>
       <button type="button" className="agent-entry" onClick={() => navigate(pilotPaths.agentTab('readiness'))}>
         <strong>Readiness</strong>
@@ -289,7 +289,7 @@ function PracticeRepresentation({ representation, navigate, physician, doctor }:
         <strong>{type.referral_type}</strong>
         {required.length > 0 && <span>Needs: {required.map((item) => representationItemText(item.text, voice)).join('; ')}</span>}
         {judgment.length > 0 && <span>Always comes to {physician ? 'you' : doctor}: {judgment.map((item) => representationItemText(item.text, voice)).join('; ')}</span>}
-        {type.unknown_topics.length > 0 && <span className="pilot-unknown-line">Not answered yet: {type.unknown_topics.map((topic) => TOPIC_LABELS[topic].toLowerCase()).join(', ')}</span>}
+        {type.unknown_topics.length > 0 && <span className="pilot-unknown-line">{physician ? 'Not answered yet' : `${doctor} hasn’t said yet`}: {type.unknown_topics.map((topic) => TOPIC_LABELS[topic].toLowerCase().replace(/^what you need/, 'what’s needed')).join(', ')}</span>}
       </li>
     })}</ul>
     <details className="pilot-representation-details">

@@ -10,13 +10,21 @@ reimplementation (Part M).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from backend.models import LabObservation, PatientRecord, SyntheticCaseContext
 
-_EARLIER = "2025-12-01"
-_RECENT = "2026-06-01"
+# Relative to the day the case runs, so a "recent" lab stays inside the 180-day requirement windows
+# (fixed calendar dates silently aged out of them and turned passing cases into failures).
+_RECENT_DAYS_AGO, _EARLIER_DAYS_AGO = 60, 240
+
+
+def _days_ago(days: int) -> str:
+    return (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
 
 
 def build_synthetic_patient(case_id: str, context: SyntheticCaseContext) -> PatientRecord:
+    _EARLIER, _RECENT = _days_ago(_EARLIER_DAYS_AGO), _days_ago(_RECENT_DAYS_AGO)
     labs: list[LabObservation] = []
     for index, value in enumerate(context.hba1c_trend):
         labs.append(LabObservation(date=_EARLIER if index == 0 else _RECENT, test="HbA1c", value=value, unit="%"))

@@ -81,7 +81,11 @@ def test_home_says_what_is_still_open_on_a_referral_marked_ready(pilot: Pilot) -
     home = pilot.get("/api/me/practice/home", "user-a").json()
     [row] = [item for item in home["needs_you"] if item.get("referral_id") == rid]
     assert "complete per your rules" not in row["detail"]
-    assert row["detail"] == "Diabetes management · marked ready by Front desk · missing Renal function"
+    # UX rehaul: one row per referral -- the open request is said on this row, not listed again.
+    # One row; the request isn't repeated item-by-item when the row already names what's missing.
+    assert row["detail"] == ("Diabetes management · marked ready by Front desk · missing Renal function"
+                             " · requested from the referring office, no reply yet")
+    assert not [item for item in home["waiting"] if item.get("referral_id") == rid]
     detail = pilot.get(f"/api/me/practice/referrals/{rid}", "user-a").json()
     assert detail["standing"]["still_open"].startswith("Still open: Renal function")
     listed = {item["id"]: item for item in pilot.get("/api/me/practice/referrals", "user-a").json()}

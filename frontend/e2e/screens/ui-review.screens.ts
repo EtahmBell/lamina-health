@@ -17,7 +17,7 @@ const runName = (process.env.E2E_RUN_NAME || new Date().toISOString().slice(0, 1
 
 const main = (page: Page) => expect(page.locator('main').first()).toBeVisible()
 const card = (page: Page) => expect(page.locator('.next-step-card')).toBeVisible()
-const text = (value: string | RegExp) => (page: Page) => expect(page.getByText(value).first()).toBeVisible()
+const text = (value: string | RegExp) => (page: Page) => expect(page.getByText(value).first()).toBeVisible({ timeout: 30_000 })
 
 /* Accounts and access shots drive two brand-new invitee accounts (dev-only test sign-in) and the
  * admin's page. Anything credential-like on screen is masked in every screenshot: the invitation
@@ -25,7 +25,7 @@ const text = (value: string | RegExp) => (page: Page) => expect(page.getByText(v
 type Tools = { admin: () => Promise<Page>; newcomer: () => Promise<Invitee>; leaver: () => Promise<Invitee> }
 type Shot = {
   name: string; actor: Actor | 'newcomer' | 'leaver'; to: (seed: SeedState) => string; ready?: (page: Page) => Promise<void>; before?: () => void; after?: () => void
-  mock?: 'loading' | 'error'; act?: (page: Page, tools: Tools) => Promise<void>; prepare?: (page: Page) => Promise<void>; mask?: string[]
+  mock?: 'loading' | 'error'; mockRoute?: RegExp; act?: (page: Page, tools: Tools) => Promise<void>; prepare?: (page: Page) => Promise<void>; mask?: string[]
 }
 const MASK = ['.pilot-link-field input', '.pilot-setup-key', '.pilot-mfa-secret img']
 let pendingInvite = '' // the join path from the admin's invitation (never printed)
@@ -33,7 +33,8 @@ let pendingInvite = '' // the join path from the admin's invitation (never print
 const SHOTS: Shot[] = [
   // Physician (practice admin)
   { name: 'physician-home-busy', actor: 'physician', to: () => '/me/home', ready: text(/need you today|needs you today/) },
-  { name: 'physician-for-you', actor: 'physician', to: () => '/me/for-you', ready: main },
+  // UX rehaul: For you merged into Home and Activity (its route redirects to Activity).
+  { name: 'physician-activity', actor: 'physician', to: () => '/me/activity', ready: (p) => expect(p.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible({ timeout: 30_000 }) },
   { name: 'physician-patients', actor: 'physician', to: () => '/me/patients', ready: text('Vega Verify-E2E') },
   { name: 'referral-needs-information', actor: 'physician', to: (s) => referralPath(s.referrals.verify), ready: card },
   { name: 'referral-triaged-complete', actor: 'physician', to: (s) => referralPath(s.referrals.ready), ready: card },
@@ -133,7 +134,7 @@ const SHOTS: Shot[] = [
       await p.getByRole('button', { name: 'Accept invitation' }).click()
       await p.getByRole('button', { name: 'Set up my authenticator' }).click()
       await p.getByLabel('6-digit code').fill(totpCode((await p.getByLabel('Setup key').innerText()).trim())); await p.getByRole('button', { name: 'Verify' }).click()
-      await expect(p.getByRole('navigation').getByRole('button', { name: 'Home' })).toBeVisible()
+      await expect(p.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Home' })).toBeVisible()
       await admin.goto('/me/practice')
       await admin.locator('.pilot-member', { hasText: 'Temp desk (E2E)' }).getByRole('button', { name: 'Deactivate…' }).click()
       await admin.getByRole('group', { name: 'Deactivate Temp desk (E2E)' }).getByRole('button', { name: 'Deactivate' }).click()
@@ -174,6 +175,28 @@ const SHOTS: Shot[] = [
   { name: 'physician-home-synthetic-banner', actor: 'physician', to: () => '/me/home', prepare: async (page: Page) => { await page.route(/\/health$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', data_mode: 'synthetic', deployment: 'synthetic' }) })) },
     ready: text(/Synthetic demo · no PHI/) },
   { name: 'teach-input-privacy-hint', actor: 'physician', to: () => '/me/agent?tab=teach', ready: text('Avoid patient names or identifiers.') },
+  // UX rehaul (appended): Activity for staff, the one conversation, the docked ask bar, new-page states.
+  { name: 'staff-activity', actor: 'staff', to: () => '/me/activity', ready: (p) => expect(p.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible({ timeout: 30_000 }) },
+  { name: 'conversation-general', actor: 'physician', to: () => '/me/home', ready: main,
+    act: async (p) => {
+      const chip = p.getByRole('button', { name: 'Which referrals are waiting on information?' }).first()
+      if ((p.viewportSize()?.width ?? 1440) > 760) await chip.click()
+      else { const bar = p.locator('.quiet-dock-bar input'); await bar.fill('Which referrals are waiting on information?'); await bar.press('Enter') }
+      await expect(p.locator('.quiet-turn-agent').last()).toBeVisible({ timeout: 20_000 })
+    } },
+  { name: 'conversation-scoped-evidence', actor: 'physician', to: (s) => referralPath(s.referrals.verify), ready: card,
+    act: async (p) => {
+      // Phones show only the compact bar (no chips): type the question there instead.
+      const chip = p.getByRole('button', { name: 'Why this recommendation?' }).first()
+      if ((p.viewportSize()?.width ?? 1440) > 760) await chip.click()
+      else { const bar = p.locator('.quiet-dock-bar input'); await bar.fill('Why this recommendation?'); await bar.press('Enter') }
+      await expect(p.getByRole('complementary', { name: 'Referral evidence' }).getByText(/Checked against/)).toBeVisible({ timeout: 20_000 })
+    } },
+  { name: 'patients-docked-ask', actor: 'physician', to: () => '/me/patients', ready: text('Vega Verify-E2E'),
+    act: async (p) => { await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(400) } },
+  { name: 'state-loading-home', actor: 'physician', mock: 'loading', mockRoute: /\/api\/me\/practice\/home(\?.*)?$/, to: () => '/me/home', ready: text('Gathering what needs you…') },
+  { name: 'state-error-activity', actor: 'staff', mock: 'error', mockRoute: /\/api\/me\/practice\/(activity|home\?record_view=false)$/, to: () => '/me/activity', ready: (p) => expect(p.getByRole('alert').first()).toBeVisible() },
+  { name: 'staff-patients', actor: 'staff', to: () => '/me/patients', ready: text('Vega Verify-E2E') },
 ]
 
 function intakeItem(key: string): string {
@@ -210,7 +233,7 @@ test('capture the UI-review screens', async ({ as, seed, invitee }, testInfo) =>
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await shot.prepare?.(page)
     if (shot.mock) {
-      await page.route(/\/api\/me\/practice\/referrals\/[^/]+$/, async (route) => {
+      await page.route(shot.mockRoute ?? /\/api\/me\/practice\/referrals\/[^/]+$/, async (route) => {
         if (shot.mock === 'loading') return // never answered: the page stays in its loading state
         await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: { code: 'e2e_error', message: 'Simulated server error (e2e)' } }) })
       })

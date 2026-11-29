@@ -23,8 +23,7 @@ test('a physician without enough shadow history sees why, and no way to turn it 
 test('the review compares recommendations with the physician’s decisions, with raw counts', async ({ as, seed }) => {
   const physician = await as('physician')
   await physician.goto('/me/home')
-  await physician.goto('/me/for-you')
-  await expect(physician.getByText('Your agent’s readiness review is available')).toBeVisible()
+  await expect(physician.getByRole('region', { name: 'Needs you' }).getByText('Your agent’s readiness review is available')).toBeVisible()
   await physician.goto(READINESS)
   const summary = physician.locator('.pilot-readiness-summary')
   await expect(summary).toContainText('Draft missing-information requests — you can turn it on; nothing changes until you do')
@@ -77,7 +76,8 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await expect(request).toContainText(`drafted by ${doctor}’s agent`)
   await expect(request).toContainText('Draft — needs your approval')
   // The draft doesn't change the status until staff send it, and the history says who drafted it.
-  await expect(nextStep(staff).locator('.status-label')).toHaveText('Triaged · draft request ready for staff')
+  // UX rehaul: the shared status names the staff's own move first (and the physician's fit question).
+  await expect(nextStep(staff).locator('.status-label')).toHaveText(/^Request to send/)
   await expect(staff.locator('.timeline-event h4', { hasText: `Information request drafted by ${doctor}’s agent (not sent)` })).toHaveCount(1)
   // "Ready" while a required item is missing: only after confirming it by name.
   await nextStep(staff).getByRole('button', { name: `Ready for ${doctor}` }).click()
@@ -102,7 +102,8 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await physician.getByRole('button', { name: 'Flag it' }).click()
   await expect(physician.getByText('Flagged as serious — drafting went back to shadow.')).toBeVisible()
   await physician.goto('/me/home')
-  await expect(physician.getByRole('button', { name: /Draft missing-information requests went back to shadow/ })).toBeVisible()
+  // UX rehaul: each Needs-you row has Later + its action; check the item itself is listed on Home.
+  await expect(physician.getByRole('region', { name: 'Needs you' }).getByText('Draft missing-information requests went back to shadow').first()).toBeVisible()
   await physician.goto(READINESS)
   await expect(drafting.locator('.pilot-capability-state')).toHaveText('Shadow')
   await expect(drafting).toContainText('A serious “this was wrong” flag is unresolved')

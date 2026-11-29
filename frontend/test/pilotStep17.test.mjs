@@ -20,7 +20,7 @@ test('setup is a resumable, staged route', () => {
   assert.equal(pilotPaths.setup('scope'), '/me/setup?stage=scope')
   assert.equal(resolveSetupStage('delegation'), 'delegation')
   assert.equal(resolveSetupStage('nonsense'), 'identity')
-  assert.match(pilot, /case 'setup': return <PilotGate/)
+  assert.match(pilot, /case 'setup': return gate\(null/)
 })
 
 test('progress is by stage with honest time, never a score or percentage', () => {

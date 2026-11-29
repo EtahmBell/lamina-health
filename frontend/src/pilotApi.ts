@@ -228,6 +228,8 @@ export type ReferralDetail = {
   /** A physician's earlier correction that a newer rule version disagrees with. */
   correction_conflicts?: CorrectionConflict[]
   effective_triage: EffectiveTriage | null
+  /** UX rehaul: the shared status words (same as Home, Patients, Activity). */
+  phase?: ReferralPhase
   history: Array<{ event_type: string; actor: string; actor_name?: string; actor_role?: ActorRole; autonomy: 'automatic' | 'human'; metadata: Record<string, unknown>; created_at: string; summary?: string }>
   allowed_actions: ReferralAction[]
   standing?: ReferralStanding
@@ -243,7 +245,11 @@ export type ReferralSummary = {
   fit: Fit | null; priority: Priority | null; next_step: NextStep | null; requires_physician: boolean | null
   missing_items: string[]; escalated: boolean; decided: boolean; handoff?: 'ready' | 'flag' | null
   standing?: ReferralStanding; has_conflict?: boolean; handoff_by_name?: string | null; office_notified?: boolean
+  /** UX rehaul: ONE status vocabulary (whose move it is), the same on Home, Patients and Activity. */
+  phase?: ReferralPhase
+  patient_id?: string | null; patient_age?: number | null; reason?: string; viewed_at?: string | null
 }
+export type ReferralPhase = { key: string; owner: 'you' | 'staff' | 'physician' | 'office' | 'none'; label: string; needs_you: boolean }
 export type NewReferral = {
   source: 'manual' | 'upload'
   sender: { name: string; practice?: string | null; contact?: string | null; npi?: string | null }
@@ -352,14 +358,29 @@ export const resolveInformationRequest = (id: string) => apiRequest<InformationR
 export type HomeItem = {
   kind: string; title: string; detail?: string; path: string; action?: string
   referral_id?: string; question_id?: string; proposal_id?: string; at?: string; by_agent?: boolean
+  /** UX rehaul: where it is listed (exactly one place) and the shared status words. */
+  place?: 'home' | 'inbox'; status?: string; patient_name?: string | null
+}
+export type HomeNarrative = {
+  lead: string; tail: string; count: number
+  focus: { referral_id: string; patient_name: string; path: string; before: string; after: string } | null
 }
 export type HomeProjection = {
   briefing: { lead: string; detail: string; tail: string; away: string }
   needs_you: HomeItem[]; waiting: HomeItem[]; prepared: HomeItem[]; done: HomeItem[]
   learned: Array<{ referral_type: string; version: number; confirmed_at: string | null }>
-  since: string; role: PracticeRole
+  since: string; role: PracticeRole; narrative?: HomeNarrative
 }
-export const getHome = () => apiRequest<HomeProjection>('/api/me/practice/home')
+/** "What I did": recent events, who did them, and a truthful stage (null for a person's decision). */
+export type ActivityEntry = {
+  id: string; at: string; event_type: string; what: string
+  stage: 'Proposed' | 'Prepared' | 'Approved' | 'Sent' | 'Received' | 'Confirmed' | null
+  actor: string; by_agent: boolean; referral_id: string | null; path: string | null
+}
+export const getActivity = () => apiRequest<{ entries: ActivityEntry[] }>('/api/me/practice/activity')
+export const getHome = (recordView = true) => apiRequest<HomeProjection>(recordView ? '/api/me/practice/home' : '/api/me/practice/home?record_view=false')
+/** The top bar's counts: read-only (records no Home view). */
+export const getHomeCounts = () => apiRequest<{ inbox: number; needs_you: number }>('/api/me/practice/home/counts')
 
 /* ----------------------------------------------------------------- teaching */
 
@@ -440,10 +461,18 @@ export type AgentReplyBody = { paragraphs: string[]; bullets?: string[]; cards?:
 export type AgentMessage = {
   id: string; role: 'user' | 'agent'; text: string; intent: string | null; reply: AgentReplyBody | null
   interpreter: string | null; focus_referral_id: string | null; context_referral_id?: string | null; created_at: string
+  /** The page the question was asked from (user messages). */
+  page?: AskPage | null
 }
+export type AskPage = 'home' | 'patients' | 'activity' | 'agent' | 'network' | 'patient' | 'referral' | 'conversation'
+export type RecentSubject = {
+  key: string; referral_id: string | null; patient_name: string | null; referral_type: string | null
+  page: AskPage | null; question: string; answer: string; at: string
+}
+export const getAssistantRecent = () => apiRequest<{ recent: RecentSubject[] }>('/api/me/practice/assistant/recent')
 export const getAssistant = () => apiRequest<{ messages: AgentMessage[]; retention_days: number; model_available: boolean }>('/api/me/practice/assistant')
-export const sendAssistantMessage = (text: string, referralId?: string | null) =>
-  apiRequest<{ user_message: AgentMessage; reply: AgentMessage }>('/api/me/practice/assistant/messages', json({ text, referral_id: referralId ?? null }))
+export const sendAssistantMessage = (text: string, referralId?: string | null, page?: AskPage | null) =>
+  apiRequest<{ user_message: AgentMessage; reply: AgentMessage }>('/api/me/practice/assistant/messages', json({ text, referral_id: referralId ?? null, page: page ?? null }))
 export const clearAssistantHistory = () => apiRequest<void>('/api/me/practice/assistant/history', { method: 'DELETE' })
 
 /* ------------------------------------------------------- representation (Step 17) */

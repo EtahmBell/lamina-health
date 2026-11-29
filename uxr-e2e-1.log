@@ -1,0 +1,209 @@
+
+> lamina-consult-network-ui@0.1.0 e2e
+> node e2e/support/run.ts e2e
+
+[WebServer] INFO:     Started server process [7408]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on http://127.0.0.1:8011 (Press CTRL+C to quit)
+
+Running 29 tests using 1 worker
+
+  ✓   1 [sessions] › e2e\sessions.setup.ts:9:3 › session for the physician (practice admin) is signed in and fresh (3.8s)
+  ✓   2 [sessions] › e2e\sessions.setup.ts:9:3 › session for the second physician (not an admin) is signed in and fresh (2.5s)
+  ✓   3 [sessions] › e2e\sessions.setup.ts:9:3 › session for the staff is signed in and fresh (2.6s)
+  ✓   4 [e2e] › e2e\specs\01-setup.spec.ts:5:1 › setup A–E, confirm the representation, enter shadow mode (21.5s)
+  ✓   5 [e2e] › e2e\specs\02-missing-info.spec.ts:5:1 › request → sender reply → staff Verify from Home (25.0s)
+  ✓   6 [e2e] › e2e\specs\03-staff-handoff.spec.ts:4:1 › staff mark ready and flag for the physician, without fit/priority/visit-type controls (14.9s)
+  ✓   7 [e2e] › e2e\specs\04-signoff.spec.ts:8:1 › correction then accept is the sign-off (13.6s)
+  ✓   8 [e2e] › e2e\specs\04-signoff.spec.ts:37:1 › redirect and decline are sign-offs too (13.4s)
+  ✓   9 [e2e] › e2e\specs\05-attribution.spec.ts:5:1 › "Changed since you last looked" names the cause and the trigger (10.0s)
+  ✓  10 [e2e] › e2e\specs\05-attribution.spec.ts:25:1 › history and requests name the physician, staff and referring office (8.1s)
+  ✓  11 [e2e] › e2e\specs\06-conflict.spec.ts:7:1 › staff see the conflict read-only; the physician keeps the correction (15.4s)
+  ✓  12 [e2e] › e2e\specs\06-conflict.spec.ts:29:1 › the physician applies the updated rule instead (8.2s)
+  ✘  13 [e2e] › e2e\specs\07-still-open.spec.ts:5:1 › "Still open" on a ready referral with an outstanding request (13.6s)
+  ✘  14 [e2e] › e2e\specs\08-teaching.spec.ts:4:1 › a staff suggestion is pending for the physician (16.8s)
+  ✓  15 [e2e] › e2e\specs\09-practice-statements.spec.ts:6:1 › admin physician confirms; non-admin physician and staff cannot (21.7s)
+  ✓  16 [e2e] › e2e\specs\10-staff-third-person.spec.ts:4:1 › staff see Your Agent in the third person (5.2s)
+  ✓  17 [e2e] › e2e\specs\11-isolation.spec.ts:4:1 › two practices never see each other’s referrals (27.5s)
+  ✓  18 [e2e] › e2e\specs\12-public-privacy.spec.ts:6:1 › public and sender pages show nothing private (2.9s)
+  ✓  19 [e2e] › e2e\specs\13-activation.spec.ts:9:1 › a physician without enough shadow history sees why, and no way to turn it on (8.3s)
+  ✘  20 [e2e] › e2e\specs\13-activation.spec.ts:23:1 › the review compares recommendations with the physician’s decisions, with raw counts (10.8s)
+  ✘  21 [e2e] › e2e\specs\13-activation.spec.ts:55:1 › turning drafting on: confirmation, agent draft in the staff queue, staff read-only, serious flag, pause (11.5s)
+  ✘  22 [e2e] › e2e\specs\14-staff-invite.spec.ts:9:1 › staff: invited by email, accepts, sets up two-step sign-in, then signs in with a code (1.5m)
+  ✓  23 [e2e] › e2e\specs\14-staff-invite.spec.ts:58:1 › an invitation is bound to its email, and a revoked invitation stops working (11.9s)
+  ✓  24 [e2e] › e2e\specs\15-physician-invite.spec.ts:10:1 › second physician: invited, accepts, sets up MFA, confirms their own NPI, then opens their own agent (22.6s)
+  ✓  25 [e2e] › e2e\specs\16-intake.spec.ts:31:1 › upload → extract → create referral → triage → Verify; physicians see Intake read-only (24.4s)
+  ✓  26 [e2e] › e2e\specs\16-intake.spec.ts:70:1 › a faxed reply is matched to its information request, attached, then verified (12.6s)
+  ✓  27 [e2e] › e2e\specs\16-intake.spec.ts:95:1 › a duplicate patient is suggested, merged only on confirmation, and the merge can be undone (13.7s)
+  ✓  28 [e2e] › e2e\specs\17-network-panel.spec.ts:4:1 › physician adds a colleague by NPI, sees provenance and honest Lamina status, then removes them (6.3s)
+  ✓  29 [e2e] › e2e\specs\17-network-panel.spec.ts:34:1 › ask about a patient by default, switch to general in one click, and continue the one conversation (15.4s)
+
+
+  1) [e2e] › e2e\specs\07-still-open.spec.ts:5:1 › "Still open" on a ready referral with an outstanding request 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: locator('.next-step-card').locator('.status-label')
+    Expected pattern: /Ready for physician review/i
+    Received string:  "Ready for your decision · 1 item still open"
+    Timeout: 10000ms
+
+    Call log:
+      - Expect "toHaveText" locator('.next-step-card').locator('.status-label') with timeout 10000ms
+      - waiting for locator('.next-step-card').locator('.status-label')
+        23 × locator resolved to <span class="status-label warning">Ready for your decision · 1 item still open</span>
+           - unexpected value "Ready for your decision · 1 item still open"
+
+
+       8 |   const physician = await as('physician')
+       9 |   await openReferral(physician, seed.referrals.still_open)
+    > 10 |   await expect(nextStep(physician).locator('.status-label')).toHaveText(/Ready for physician review/i)
+         |                                                              ^
+      11 |   await expect(nextStep(physician).getByRole('heading', { level: 3 })).toHaveText('Ready for your decision')
+      12 |   await expect(nextStep(physician).locator('.pilot-still-open')).toHaveText(stillOpen)
+      13 |   await expect(nextStep(physician)).not.toContainText('Waiting on the referring office')
+        at C:\lamina-world\lamina\frontend\e2e\specs\07-still-open.spec.ts:10:62
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-07-still-open--Still-25cea-with-an-outstanding-request-e2e\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\e2e\specs-07-still-open--Still-25cea-with-an-outstanding-request-e2e\error-context.md
+
+  2) [e2e] › e2e\specs\08-teaching.spec.ts:4:1 › a staff suggestion is pending for the physician ───
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('main')
+    Expected pattern: /(One thing needs|\w+ things need) you today\./
+    Received string:  "Good evening, Avery.Reviewing what’s come in for your practice…Ask Lamina or give it a task↑What needs my attention today?Which referrals are waiting on information?Ask Lamina or give it a task…↑Needs youGathering what needs you…While you were awaySee all activity →"
+    Timeout: 10000ms
+
+    Call log:
+      - Expect "toContainText" locator('main') with timeout 10000ms
+      - waiting for locator('main')
+        - locator resolved to <main class="claim-main page-shell">…</main>
+        - unexpected value "Checking your session…"
+        6 × locator resolved to <main class="claim-main page-shell">…</main>
+          - unexpected value "Opening your workspace…"
+        16 × locator resolved to <main aria-label="Home" class="quiet-main">…</main>
+           - unexpected value "Good evening, Avery.Reviewing what’s come in for your practice…Ask Lamina or give it a task↑What needs my attention today?Which referrals are waiting on information?Ask Lamina or give it a task…↑Needs youGathering what needs you…While you were awaySee all activity →"
+
+
+      18 |   await physician.goto('/me/home')
+      19 |   // UX rehaul: the narrative counts the Home list; the suggestion is one of its Needs-you rows.
+    > 20 |   await expect(physician.locator('main')).toContainText(/(One thing needs|\w+ things need) you today\./)
+         |                                           ^
+      21 |   await expect(physician.getByRole('region', { name: 'Needs you' }).getByText(`${staffLabel} suggested something for your agent`)).toBeVisible()
+      22 |   await physician.goto('/me/agent?tab=teach')
+      23 |   const physicianCard = physician.locator('[id^="proposal-"]', { hasText: 'vitamin D' })
+        at C:\lamina-world\lamina\frontend\e2e\specs\08-teaching.spec.ts:20:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\error-context.md
+
+  3) [e2e] › e2e\specs\13-activation.spec.ts:23:1 › the review compares recommendations with the physician’s decisions, with raw counts 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('region', { name: 'Needs you' }).getByText('Your agent’s readiness review is available')
+    Expected: visible
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('region', { name: 'Needs you' }).getByText('Your agent’s readiness review is available') with timeout 10000ms
+      - waiting for getByRole('region', { name: 'Needs you' }).getByText('Your agent’s readiness review is available')
+
+
+      24 |   const physician = await as('physician')
+      25 |   await physician.goto('/me/home')
+    > 26 |   await expect(physician.getByRole('region', { name: 'Needs you' }).getByText('Your agent’s readiness review is available')).toBeVisible()
+         |                                                                                                                              ^
+      27 |   await physician.goto(READINESS)
+      28 |   const summary = physician.locator('.pilot-readiness-summary')
+      29 |   await expect(summary).toContainText('Draft missing-information requests — you can turn it on; nothing changes until you do')
+        at C:\lamina-world\lamina\frontend\e2e\specs\13-activation.spec.ts:26:126
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-13-activation-the-re-4c53d-s-decisions-with-raw-counts-e2e\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\e2e\specs-13-activation-the-re-4c53d-s-decisions-with-raw-counts-e2e\error-context.md
+
+  4) [e2e] › e2e\specs\13-activation.spec.ts:55:1 › turning drafting on: confirmation, agent draft in the staff queue, staff read-only, serious flag, pause 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('.pilot-capability').filter({ hasText: 'Draft missing-information requests' })
+    Expected substring: "Eligible to turn on."
+    Timeout: 10000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" locator('.pilot-capability').filter({ hasText: 'Draft missing-information requests' }) with timeout 10000ms
+      - waiting for locator('.pilot-capability').filter({ hasText: 'Draft missing-information requests' })
+
+
+      59 |   await physician.goto(READINESS)
+      60 |   const drafting = physician.locator('.pilot-capability', { hasText: 'Draft missing-information requests' })
+    > 61 |   await expect(drafting).toContainText('Eligible to turn on.')
+         |                          ^
+      62 |   await expect(drafting.locator('.pilot-capability-state')).toHaveText('Shadow')
+      63 |   await expect(drafting).toContainText('In shadow, it would have drafted')
+      64 |   await drafting.getByRole('button', { name: 'Turn on' }).click()
+        at C:\lamina-world\lamina\frontend\e2e\specs\13-activation.spec.ts:61:26
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-13-activation-turnin-1e496-ead-only-serious-flag-pause-e2e\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-13-activation-turnin-1e496-ead-only-serious-flag-pause-e2e\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\e2e\specs-13-activation-turnin-1e496-ead-only-serious-flag-pause-e2e\error-context.md
+
+  5) [e2e] › e2e\specs\14-staff-invite.spec.ts:9:1 › staff: invited by email, accepts, sets up two-step sign-in, then signs in with a code 
+
+    Test timeout of 90000ms exceeded.
+
+    Error: locator.click: Target page, context or browser has been closed
+    Call log:
+      - waiting for getByRole('button', { name: 'Account menu' })
+
+
+      26 |
+      27 |   // Every later sign-in: password, then a code.
+    > 28 |   await page.getByRole('button', { name: 'Account menu' }).click()
+         |                                                            ^
+      29 |   await page.getByRole('menuitem', { name: 'Sign out' }).click()
+      30 |   await page.goto('/claim/sign-in?return=%2Fme%2Fhome')
+      31 |   await page.getByLabel('Email').fill(newcomer.email)
+        at C:\lamina-world\lamina\frontend\e2e\specs\14-staff-invite.spec.ts:28:60
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-14-staff-invite-staf-81e95-n-then-signs-in-with-a-code-e2e\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-14-staff-invite-staf-81e95-n-then-signs-in-with-a-code-e2e\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\e2e\specs-14-staff-invite-staf-81e95-n-then-signs-in-with-a-code-e2e\error-context.md
+
+  5 failed
+    [e2e] › e2e\specs\07-still-open.spec.ts:5:1 › "Still open" on a ready referral with an outstanding request 
+    [e2e] › e2e\specs\08-teaching.spec.ts:4:1 › a staff suggestion is pending for the physician ────
+    [e2e] › e2e\specs\13-activation.spec.ts:23:1 › the review compares recommendations with the physician’s decisions, with raw counts 
+    [e2e] › e2e\specs\13-activation.spec.ts:55:1 › turning drafting on: confirmation, agent draft in the staff queue, staff read-only, serious flag, pause 
+    [e2e] › e2e\specs\14-staff-invite.spec.ts:9:1 › staff: invited by email, accepts, sets up two-step sign-in, then signs in with a code 
+  24 passed (9.8m)

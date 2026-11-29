@@ -31,32 +31,29 @@ test('physician adds a colleague by NPI, sees provenance and honest Lamina statu
   await expect(main.getByRole('region', { name: 'Nephrology' })).toHaveCount(0)
 })
 
-test('the agent panel is on every main page, scoped to the referral by default, and remembers closed', async ({ as, seed }) => {
+test('ask about a patient by default, switch to general in one click, and continue the one conversation', async ({ as, seed }) => {
   const staff = await as('staff')
-  // Staff see the physician's agent in the third person (the name, or "the physician" once a
-  // second physician has joined the practice in an earlier spec).
-  const panel = staff.getByRole('complementary', { name: /’s agent$/ })
-  for (const [path, label] of [['/me/home', 'Home'], ['/me/patients', 'Patients'], ['/me/network', 'Network']] as const) {
+  // Every main page has an ask box (staff read the physician's agent in the third person).
+  for (const path of ['/me/home', '/me/patients', '/me/activity']) {
     await staff.goto(path)
-    await expect(panel.locator('.agent-dock-looking')).toHaveText(`Looking at: ${label}`)
+    await expect(staff.locator('.quiet-ask')).toBeVisible()
   }
-
   await openReferral(staff, seed.referrals.verify)
-  const looking = panel.locator('.agent-dock-looking')
-  await expect(looking).not.toHaveText('Looking at: Patients')
-  const scoped = (await looking.innerText()).replace('Looking at: ', '')
-  const toggle = panel.getByRole('button', { name: 'Ask in general' })
+  const box = staff.locator('.pilot-referral-page .quiet-ask')
+  await expect(box).toContainText('About')
+  const name = (await box.locator('.quiet-ask-scope strong').innerText()).trim()
+  const toggle = box.getByRole('button', { name: 'Ask in general' })
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await toggle.click()
-  await expect(looking).toHaveText('Looking at: Patients')
-  await panel.getByRole('button', { name: /^Ask about / }).click()
-  await expect(looking).toHaveText(`Looking at: ${scoped}`)
-
-  // Collapsing is remembered across pages and reloads (only the open/closed state is stored).
-  await panel.getByRole('button', { name: /Collapse|Close|Hide/ }).first().click()
-  await staff.goto('/me/home')
-  await expect(staff.locator('.agent-dock.collapsed')).toBeVisible()
-  const stored = await staff.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)])))
-  expect(stored['lamina.pilot.agentPanel']).toBe('closed')
-  expect(JSON.stringify(stored)).not.toContain(scoped)
+  await expect(box).toContainText('Asking in general')
+  await box.getByRole('button', { name: `Ask about ${name}` }).click()
+  await box.getByRole('button', { name: 'Why this recommendation?' }).click()
+  // The conversation view: the question says where it was asked; the evidence is this patient's.
+  await expect(staff).toHaveURL(/\/me\/ask$/)
+  await expect(staff.locator('.quiet-turn-context').last()).toHaveText(new RegExp(`Looking at: ${name} · `))
+  await expect(staff.locator('.quiet-turn-agent').last()).toBeVisible({ timeout: 20_000 })
+  await expect(staff.getByRole('complementary', { name: 'Referral evidence' })).toContainText(name)
+  // Nothing about the conversation or the patient is kept in the browser.
+  const stored = await staff.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]))))
+  expect(stored).not.toContain(name)
 })

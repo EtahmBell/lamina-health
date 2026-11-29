@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import {
   intakeFormFrom, intakeSourceLine, parsePageRanges, pilotPaths, regionStyle, resolvePilotRoute, conflictDecider,
 } from '../src/pilotState.ts'
@@ -58,7 +59,9 @@ test('Intake: physicians are read-only until they choose to act; every action is
   // Merges are confirmed, and can be undone.
   assert.match(intake, /Confirm: merge this record into/)
   assert.match(intake, /Undo merge/)
-  assert.match(pilot, /\{ id: 'intake', title: 'Intake', icon: <IntakeNavIcon \/>, path: pilotPaths\.intake \}/)
+  // UX rehaul: Intake is reached from Activity (not top-level navigation) and opens under Activity.
+  assert.match(quiet('ActivityPage.tsx'), /<QuietLink to=\{pilotPaths\.intake\}/)
+  assert.match(pilot, /case 'intake': return gate\('activity'/)
 })
 
 test('run-3 follow-ups: decider wording, rule phrases, teach hint, evidence window', () => {

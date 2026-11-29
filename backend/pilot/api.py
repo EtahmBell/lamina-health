@@ -18,6 +18,7 @@ from backend.auth import AuthenticatedUser, require_authenticated_user
 
 from .accounts import AccountService
 from .activation import ActivationService
+from .activity import ActivityService
 from .assistant import AssistantService, history_days
 from .documents import MAX_DOCUMENT_BYTES
 from .home import HomeService
@@ -75,6 +76,7 @@ class PilotServices:
     inbox: IntakeInboxService | None = None
     patients: PatientService | None = None
     network: NetworkService | None = None
+    activity: ActivityService | None = None
 
     @classmethod
     def build(
@@ -115,7 +117,7 @@ class PilotServices:
         home.inbox = inbox
         return cls(store, PracticeService(store), rules, intake, missing, sender, teaching, learning,
                    publication, home, assistant, representation, activation, AccountService(store),
-                   inbox, PatientService(store), NetworkService(store))
+                   inbox, PatientService(store), NetworkService(store), ActivityService(store))
 
 
 _default: dict[str, PilotServices] = {}
@@ -620,8 +622,21 @@ def resolve_information_request(request_id: str, context: Practice, services: Se
 
 
 @router.get("/home")
-def home(context: Practice, services: Services) -> dict:
-    return services.home.projection(context)
+def home(context: Practice, services: Services, record_view: bool = True) -> dict:
+    """record_view=false: the same lists for Activity, without recording a Home visit (which moves
+    "while you were away") or marking today's learning question as shown."""
+    return services.home.projection(context, record_view=record_view)
+
+
+@router.get("/home/counts")
+def home_counts(context: Practice, services: Services) -> dict:
+    """The top bar's numbers, read-only: it neither records a Home view nor marks today's learning
+    question as shown. `inbox` = items waiting on the reader in the Activity inbox (communications
+    and drafts); `needs_you` = the Home list."""
+    projection = services.home.projection(context, record_view=False)
+    needs = projection["needs_you"]
+    return {"inbox": sum(1 for item in needs if item.get("place") == "inbox") + len(projection["prepared"]),
+            "needs_you": sum(1 for item in needs if item.get("place") == "home")}
 
 
 # --------------------------------------------------------------- assistant
@@ -632,6 +647,9 @@ class AssistantInput(_Strict):
     # Optional page context ("this patient"). Resolved only against the caller's own
     # practice; an id from another practice is simply ignored.
     referral_id: str | None = Field(default=None, max_length=80)
+    # UX rehaul: which page the question was asked from ("Looking at: Patients"). A fixed set,
+    # validated here; no free text. The patient is never stored -- it comes from the referral.
+    page: Literal["home", "patients", "activity", "agent", "network", "patient", "referral", "conversation"] | None = None
 
 
 @router.get("/assistant")
@@ -643,7 +661,19 @@ def assistant_history(context: Practice, services: Services) -> dict:
 
 @router.post("/assistant/messages", status_code=201)
 def assistant_message(update: AssistantInput, context: Practice, services: Services) -> dict:
-    return _run(lambda: services.assistant.respond(context, update.text, update.referral_id))
+    return _run(lambda: services.assistant.respond(context, update.text, update.referral_id, page=update.page))
+
+
+@router.get("/assistant/recent")
+def assistant_recent(context: Practice, services: Services) -> dict:
+    """Recent conversation subjects for the Home "Continue" rail: the signed-in user's own thread only."""
+    return {"recent": services.assistant.recent_subjects(context)}
+
+
+@router.get("/activity")
+def activity_log(context: Practice, services: Services) -> dict:
+    """"What I did": recent practice events with who did them and a truthful stage."""
+    return {"entries": services.activity.log(context)}
 
 
 @router.delete("/assistant/history", status_code=204)

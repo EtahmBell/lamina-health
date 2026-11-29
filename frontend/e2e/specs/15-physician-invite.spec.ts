@@ -34,7 +34,11 @@ test('second physician: invited, accepts, sets up MFA, confirms their own NPI, t
   await page.getByRole('button', { name: 'Check status again' }).click()
 
   // First sign-in: their own agent (still to be set up), as a physician who is not an admin.
-  await expect(page.getByRole('navigation').getByRole('button', { name: 'Your Agent' })).toBeVisible()
+  // UX rehaul: their own agent is in the avatar menu ("Your agent"), not a sidebar item.
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Home' })).toBeVisible()
+  await page.getByRole('button', { name: /your agent, network, profile and settings/ }).click()
+  await expect(page.getByRole('menuitem', { name: 'Your agent' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByText('Pilot · Physician')).toBeVisible()
   // Their own agent and lifecycle: not the admin's agent (which is already in shadow mode).
   await page.goto('/me/agent')

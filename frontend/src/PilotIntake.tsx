@@ -8,10 +8,11 @@ import {
 import {
   DISMISS_REASON_LABELS, INTAKE_CHANNEL_LABELS, INTAKE_FIELD_LABELS, INTAKE_STATUS_LABELS, ROUTED_LABELS, intakeFormFrom, intakeSourceLine,
   parsePageRanges, pilotErrorCopy, pilotPaths, referralFormErrors, referralPayload, regionStyle, type ReferralForm,
+  STATUS_LABELS,
 } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
-import { useAgentScope } from './agentScope.tsx'
+import { AskBox } from './quiet/AskLamina.tsx'
 
 type Navigate = (path: string) => void
 type View = 'open' | 'routed' | 'dismissed'
@@ -331,7 +332,7 @@ function DismissForm({ item, onCancel, onDismissed }: { item: IntakeItemDetail; 
 
 /** A patient record: its referrals, possible duplicates (suggested, never merged automatically),
  * and every merge -- each reversible. */
-export function PatientPage({ id, navigate }: { id: string; navigate: Navigate }) {
+export function PatientPage({ id, navigate, status }: { id: string; navigate: Navigate; status?: PilotStatus }) {
   const [detail, setDetail] = useState<PatientDetail | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -339,8 +340,6 @@ export function PatientPage({ id, navigate }: { id: string; navigate: Navigate }
   const load = useCallback(() => { getPatient(id).then(setDetail).catch((err) => setError(errorText(err, 'Could not open this patient.'))) }, [id])
   useEffect(load, [load])
   useOnPilotDataChange(load)
-  // The persistent agent panel: "Looking at: <patient>".
-  useAgentScope(detail ? { kind: 'patient', patientName: detail.patient.name } : null)
   const act = async (action: () => Promise<PatientDetail>) => {
     setBusy(true); setError('')
     try { const next = await action(); setConfirming(null); if (next.patient.id !== id) navigate(pilotPaths.patient(next.patient.id)); else setDetail(next) }
@@ -355,9 +354,13 @@ export function PatientPage({ id, navigate }: { id: string; navigate: Navigate }
     <h1>{patient.name}</h1>
     <p className="muted-note">{[patient.date_of_birth && `Born ${patient.date_of_birth}`, patient.mrn && `MRN ${patient.mrn}`, patient.phone_last4 && `phone ending ${patient.phone_last4}`].filter(Boolean).join(' · ') || 'No date of birth recorded'}</p>
     {patient.merged_into_id && <p className="pilot-intake-outcome" role="status">This record was merged into another. <button className="text-button" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record →</button></p>}
+    {status && <AskBox page="patient" navigate={navigate} label={`Ask about ${patient.name}`} placeholder={`e.g. What’s still missing for ${patient.name}?`}
+      dockPlaceholder={`Ask about ${patient.name}…`} chips={[`Summarize ${patient.name}’s referrals.`, `What’s still missing for ${patient.name}?`]}
+      subject={(() => { const open = detail.referrals.find((item) => !['accepted', 'redirected', 'declined'].includes(item.status)) ?? detail.referrals[0]
+        return open ? { referralId: open.id, patientName: patient.name, referralType: open.referral_type } : null })()} />}
     <section className="clinical-block"><h3>Referrals</h3>
       {detail.referrals.length === 0 ? <p className="muted-note">No referrals on this record.</p>
-        : <ul className="pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id}><button className="text-button" onClick={() => navigate(pilotPaths.referral(referral.id))}>{referral.referral_type}</button> <small className="muted-note">received {when(referral.received_at)} · {referral.status.replace(/_/g, ' ')}</small></li>)}</ul>}
+        : <ul className="pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id}><button className="text-button" onClick={() => navigate(pilotPaths.referral(referral.id))}>{referral.referral_type}</button> <small className="muted-note">received {when(referral.received_at)} · {STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')}</small></li>)}</ul>}
     </section>
     {detail.possible_duplicates.length > 0 && <section className="clinical-block" aria-label="Possible duplicates"><h3>Possible duplicate records</h3>
       <p className="muted-note">Suggested from name, date of birth, phone and MRN. Records are only merged when a person confirms — and a merge can be undone.</p>

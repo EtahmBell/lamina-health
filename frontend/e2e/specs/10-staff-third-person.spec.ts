@@ -14,5 +14,6 @@ test('staff see Your Agent in the third person', async ({ as, seed }) => {
     await expect(main).not.toContainText(phrase)
   }
   await staff.goto('/me/home')
-  await expect(staff.getByRole('complementary', { name: `${doctor}’s agent` })).toBeVisible()
+  // UX rehaul: the ask box speaks of the physician's agent in the third person.
+  await expect(staff.getByText(`Ask ${doctor}’s agent or give it a task`)).toBeVisible()
 })

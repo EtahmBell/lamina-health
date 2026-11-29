@@ -123,6 +123,6 @@ test('resolving a flag takes a note; blocking flags say so', () => {
 })
 
 test('an agent draft keeps the status and says who drafted it', () => {
-  assert.match(pilot, /\{standing\.status_label \?\? STATUS_LABELS\[referral\.status\]\}/)
+  assert.match(pilot, /\{detail\.phase\?\.label \?\? standing\.status_label \?\? STATUS_LABELS\[referral\.status\]\}/)
   assert.match(source('pilotState.ts'), /Information request drafted by \$\{event\.actor_name \?\? 'the agent'\} \(not sent\)/)
 })

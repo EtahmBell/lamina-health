@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import { formatSetupKey, idleState, invitationCopy, invitationLink, normalizeTotpInput, pilotErrorCopy, resolvePilotRoute } from '../src/pilotState.ts'
 
 /* Accounts and access (go-live prep, run 1): invite-only sign-up, invitations by email, two-step
@@ -91,8 +92,9 @@ test('the team: invite by email and role, revoke, deactivate with a confirmation
 })
 
 test('session safety: idle sign-out with a warning, and sign out everywhere', () => {
-  assert.match(pilot, /const idle = useIdleSignOut\(onIdle, idleMinutes\)/)
-  assert.match(pilot, /\{idle\.warning && <IdleWarning onStay=\{idle\.stay\} \/>\}/)
+  const shell = quiet('QuietShell.tsx')
+  assert.match(shell, /const idle = useIdleSignOut\(onIdle, idleMinutes\)/)
+  assert.match(shell, /\{idle\.warning && <IdleWarning onStay=\{idle\.stay\} \/>\}/)
   const security = slice(access, 'export function SecuritySection')
   assert.match(security, /await revokeAllSessions\(\)/)
   assert.match(security, /await signOutEverywhere\(\)/)
@@ -119,8 +121,9 @@ test('the idle timeout is the practice setting, chosen by an admin from 15 to 60
   assert.equal(idleState(0, 42 * 60_000, 45), 'active')
   assert.equal(idleState(0, 43 * 60_000 + 1, 45), 'warning')
   assert.equal(idleState(0, 45 * 60_000, 45), 'expired')
-  assert.match(pilot, /const idleMinutes = status\.practice\?\.idle_timeout_minutes \?\? 30/)
-  assert.match(pilot, /useIdleSignOut\(onIdle, idleMinutes\)/)
+  const shell = quiet('QuietShell.tsx')
+  assert.match(shell, /const idleMinutes = status\.practice\?\.idle_timeout_minutes \?\? 30/)
+  assert.match(shell, /useIdleSignOut\(onIdle, idleMinutes\)/)
   const security = slice(access, 'export function SecuritySection')
   assert.match(security, /\{status\.is_admin && <form className="pilot-idle-setting"/)
   assert.match(security, /IDLE_TIMEOUT_CHOICES\.map/)

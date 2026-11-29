@@ -19,6 +19,8 @@ from .voice import Voice
 AWAY_DEFAULT = timedelta(hours=24)
 AWAY_MAX = timedelta(days=7)
 HOME_VIEW_DEDUPE = timedelta(minutes=10)
+# Communications live in the Activity inbox; decisions and judgment on Home. Each item is in one place.
+INBOX_KINDS = {"intake_waiting", "verify_sender_information", "notify_office"}
 DONE_EVENTS = {
     "referral_accepted": "Accepted", "referral_redirected": "Redirected", "referral_declined": "Declined",
     "missing_information_resolved": "Missing information resolved",
@@ -98,6 +100,10 @@ class HomeService:
                               "title": conflict, "detail": f"{item['referral_type']} · choose which applies before you decide",
                               "action": "Resolve"})
                 continue
+            if not physician and item.get("has_conflict"):
+                waiting.append({**base, "kind": "waiting_physician", "title": f"{name} — correction for {doctor} to resolve",
+                                "detail": f"{item['referral_type']} · an earlier correction differs from a newer rule"})
+                continue
             if item["status"] == "ready_for_review":
                 detail = queue_detail(item["referral_type"], standing, voice, flagged=item["escalated"],
                                       marked_ready_by=item.get("handoff_by_name") if item.get("handoff") == "ready" else None)
@@ -107,16 +113,23 @@ class HomeService:
                 else:
                     waiting.append({**base, "kind": "waiting_physician", "title": f"{name} — waiting on {doctor}", "detail": detail})
             elif item["status"] in {"received", "triaged"} and not item["decided"]:
-                uncertain = item["fit"] in {"unknown", "possible", "outside_scope"} or item["requires_physician"]
+                # A real fit/routing question is clinical judgment (the physician's). "Requires physician" on
+                # its own just means the physician decides, which they do after staff check the paperwork.
+                uncertain = item["fit"] in {"unknown", "possible", "outside_scope"}
                 # No separate triage approval: physicians decide (accept / redirect / decline);
                 # staff check the paperwork and mark it ready or flag it for the physician.
-                if not paperwork_is_mine:
+                if uncertain and not physician:
+                    # Clinical judgment goes to the physician (principles: exceptions to the right person).
+                    waiting.append({**base, "kind": "waiting_physician", "title": f"{name} — fit question for {doctor}",
+                                    "detail": f"{item['referral_type']} · from {item['sender_name']}"})
+                    continue
+                if not paperwork_is_mine and not uncertain:
                     waiting.append({**base, "kind": "waiting_staff",
                                     "title": f"{name} — with staff for checking",
                                     "detail": f"{item['referral_type']} · "
-                                              + ("triaged · draft request ready for staff" if standing.get("has_draft")
-                                                 else "triaged, not checked by staff yet")
-                                              + (" · has a fit question for you" if uncertain else "") + " · you can still open and decide"})
+                                              + ("draft request ready for staff" if standing.get("has_draft")
+                                                 else "complete, not marked ready yet" if standing.get("complete")
+                                                 else "not marked ready yet") + " · you can still open and decide"})
                     continue
                 if standing.get("has_draft") and not physician:
                     continue  # the drafted request is already listed (prepared): one item per referral
@@ -125,23 +138,39 @@ class HomeService:
                              f"I’m not sure about {name}’s referral" if uncertain else
                              f"{name}’s referral is triaged and waiting for your decision")
                 else:
-                    title = (f"Check {name}’s referral, then mark it ready or flag it for {doctor}"
-                             if uncertain else f"Check {name}’s referral and mark it ready for {doctor}")
+                    title = f"Check {name}’s referral and mark it ready for {doctor}"
                 needs.append({**base, "kind": "triage_uncertain" if uncertain and physician else "triage_review",
                               "rank": 0 if item["priority"] == "urgent" else (2 if uncertain else 3), "title": title,
-                              "detail": f"{item['referral_type']} · from {item['sender_name']}"
-                                        + (f" · fit needs {doctor}’s judgment" if uncertain and not physician else ""),
+                              "detail": f"{item['referral_type']} · from {item['sender_name']}",
                               "action": "Review"})
         for request in self.missing.open_requests(context.practice_id):
             name = names.get(request["referral_id"], "A referral")
             path = f"/me/referrals/{request['referral_id']}"
             labels = ", ".join(item["label"] for item in request["items"])
             if request["status"] == "draft":
+                if not paperwork_is_mine:
+                    # Staff send it (no added physician approval); the physician still sees where it is.
+                    if not any(row.get("referral_id") == request["referral_id"] for row in needs + waiting):
+                        summary = summaries.get(request["referral_id"]) or {}
+                        waiting.append({"kind": "waiting_staff", "referral_id": request["referral_id"], "path": path,
+                                        "patient_name": name, "referral_type": summary.get("referral_type"),
+                                        "title": f"{name} — with staff, request to send",
+                                        "detail": f"{summary.get('referral_type') or 'Referral'} · draft request ready for staff · asks for {labels}"})
+                    continue
                 prepared.append({"kind": "draft_request", "referral_id": request["referral_id"], "path": path,
                                  "title": f"Information request for {name}", "detail": f"Asks for {labels}. Needs your OK to send.",
                                  "action": "Review & send"})
             elif request["status"] in {"sent", "partially_resolved"}:
                 days = max(0, (datetime.now(UTC) - datetime.fromisoformat(request["sent_at"])).days) if request["sent_at"] else 0
+                listed = next((row for row in needs + waiting if row.get("referral_id") == request["referral_id"]), None)
+                if listed is not None:
+                    # e.g. marked ready while an item is still missing: ONE row, owned by the decision,
+                    # saying the records were requested -- never a second "waiting on the office" row.
+                    listed["detail"] = (listed.get("detail") or "") + (
+                        (" · requested from the referring office" if any(label in (listed.get("detail") or "") for label in labels.split(", "))
+                         else f" · {labels} requested from the referring office")
+                        + (" · partial reply received, not yet verified" if request["status"] == "partially_resolved" else ", no reply yet"))
+                    continue
                 waiting.append({"kind": "waiting_sender", "referral_id": request["referral_id"], "path": path,
                                 "title": f"{name} — waiting on the referring office",
                                 "detail": f"Asked for {labels} {('today' if days == 0 else f'{days} day' + ('' if days == 1 else 's') + ' ago')}"
@@ -192,11 +221,13 @@ class HomeService:
         for event in self.store.events(practice_id=context.practice_id):
             if event["created_at"] < since or event["event_type"] not in DONE_EVENTS:
                 continue
+            if event.get("actor") == context.actor:
+                continue  # the reader's own actions aren't news to them
             referral_id = event["referral_id"]
             label = DONE_EVENTS[event["event_type"]]
             title = f"{label}: {names.get(referral_id, 'a referral')}" if referral_id else (
                 f"{label}: {event['metadata'].get('referral_type', 'a referral rule')}")
-            if event["event_type"] in {"learning_confirmed", "learning_edited"} and event.get("actor"):
+            if event.get("actor") and event["autonomy"] != "automatic":
                 title += f" · by {self._actor_name(context, event['actor'])}"
             done.append({"kind": event["event_type"], "title": title, "at": event["created_at"],
                          "by_agent": event["autonomy"] == "automatic",
@@ -217,11 +248,50 @@ class HomeService:
                               "referral_type": None, "path": "/me/intake", "action": "Open Intake",
                               "title": f"{waiting_docs} received document{'s' if waiting_docs != 1 else ''} waiting in Intake",
                               "detail": "Faxes, emails and uploads to turn into referrals, attach, split or dismiss"})
+        # One row per referral: a referral that needs someone (e.g. a reply to verify) isn't also
+        # listed as waiting on the referring office -- its open request is said on the needs row.
+        for row in prepared:
+            twin = next((other for other in waiting if other.get("referral_id") == row.get("referral_id")), None)
+            if twin is not None:
+                waiting.remove(twin)
+                row["detail"] = f"{row['detail']} · also: {twin['title'].split(' — ', 1)[-1]}"
+        needed = {item.get("referral_id") for item in needs if item.get("referral_id")}
+        for row in [row for row in waiting if row.get("referral_id") in needed]:
+            waiting.remove(row)
+            target = next(item for item in needs if item.get("referral_id") == row["referral_id"])
+            target["detail"] = (target.get("detail") or "") + f" · {row['detail'][:1].lower()}{row['detail'][1:]}"
         needs.sort(key=lambda item: item.get("rank", 9))
+        # No added work: the same thing is never listed twice (e.g. one notice from two sources).
+        seen: set[tuple] = set()
+        needs = [item for item in needs if not ((key := (item["kind"], item.get("referral_id"), item["title"])) in seen or seen.add(key))]
+        by_referral: dict[str, dict] = {}
+        merged = []
+        for item in needs:
+            rid = item.get("referral_id")
+            if rid and rid in by_referral:
+                first = by_referral[rid]  # higher-ranked row for the same referral keeps the action
+                first["detail"] = f"{first.get('detail') or ''} · also: {item['title'][:1].lower()}{item['title'][1:]}"
+                continue
+            if rid:
+                by_referral[rid] = item
+            merged.append(item)
+        needs = merged
+        for item in needs:
+            item["place"] = "inbox" if item["kind"] in INBOX_KINDS else "home"
         done.sort(key=lambda item: item["at"], reverse=True)
         learned = [{"referral_type": rule.referral_type, "version": rule.version, "confirmed_at": rule.confirmed_at}
                    for rule in sorted(self.rules.list(context.practice_id), key=lambda r: r.confirmed_at or "", reverse=True)[:3]]
-        return {"briefing": self._briefing(needs, waiting, prepared, done, physician), "needs_you": needs,
+        # One status vocabulary: every row about a referral carries the same phase label Patients
+        # and Activity show for it (whose move it is, in the same words).
+        for item in needs + waiting + prepared:
+            summary = summaries.get(item.get("referral_id") or "")
+            if summary and summary.get("phase"):
+                item["status"] = summary["phase"]["label"]
+        for item in prepared:
+            item["status"] = "Request to send"  # the row's own action (the referral's other owner is in its detail)
+        home_needs = [item for item in needs if item["place"] == "home"]
+        return {"briefing": self._briefing(needs, waiting, prepared, done, physician, voice),
+                "narrative": self._narrative(home_needs, waiting, prepared, voice), "needs_you": needs,
                 "waiting": waiting, "prepared": prepared, "done": done[:12], "since": since, "learned": learned,
                 "role": context.role}
 
@@ -271,7 +341,43 @@ class HomeService:
         return items
 
     @staticmethod
-    def _briefing(needs: list, waiting: list, prepared: list, done: list, physician: bool) -> dict:
+    def _narrative(needs: list, waiting: list, prepared: list, voice: Voice) -> dict:
+        """Home's one sentence, built only from the Home list (the same rows the page shows):
+        how many things need the reader, and the most important one by rank with why. Nothing is
+        invented; with nothing to do it says so plainly. Staff read the agent in the third person."""
+        agent = "I" if voice.physician else f"{voice.doctor}’s agent"
+        others = [item for item in waiting if item["kind"] in {"waiting_sender", "waiting_staff", "waiting_physician"}]
+        if not needs:
+            tail = (f"{_plural(len(others), 'referral is', 'referrals are')} with someone else; {agent} will say when one comes back to you."
+                    if others else "")
+            return {"lead": "Nothing needs you right now.", "focus": None, "tail": tail, "count": 0}
+        lead = f"{_plural(len(needs), 'thing needs', 'things need')} you today."
+        top = needs[0]
+        focus = None
+        if top.get("referral_id") and top.get("patient_name"):
+            why = {
+                "ready_for_review": "whose referral is ready for your decision",
+                "correction_conflict": "where a correction differs from a newer rule",
+                "triage_uncertain": "whose referral has a fit or routing question",
+                "triage_review": "whose referral needs checking" if not voice.physician else "whose referral is waiting for your decision",
+                "confirm_evidence": "whose documents need confirming",
+                "request_missing": "who is missing information nobody has asked for yet",
+            }.get(top["kind"], "who needs you")
+            focus = {"referral_id": top["referral_id"], "patient_name": top["patient_name"], "path": top["path"],
+                     "before": "The most important is ", "after": f", {why}."}
+        elif len(needs) >= 1:
+            focus = None
+            lead += f" First: {top['title'][:1].lower()}{top['title'][1:]}." if not top["title"].endswith(".") else f" First: {top['title']}"
+        tail = ""
+        if prepared and voice.physician:
+            tail = f"I prepared {_plural(len(prepared), 'request', 'requests').lower()} for you to review."
+        elif others:
+            tail = (f"{_plural(len(others), 'other referral is', 'other referrals are')} with staff or the referring office." if voice.physician
+                    else f"{_plural(len(others), 'other referral is', 'other referrals are')} waiting on {voice.doctor} or the referring office.")
+        return {"lead": lead, "focus": focus, "tail": tail, "count": len(needs)}
+
+    @staticmethod
+    def _briefing(needs: list, waiting: list, prepared: list, done: list, physician: bool, voice: Voice | None = None) -> dict:
         """The lead count and the sentence describing it come from the SAME list: every item in
         "Needs you" is counted in exactly one phrase, so the phrases always add up to the lead."""
         counts: dict[str, int] = {}
@@ -319,12 +425,15 @@ class HomeService:
         else:
             lead, detail = "Nothing needs you right now.", ""
         tail = []
+        # Staff read the physician's agent in the third person, never as "I" acting for them.
+        agent = "I" if physician or voice is None else f"{voice.doctor}’s agent"
         if prepared:
-            tail.append(f"I prepared {_plural(len(prepared), 'information request', 'information requests').lower()} for your approval.")
+            tail.append(f"{agent} prepared {_plural(len(prepared), 'information request', 'information requests').lower()} "
+                        + ("for your approval." if physician else "for you to review and send."))
         if waiting:
             office = sum(1 for item in waiting if item["kind"] == "waiting_sender")
             if office:
-                tail.append(f"I’m waiting on missing records for {_plural(office, 'referral', 'referrals').lower()}.")
+                tail.append(f"{'I’m' if agent == 'I' else agent + ' is'} waiting on missing records for {_plural(office, 'referral', 'referrals').lower()}.")
             with_staff = sum(1 for item in waiting if item["kind"] == "waiting_staff")
             if with_staff:
                 tail.append(f"{_plural(with_staff, 'triaged referral is', 'triaged referrals are')} with staff for checking.")
