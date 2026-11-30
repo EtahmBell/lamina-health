@@ -1,5 +1,5 @@
 /* Run 5: the Network colleague directory (real records only) and the one persistent agent panel. */
-import { expect, openReferral, test } from '../support/fixtures.ts'
+import { askBar, conversationPanel, expect, openReferral, test } from '../support/fixtures.ts'
 
 test('physician adds a colleague by NPI, sees provenance and honest Lamina status, then removes them', async ({ as }) => {
   const physician = await as('physician')
@@ -33,26 +33,39 @@ test('physician adds a colleague by NPI, sees provenance and honest Lamina statu
 
 test('ask about a patient by default, switch to general in one click, and continue the one conversation', async ({ as, seed }) => {
   const staff = await as('staff')
-  // Every main page has an ask box (staff read the physician's agent in the third person).
+  // Calm pass: one small ask bar at the bottom of every main page (staff read the physician's agent in the third person).
   for (const path of ['/me/home', '/me/patients', '/me/activity']) {
     await staff.goto(path)
-    await expect(staff.locator('.quiet-ask')).toBeVisible()
+    await expect(askBar(staff)).toBeVisible()
   }
   await openReferral(staff, seed.referrals.verify)
-  const box = staff.locator('.pilot-referral-page .quiet-ask')
-  await expect(box).toContainText('About')
-  const name = (await box.locator('.quiet-ask-scope strong').innerText()).trim()
-  const toggle = box.getByRole('button', { name: 'Ask in general' })
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-  await toggle.click()
-  await expect(box).toContainText('Asking in general')
-  await box.getByRole('button', { name: `Ask about ${name}` }).click()
-  await box.getByRole('button', { name: 'Why this recommendation?' }).click()
-  // The conversation view: the question says where it was asked; the evidence is this patient's.
-  await expect(staff).toHaveURL(/\/me\/ask$/)
-  await expect(staff.locator('.quiet-turn-context').last()).toHaveText(new RegExp(`Looking at: ${name} · `))
-  await expect(staff.locator('.quiet-turn-agent').last()).toBeVisible({ timeout: 20_000 })
-  await expect(staff.getByRole('complementary', { name: 'Referral evidence' })).toContainText(name)
+  // On a referral page the bar asks about this patient by default; one click asks in general instead.
+  const scope = askBar(staff).getByRole('button', { name: /^About .*Ask in general instead$/ })
+  await expect(scope).toBeVisible()
+  const name = ((await scope.getAttribute('aria-label')) ?? '').replace(/^About /, '').replace(/\. Ask in general instead$/, '')
+  expect(name).toBe('Vega Verify-E2E')
+  await scope.click()
+  await expect(scope).toHaveCount(0)
+  // Leave and come back: the patient is the default again; ask about them from the bar.
+  await openReferral(staff, seed.referrals.verify)
+  await askBar(staff).getByRole('textbox').fill('Why this recommendation?')
+  await askBar(staff).getByRole('textbox').press('Enter')
+  // The panel opens beside the page (no navigation) and the bar hides while it is open.
+  const panel = conversationPanel(staff)
+  await expect(staff).toHaveURL(new RegExp(`/me/referrals/${seed.referrals.verify}`))
+  await expect(panel).toContainText(`About ${name}`)
+  await expect(panel.locator('.calm-turn-agent').last()).toBeVisible({ timeout: 20_000 })
+  await expect(askBar(staff)).toHaveCount(0)
+  // The deep link shows the same thread, with where each question was asked and this patient's evidence.
+  await staff.goto('/me/ask')
+  await expect(staff.locator('.calm-turn-context').last()).toHaveText(new RegExp(`Looking at: ${name} · `))
+  // Closing the panel brings the bar back.
+  await openReferral(staff, seed.referrals.verify)
+  await askBar(staff).getByRole('textbox').fill('What’s missing for this referral?')
+  await askBar(staff).getByRole('textbox').press('Enter')
+  await expect(panel.locator('.calm-turn-agent').last()).toBeVisible({ timeout: 20_000 })
+  await panel.getByRole('button', { name: 'Close conversation' }).click()
+  await expect(askBar(staff)).toBeVisible()
   // Nothing about the conversation or the patient is kept in the browser.
   const stored = await staff.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]))))
   expect(stored).not.toContain(name)

@@ -24,9 +24,9 @@ test('a referral dock shows only turns asked from that referral, never another p
   assert.deepEqual(turnsForReferral(messages, 'ref_none'), [])
   // UX rehaul: ONE conversation; each question shows where it was asked ("Looking at: …"), and a
   // scoped question sends only the on-screen referral id (re-validated server-side).
-  const convo = quiet('ConversationPage.tsx')
+  const convo = quiet('conversation.tsx')
   assert.match(convo, /Looking at: \{contextOf\(turn\)\}/)
-  assert.match(convo, /sendAssistantMessage\(textValue, about\?\.referralId \?\? null, page\)/)
+  assert.match(convo, /sendAssistantMessage\(text, about\?\.referralId \?\? null, page\)/)
 })
 
 test('an empty practice is told plainly that rules come first', () => {
@@ -34,7 +34,7 @@ test('an empty practice is told plainly that rules come first', () => {
   assert.match(home, /Teach Lamina your referral criteria/)
   assert.match(home, /Until you add a rule I can record referrals but can’t judge fit or completeness\./)
   // With nothing to do, Home says so plainly (never "prepared what I can" over an empty list).
-  assert.match(home, /Nothing needs you right now\./)
+  assert.match(quiet('needs.ts'), /Nothing needs you right now\./, 'the narrative (built from the same list) says so')
   assert.doesNotMatch(home, /I’ve prepared what I can/)
 })
 

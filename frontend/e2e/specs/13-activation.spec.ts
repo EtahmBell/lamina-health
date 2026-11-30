@@ -2,7 +2,7 @@
  * Physician A has enough shadow history (seeded); the second physician does not. Runs last: it
  * turns drafting on, and ends by pausing everything. */
 import { seedState } from '../support/env.ts'
-import { expect, nextStep, openReferral, seedStep, test } from '../support/fixtures.ts'
+import { expect, nextStep, openReferral, seeAll, seedStep, test } from '../support/fixtures.ts'
 
 const READINESS = '/me/agent?tab=readiness'
 
@@ -23,7 +23,8 @@ test('a physician without enough shadow history sees why, and no way to turn it 
 test('the review compares recommendations with the physician’s decisions, with raw counts', async ({ as, seed }) => {
   const physician = await as('physician')
   await physician.goto('/me/home')
-  await expect(physician.getByRole('region', { name: 'Needs you' }).getByText('Your agent’s readiness review is available')).toBeVisible()
+  // Calm pass: three rows on Home; See all lists everything (the readiness review is under "Your agent").
+  await expect((await seeAll(physician)).getByText('Your agent’s readiness review is available')).toBeVisible()
   await physician.goto(READINESS)
   const summary = physician.locator('.pilot-readiness-summary')
   await expect(summary).toContainText('Draft missing-information requests — you can turn it on; nothing changes until you do')
@@ -102,8 +103,8 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await physician.getByRole('button', { name: 'Flag it' }).click()
   await expect(physician.getByText('Flagged as serious — drafting went back to shadow.')).toBeVisible()
   await physician.goto('/me/home')
-  // UX rehaul: each Needs-you row has Later + its action; check the item itself is listed on Home.
-  await expect(physician.getByRole('region', { name: 'Needs you' }).getByText('Draft missing-information requests went back to shadow').first()).toBeVisible()
+  // Calm pass: check the item is listed on Home (it may be a row or in See all; See all lists everything).
+  await expect((await seeAll(physician)).getByText('Draft missing-information requests: paused').first()).toBeVisible()
   await physician.goto(READINESS)
   await expect(drafting.locator('.pilot-capability-state')).toHaveText('Shadow')
   await expect(drafting).toContainText('A serious “this was wrong” flag is unresolved')

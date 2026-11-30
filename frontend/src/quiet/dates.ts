@@ -21,6 +21,26 @@ export function timeLabel(iso: string | null | undefined, now: Date = new Date()
     : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone })
 }
 
+/** "4:12 PM" in the practice's zone. */
+export function clockLabel(iso: string | null | undefined, zone: string | undefined = practiceZone): string {
+  return iso ? new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }) : ''
+}
+
+/** "Nov 20, 2026, 3:05 PM" -- a full date and time in the practice's zone (referral page, Intake, Your agent). */
+export function dateTimeLabel(iso: string | null | undefined, zone: string | undefined = practiceZone): string {
+  return iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }) : ''
+}
+
+/** "Nov 20, 3:05 PM" in the practice's zone. */
+export function shortDateTimeLabel(iso: string | null | undefined, zone: string | undefined = practiceZone): string {
+  return iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }) : ''
+}
+
+/** "Nov 20, 2026" -- a full date in the practice's zone. */
+export function fullDateLabel(iso: string | null | undefined, zone: string | undefined = practiceZone): string {
+  return iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: zone }) : ''
+}
+
 /** "Nov 20" in the practice's zone. */
 export function dateLabel(iso: string | null | undefined, zone: string | undefined = practiceZone): string {
   return iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone }) : ''

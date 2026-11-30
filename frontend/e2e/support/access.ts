@@ -41,5 +41,8 @@ export async function setUpTwoStep(page: Page): Promise<string> {
   const key = (await page.getByLabel('Setup key').innerText()).trim()
   await page.getByLabel('6-digit code').fill(totpCode(key))
   await page.getByRole('button', { name: 'Verify' }).click()
+  // Calm pass: after the first setup Lamina says where the code lives next time, then continues.
+  await expect(page.getByRole('heading', { name: 'You’re set up' })).toBeVisible()
+  await page.getByRole('button', { name: /^Continue to Lamina/ }).click()
   return key
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import laminaLogo from './assets/lamina-logo-source.png'
 import { askLamina } from './quiet/AskLamina.tsx'
+import { fullDateLabel } from './quiet/dates.ts'
 import { ApiError } from './api.ts'
 import {
   answerLearningQuestion, clarifyProposal, confirmProposal, createPracticeRule, getPilotMetrics, getPracticeRules,
@@ -23,7 +24,8 @@ import { ReadinessTab } from './PilotReadiness.tsx'
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) =>
   pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
-const formatDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
+// Calm pass: dates in the PRACTICE's time zone (quiet/dates.ts), like Home, Patients and Activity.
+const formatDate = (iso: string | null | undefined) => iso ? fullDateLabel(iso) : '—'
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /* ------------------------------------------------------------------ teach */

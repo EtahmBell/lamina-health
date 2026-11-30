@@ -10,7 +10,9 @@ mark ready) are not agent stages: they carry the verb and the person's name inst
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 
+from . import clock
 from .attribution import ActorDirectory
 from .practice import PracticeContext
 from .store import PilotStore
@@ -57,38 +59,128 @@ ACTIVITY_EVENTS: dict[str, tuple[str | None, str]] = {
 STAGES = ("Proposed", "Prepared", "Approved", "Sent", "Received", "Confirmed")
 
 
+# Today's four numbers (Activity, calm pass). Each counts ONE completed event type at its true
+# stage: a drafted request is never a "request sent", a reply is "received" (not verified), and an
+# accepted referral is "handed to scheduling" (Lamina doesn't book it; the practice's scheduler does).
+DAY_NUMBERS: tuple[tuple[str, str, str, str], ...] = (
+    ("triaged", "referral_triaged", "referral triaged", "referrals triaged"),
+    ("requests_sent", "missing_information_request_sent", "request sent", "requests sent"),
+    ("replies_received", "sender_response_received", "reply received", "replies received"),
+    ("handed_to_scheduling", "referral_accepted", "handed to scheduling", "handed to scheduling"),
+)
+# Channels and the referring office aren't the practice "doing" something: they're not counted.
+NOT_COUNTED_ROLES = {"channel", "referring_office", "system"}
+WEEK = 7
+MAX_ENTRIES = 400
+
+_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+          "eleven", "twelve"]
+
+
+def _things(count: int) -> str:
+    return f"{_WORDS[count] if count < len(_WORDS) else count} thing{'' if count == 1 else 's'}"
+
+
+def day_summary(entries: list[dict], events: list[dict], *, zone, reader: str,
+                now: datetime | None = None) -> dict:
+    """Today in the practice's time zone: who did how much, and four completed-action counts.
+
+    `entries` are the Activity log lines (one per action, each with its actor); `events` are the
+    raw practice events (the four numbers count event types, so a line merged for display never
+    hides a count). "Today" is the practice's calendar day: an event at 11:59 pm in Los Angeles
+    belongs to that day although UTC has already moved on.
+    """
+    today = clock.local_date(now or clock._now(), zone)
+    yesterday = today - timedelta(days=1)
+    todays = [entry for entry in entries if entry["day"] == today.isoformat()]
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    outside = 0
+    for entry in todays:
+        if entry["actor_role"] in NOT_COUNTED_ROLES:
+            outside += 1  # a fax, an email or the referring office: arrived, not "done" by the practice
+            continue
+        who = "you" if entry["actor_key"] == reader else entry["actor"]
+        if who not in counts:
+            order.append(who)
+        counts[who] = counts.get(who, 0) + 1
+    # Lamina first (it's the agent's log), then people by how much they did, "you" last.
+    people = sorted((who for who in order if who not in {"Lamina", "you"}), key=lambda who: -counts[who])
+    ranked = (["Lamina"] if "Lamina" in counts else []) + people + (["you"] if "you" in counts else [])
+    phrases = [f"{who} did {_things(counts[who])}" for who in ranked]
+    if not phrases and not outside:
+        sentence = "Nothing has been recorded yet today."
+    else:
+        joined = (phrases[0] if len(phrases) == 1 else ", ".join(phrases[:-1]) + " and " + phrases[-1]) if phrases else "nothing was done here yet"
+        arrived = f" {_WORDS[outside].capitalize() if outside < len(_WORDS) else outside} more came in from outside (faxes, emails, the referring office)." if outside else ""
+        sentence = f"Today {joined}.{arrived}"
+    numbers = []
+    todays_events = [event for event in events if clock.local_date(event["created_at"], zone) == today]
+    for key, event_type, one, many in DAY_NUMBERS:
+        matching = [event for event in todays_events if event["event_type"] == event_type]
+        if key == "triaged":  # a re-check of the same referral isn't a second triage
+            value = len({event.get("referral_id") or event["id"] for event in matching})
+        else:
+            value = len(matching)
+        numbers.append({"key": key, "value": value, "label": one if value == 1 else many})
+    return {"today": today.isoformat(), "yesterday": yesterday.isoformat(), "sentence": sentence,
+            "actors": [{"name": who, "count": counts[who]} for who in ranked], "outside": outside, "numbers": numbers}
+
+
 class ActivityService:
     def __init__(self, store: PilotStore) -> None:
         self.store = store
 
-    def log(self, context: PracticeContext, limit: int = 40) -> list[dict]:
+    def log(self, context: PracticeContext, limit: int = 40, now: datetime | None = None) -> list[dict]:
+        """The most recent `limit` lines -- and, however many that is, every line of the past
+        week in the practice's day (so Today, Yesterday and Earlier this week are complete),
+        up to MAX_ENTRIES. Each line carries its practice-local `day`."""
+        zone = clock.practice_zone(context.practice)
+        week_start = (clock.local_date(now or clock._now(), zone) - timedelta(days=WEEK - 1)).isoformat()
         directory = ActorDirectory(self.store, context.practice_id)
         names = {row["id"]: (json.loads(row["patient_json"] or "{}").get("name") or "a patient")
                  for row in self.store.referral_rows(context.practice_id)}
-        entries = []
+        entries: list[dict] = []
         for event in reversed(self.store.events(practice_id=context.practice_id)):
             known = ACTIVITY_EVENTS.get(event["event_type"])
             if known is None:
                 continue
+            day = clock.local_date(event["created_at"], zone).isoformat()
+            if len(entries) >= limit and day < week_start:
+                break
             stage, what = known
             raw_actor = str(event.get("actor") or "")
             by_agent = raw_actor.startswith("agent:") or not raw_actor or (
                 event["autonomy"] == "automatic" and not raw_actor.startswith(("user:", "sender:", "public:")))
-            actor = "Lamina" if by_agent else directory.describe(raw_actor)["name"]
+            described = {"name": "Lamina", "role": "lamina"} if by_agent else directory.describe(raw_actor)
+            actor, role = described["name"], described["role"]
             if event["event_type"] == "intake_document_received" and by_agent:
                 # A fax or email arriving isn't something the agent did: name the channel.
                 channel = (event.get("metadata") or {}).get("channel")
-                actor, by_agent = {"fax": "Fax line", "email": "Email inbox", "upload": "Upload"}.get(channel, "Intake"), False
+                actor = {"fax": "Fax line", "email": "Email inbox", "upload": "Upload"}.get(channel, "Intake")
+                by_agent, role = False, "channel"
             referral_id = event.get("referral_id")
             patient = names.get(referral_id) if referral_id else None
             last = entries[-1] if entries else None
-            if last and (last["event_type"], last["referral_id"], last["actor"], last["at"][:16]) == (event["event_type"], event.get("referral_id"), actor, event["created_at"][:16]):
+            if last and (last["event_type"], last["referral_id"], last["actor"], last["at"][:16]) == (
+                    event["event_type"], event.get("referral_id"), actor, event["created_at"][:16]):
                 continue  # the same thing recorded twice in the same minute is shown once
             entries.append({
-                "id": event["id"], "at": event["created_at"], "event_type": event["event_type"],
-                "what": f"{what} · {patient}" if patient else what, "stage": stage, "actor": actor, "by_agent": by_agent,
+                "id": event["id"], "at": event["created_at"], "day": day, "event_type": event["event_type"],
+                "what": f"{what} · {patient}" if patient else what, "stage": stage, "actor": actor,
+                "by_agent": by_agent, "actor_role": role, "actor_key": raw_actor,
                 "referral_id": referral_id, "path": f"/me/referrals/{referral_id}" if referral_id else None,
             })
-            if len(entries) >= limit:
+            if len(entries) >= MAX_ENTRIES:
                 break
         return entries
+
+    def page(self, context: PracticeContext, now: datetime | None = None) -> dict:
+        """GET /activity: the log plus today's summary, counted from the same events."""
+        zone = clock.practice_zone(context.practice)
+        entries = self.log(context, now=now)
+        summary = day_summary(entries, self.store.events(practice_id=context.practice_id), zone=zone,
+                              reader=context.actor, now=now)
+        for entry in entries:
+            entry["by_reader"] = entry.pop("actor_key", None) == context.actor  # the raw id is never sent
+        return {"entries": entries, "summary": summary}

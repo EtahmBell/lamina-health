@@ -8,6 +8,7 @@ import {
 import { pilotErrorCopy, pilotPaths } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
+import { fullDateLabel } from './quiet/dates.ts'
 
 /* Step 18: the readiness review (physician) and a read-only capability view (staff).
  * Language: "recommendations", "your decisions", "agreed on N of M" -- nothing that grades the agent
@@ -16,7 +17,8 @@ import { PageError, PageLoading } from './pilotUi.tsx'
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) =>
   pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
-const formatDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
+// Calm pass: dates in the PRACTICE's time zone (quiet/dates.ts), like Home, Patients and Activity.
+const formatDate = (iso: string | null | undefined) => iso ? fullDateLabel(iso) : '—'
 const DIMENSIONS: Array<{ key: AgreementDimension; label: string; help: string }> = [
   { key: 'fit', label: 'Fit', help: 'Its fit call against your accept, redirect or decline' },
   { key: 'priority', label: 'Priority', help: 'Its priority against the priority you kept (after any correction)' },

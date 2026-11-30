@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { setPracticeTimeZone } from './parts.tsx'
 import { useAuth } from '../AuthProvider.tsx'
@@ -8,63 +8,90 @@ import { getHomeCounts, type PilotStatus } from '../pilotApi.ts'
 import { accountIdentity, physicianLabel, pilotPaths } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { SyntheticNotice, useHostedSyntheticNotice } from '../SyntheticDeploymentBanner.tsx'
-import { recentInboxCount, subscribeInboxCount } from './askState.ts'
+import { AskBar, useCurrentAskScope } from './AskLamina.tsx'
+import { PANEL_CLOSED, panelReducer, recentWaitingCount, registerPanelHost, subscribeWaitingCount, type AskSubject } from './askState.ts'
+import { ConversationPanel } from './ConversationPanel.tsx'
 
 type Navigate = (path: string) => void
 export type QuietSection = 'home' | 'patients' | 'activity' | null
 
 /** Three lightweight destinations, not a second EHR (principles, concept A). */
 const DESTINATIONS: Array<{ id: Exclude<QuietSection, null>; label: string; path: string; icon: ReactNode }> = [
-  { id: 'home', label: 'Home', path: pilotPaths.home, icon: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z" /><path d="M10 20v-5h4v5" /></svg> },
-  { id: 'patients', label: 'Patients', path: pilotPaths.patients, icon: <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20c.8-3.5 3.2-5.5 6-5.5s5.2 2 6 5.5" /><path d="M15.5 14.6c.5-.1 1-.1 1.5-.1 2.2 0 3.8 1.5 4.3 4.5" /></svg> },
-  { id: 'activity', label: 'Activity', path: pilotPaths.activity, icon: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M7 14l3-3 3 3 4-5" /></svg> },
+  { id: 'home', label: 'Home', path: pilotPaths.home, icon: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v8H4z" /></svg> },
+  { id: 'patients', label: 'Patients', path: pilotPaths.patients, icon: <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1.2-3.5 4-5 7-5s5.8 1.5 7 5" /></svg> },
+  { id: 'activity', label: 'Activity', path: pilotPaths.activity, icon: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h11M4 17h7" /></svg> },
 ]
 
-/** The Lamina mark: the cropped symbol (the only copper on the page) and a serif wordmark. */
+/** The old app's mark (main): the cropped source logo and the letter-spaced uppercase LAMINA wordmark. */
 export function QuietMark() {
-  return <span className="quiet-mark"><span className="brand-symbol" aria-hidden="true"><img src={laminaLogo} alt="" /></span><span className="quiet-wordmark">lamina</span></span>
+  return <span className="calm-brand"><span className="brand-symbol" aria-hidden="true"><img src={laminaLogo} alt="" /></span><span className="calm-wordmark">LAMINA</span></span>
 }
 
 /**
- * UX rehaul shell (pilot): a top bar with Home / Patients / Activity, search and the avatar menu;
- * a bottom tab bar on phones. The synthetic notice sits quietly in the bar. Session safety (idle
- * sign-out) is unchanged. The Activity badge counts inbox items waiting on the reader, read
- * without side effects (no Home view recorded).
+ * The calm shell (pilot): a top bar (mark · Home / Patients / Activity · avatar menu), one centred
+ * page column, ONE small ask bar at the bottom of every page (in the layout's flow, never over
+ * content), and the conversation panel on the right. Sending from the bar opens the panel: the page
+ * column shrinks and shifts left (380 ms ease-out) and the bar hides; closing reverses it. Phones:
+ * a bottom tab bar, the ask bar pinned above it, and the panel as a full-screen sheet.
+ * Session safety (idle sign-out) is unchanged. The Home badge counts what waits on the reader,
+ * read without side effects (no Home view recorded).
  */
 export function QuietShell({ status, navigate, section, children }: { status: PilotStatus; navigate: Navigate; section: QuietSection; children: ReactNode }) {
   const { user, signOut } = useAuth()
   setPracticeTimeZone(status.practice?.time_zone)  // every date below is in the practice's day
   const me = accountIdentity(status, user?.email)
   const physician = status.role === 'physician'
+  const doctor = physicianLabel(status.physician_name)
   const idleMinutes = status.practice?.idle_timeout_minutes ?? 30
   const onIdle = useCallback(() => { void signOut().then(() => navigate(signInWithReason('idle', idleMinutes))) }, [signOut, navigate, idleMinutes])
   const idle = useIdleSignOut(onIdle, idleMinutes)
   const notice = useHostedSyntheticNotice()
-  const [inbox, setInbox] = useState<number | null>(null)
+  const path = typeof window === 'undefined' ? '' : window.location.pathname
+  const onConversationPage = path === pilotPaths.ask
+
+  // ---- the Home badge: what waits on the reader (Home publishes it; elsewhere the read-only counts)
+  const [waiting, setWaiting] = useState<number | null>(null)
   const countRead = useNewestAnswer()
-  // Home and Activity publish the count from the projection they already read; elsewhere the bar
-  // asks for the read-only counts (shortly after the page's own requests).
-  const pageCounts = section === 'home' || section === 'activity'
   const loadCounts = useCallback(() => {
-    if (pageCounts) return
-    countRead.read('home:counts', getHomeCounts, (counts) => setInbox(counts.inbox))
-  }, [pageCounts, countRead])
+    if (section === 'home') return
+    countRead.read('home:counts', getHomeCounts, (counts) => setWaiting(counts.inbox + counts.needs_you))
+  }, [section, countRead])
   useEffect(() => {
-    const unsubscribe = subscribeInboxCount((value) => countRead.show(() => setInbox(value)))
-    const known = recentInboxCount(60_000)
-    if (known !== null) setInbox(known)
+    const unsubscribe = subscribeWaitingCount((value) => countRead.show(() => setWaiting(value)))
+    const known = recentWaitingCount(60_000)
+    if (known !== null) setWaiting(known)
     const timer = window.setTimeout(loadCounts, known === null ? 600 : 0)
     return () => { unsubscribe(); window.clearTimeout(timer) }
   }, [loadCounts])
   useOnPilotDataChange(loadCounts)
-  const doctor = physicianLabel(status.physician_name)
+
+  // ---- the conversation panel (one thread; it stays open across pages until closed)
+  const [panel, dispatch] = useReducer(panelReducer, PANEL_CLOSED)
+  const barInput = useRef<HTMLInputElement>(null)
+  useEffect(() => registerPanelHost((ask) => dispatch({ type: 'open', ask })), [])
+  const closePanel = useCallback(() => { dispatch({ type: 'close' }); window.setTimeout(() => barInput.current?.focus({ preventScroll: true }), 40) }, [])
+  const taken = useCallback(() => dispatch({ type: 'taken' }), [])
+  const scope = useCurrentAskScope()
+  const page = scope?.page ?? (section ?? 'home')
+  const [general, setGeneral] = useState(false)
+  useEffect(() => { setGeneral(false) }, [scope?.subject?.referralId])
+  const subject: AskSubject | null = general ? null : scope?.subject ?? null
+  const placeholder = scope?.placeholder ?? (physician ? 'Ask Lamina or give it a task…' : `Ask ${doctor}’s agent…`)
+  const chips = scope?.chips ?? [physician ? 'What needs my attention today?' : 'What needs checking today?', 'Which referrals are waiting on information?']
+  const ask = (text: string) => dispatch({ type: 'open', ask: { text, page, subject, send: true, from: path } })
+
+  // A new page starts at the top of its own column.
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }) }, [path])
+
   const admin = physician && Boolean(status.is_admin)
-  const menu: Array<{ label: string; path?: string; onSelect?: () => void } | 'divider' | { note: string }> = [
+  const menu: Array<MenuItem> = [
     { label: physician ? 'Your agent' : `${doctor}’s agent`, path: pilotPaths.agent },
     { label: 'Network', path: pilotPaths.network },
     { label: 'Profile & practice', path: pilotPaths.practice },
     ...(admin ? [{ label: 'Team', path: `${pilotPaths.practice}#team` }] : []),
     ...(physician ? [{ label: 'Public physician profile', path: pilotPaths.publicProfile }, { label: 'Pilot metrics', path: pilotPaths.metrics }] : []),
+    { label: 'Received documents (Intake)', path: pilotPaths.intake },
     { label: 'Settings', path: `${pilotPaths.practice}#security` },
     'divider',
     { note: `${status.practice?.name ?? 'Your practice'} · ${me.role}` },
@@ -73,30 +100,32 @@ export function QuietShell({ status, navigate, section, children }: { status: Pi
   ]
   const tab = (item: typeof DESTINATIONS[number], mobile: boolean) => {
     const current = section === item.id
-    const count = item.id === 'activity' && inbox ? inbox : 0
-    return <a key={item.id} href={item.path} className={`quiet-nav-link ${current ? 'current' : ''}`} aria-current={current ? 'page' : undefined}
+    const count = item.id === 'home' && !current && waiting ? waiting : 0
+    return <a key={item.id} href={item.path} className={`calm-nav-link ${current ? 'current' : ''}`} aria-current={current ? 'page' : undefined}
       onClick={(event) => { event.preventDefault(); navigate(item.path) }}>
-      {mobile && <span className="quiet-tab-icon">{item.icon}</span>}
+      {mobile && <span className="calm-tab-icon">{item.icon}</span>}
       <span>{item.label}</span>
-      {count > 0 && <span className="quiet-count" aria-label={`${count} waiting on you`}>{count}</span>}
+      {count > 0 && <span className="calm-count" aria-label={`${count} waiting on you`}>{count}</span>}
     </a>
   }
-  return <div className="quiet">
-    <header className="quiet-bar">
-      <div className="quiet-bar-inner">
-        <a href={pilotPaths.home} className="quiet-home" aria-label="Lamina home" onClick={(event) => { event.preventDefault(); navigate(pilotPaths.home) }}><QuietMark /></a>
-        <nav className="quiet-nav" aria-label="Primary">{DESTINATIONS.map((item) => tab(item, false))}</nav>
-        <SyntheticNotice {...notice} />
-        <span className="quiet-role">Pilot · {me.role}</span>
-        <button type="button" className="quiet-icon-button" aria-label="Find a patient" onClick={() => navigate(`${pilotPaths.patients}?find=1`)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-        </button>
-        <AvatarMenu initials={me.initials} name={me.name} items={menu} navigate={navigate} />
-      </div>
-    </header>
-    {idle.warning && <IdleWarning onStay={idle.stay} />}
-    <div className="quiet-body">{children}</div>
-    <nav className="quiet-tabs" aria-label="Primary">{DESTINATIONS.map((item) => tab(item, true))}</nav>
+  const showBar = !panel.open && !onConversationPage
+  return <div className={`quiet calm-shell ${panel.open ? 'panel-open' : ''}`}>
+    <div className="calm-column">
+      <header className="calm-bar">
+        <div className="calm-bar-inner">
+          <a href={pilotPaths.home} className="calm-home" aria-label="Lamina, home" onClick={(event) => { event.preventDefault(); navigate(pilotPaths.home) }}><QuietMark /></a>
+          <nav className="calm-nav" aria-label="Primary">{DESTINATIONS.map((item) => tab(item, false))}</nav>
+          <SyntheticNotice {...notice} />
+          <AvatarMenu initials={me.initials} name={me.name} items={menu} navigate={navigate} />
+        </div>
+      </header>
+      {idle.warning && <IdleWarning onStay={idle.stay} />}
+      <div className="calm-scroll" ref={scroller}><div className="quiet-body">{children}</div></div>
+      {showBar && <AskBar onAsk={ask} placeholder={placeholder} subject={subject} onClearSubject={() => setGeneral(true)} inputRef={barInput} />}
+      <nav className="calm-tabs" aria-label="Primary">{DESTINATIONS.map((item) => tab(item, true))}</nav>
+    </div>
+    {!onConversationPage && <ConversationPanel state={panel} onClose={closePanel} onTaken={taken} navigate={navigate} physician={physician} doctor={doctor}
+      page={page} chips={chips} scopeSubject={subject} />}
   </div>
 }
 
@@ -116,7 +145,7 @@ function AvatarMenu({ initials, name, items, navigate }: { initials: string; nam
     return () => { document.removeEventListener('mousedown', onClick); document.removeEventListener('keydown', onKey) }
   }, [open])
   return <div className="quiet-avatar" ref={ref}>
-    <button ref={button} type="button" className="quiet-avatar-button" aria-haspopup="menu" aria-expanded={open}
+    <button ref={button} type="button" className="calm-avatar-button" aria-haspopup="menu" aria-expanded={open}
       aria-label={`${name}: your agent, network, profile and settings`} onClick={() => setOpen((value) => !value)}>{initials}</button>
     {open && <div className="quiet-menu" role="menu" aria-label="Your agent, network, profile and settings">
       {items.map((item, index) => item === 'divider'

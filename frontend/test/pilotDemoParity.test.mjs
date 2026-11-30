@@ -71,14 +71,16 @@ test('physician-only destinations and controls are hidden for staff, never shown
   assert.doesNotMatch(settings, /disabled=\{!physician/, 'no disabled physician-only inputs')
   const rules = slice(agent, 'function RulesTab', '/* --------------------------------------------------------- public profile')
   assert.match(rules, /\{physician && editing === null && <button/)
-  // Only physicians answer the agent's question inline; staff are told who does.
-  const activity = quiet('ActivityPage.tsx')
-  assert.match(activity, /\{physician && question && questionId && <div className="quiet-question">/)
+  // Only physicians answer the agent's questions: the fit-question pop-up is the one place, fed only
+  // by items the server gives physicians; Activity has no answer controls.
+  assert.doesNotMatch(quiet('ActivityPage.tsx'), /answerLearningQuestion/)
+  assert.match(quiet('FitQuestions.tsx'), /answerLearningQuestion\(/)
+  assert.match(quiet('needs.ts'), /const FIT_KINDS = new Set\(\['learning_question', 'triage_uncertain'\]\)/)
 })
 
 test('Home reads the projection (and records the visit); Activity and the top bar read without side effects', () => {
   assert.match(quiet('HomePage.tsx'), /homeRead\.read\('home', \(\) => getHome\(\),/, 'Home records the visit (getHome() with record_view), once per load')
-  assert.match(quiet('ActivityPage.tsx'), /getHome\(false\)/, 'Activity never records a Home visit')
+  assert.doesNotMatch(quiet('ActivityPage.tsx'), /getHome/, 'Activity never records a Home visit (it reads only the log)')
   const shell = quiet('QuietShell.tsx')
   assert.doesNotMatch(shell, /getHome\(/)
   assert.match(shell, /countRead\.read\('home:counts', getHomeCounts,/)
@@ -87,7 +89,7 @@ test('Home reads the projection (and records the visit); Activity and the top ba
 
 test('Patients is patient-oriented with honest filters; the referral detail keeps its structure', () => {
   const list = quiet('PatientsPage.tsx')
-  for (const text of ['quiet-filters', 'Your move · ', 'Waiting on others · ', 'Seen recently', 'scheduling isn’t connected to Lamina yet', 'Charts stay in your EHR']) assert.ok(list.includes(text), text)
+  for (const text of ['calm-tabs-local', "'Your move'", "'Waiting on others'", "'Closed'", 'Lamina doesn’t show them as booked', 'charts stay in your EHR']) assert.ok(list.includes(text), text)
   assert.ok(!list.includes('Previous care'), 'accepted referrals are not presented as previous care')
   assert.ok(!list.includes('Coming up'), 'no bookings exist to show')
   assert.match(list, /lead\.phase\?\.label/, 'the shared status words')

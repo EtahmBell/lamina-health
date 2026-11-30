@@ -271,3 +271,160 @@ suggestion (a new audited flow, beyond "keep the existing logic"); the physician
 merge button on the record page (merging is an existing staff-and-physician permission); the
 conversation has no evidence/source block for plain status answers (mockup 5); the patient record
 page keeps its older single-column layout; one Save per setting on the security page.
+
+## Calm pass (branch `ux-calm`)
+
+Target: `design_references/calm_mockups/` (seven artboards + README), replacing `new_mockups/` as the
+comparator. Why: in the browser the rehaul was too big, too dense and too much at once — a large chat box on
+every page, eight three-line items on Home, long lists, and the old typography lost. The goal is calm: the
+same information, not all at once. **Nothing is removed; everything is at most one click away.**
+
+### What changed, by part
+
+**A. Typography and identity.** The old app's type is written down once, in `frontend/src/quiet/tokens.css`,
+measured from `main` (same font files): Newsreader for headings (40 px / 400 / 1.15 / −.01em; 32 px on
+phones), the narrative sentence (23 px / 1.5; 20 px on phones), patient names (.95rem, rendered 500), both
+chat inputs and the agent's answers (16 px / 1.5); Inter for nav and body (14 px), details (12.5 px / 1.45),
+labels (12 px / 600 / .1em uppercase) and buttons (13 px). The top bar has the old cropped logo mark and the
+letter-spaced uppercase **LAMINA** wordmark (1.45rem, .085em). `quiet/calm.css` uses only these tokens (a
+test fails if a raw font family appears there).
+
+**B. The shell.** One small pill-shaped **ask bar** at the bottom of every page (Home, Patients, Activity,
+referral and patient pages), in the layout's flow (the page column scrolls above it; it never covers
+content), with a serif placeholder and a send button. The big AskBox, the scroll-docked bar and the page
+chips are gone. Sending opens the **conversation panel**: the one Lamina thread, 440 px on the right; the page
+column shrinks and shifts left (width transition, 380 ms ease-out); the bar hides while it's open (the panel
+has its own serif input); Escape or × closes it and the bar returns. Answers stay short (one or two
+paragraphs); the facts behind them fold behind "Based on N sources" (a list answer shows five lines, then
+"Show N more"). The empty panel holds the suggestion chips and "Recent questions". On a referral or patient
+page the bar asks about that patient by default ("About Vega ×", one click to ask in general). `/me/ask`
+stays as a deep link (full answers, the evidence aside). Phones: the panel is a full-screen sheet that slides
+up. No right-hand rail anywhere.
+
+**C. Home.** Greeting, one narrative sentence ("Eight things are waiting for you. Start with Ruth Abernathy:
+your correction differs from a newer rule."), then **Needs you**: at most three plain rows (hairline
+dividers, no card), each a serif name and one short reason, an outlined **Later** and one filled action;
+"See all N" on the right of the heading; one **Also waiting** line for the rest ("3 fit questions, 1 more
+decision and a suggestion for your agent"), each phrase opening its pop-up. **Fit questions** (learning
+questions and "I'm not sure about X's referral" triage questions) are always one entry, answered one at a
+time in a pop-up with progress dashes, "Question n of N", the patient line, the question and why it's asked;
+learning questions use their answer endpoint (Yes → confirmed rule, No, It depends + a note); a referral
+question has no structured answer, so it falls back to a short note sent to the agent as an unconfirmed
+suggestion (plus "Open the referral to decide"); "Skip for now" leaves it on Home; it ends with "All
+answered". **See all** is a pop-up over Home grouped by kind with counts (physician: your decisions, fit
+questions, messages and paperwork, your agent; staff: referrals to check, requests to send, replies to verify,
+possible duplicates, tell the referring office, received documents), each item with the same Later and action
+pills. **Moving without you** is one paragraph (with staff / the referring office / the physician, today's
+replies, requests prepared for staff to send) + "See activity". The footer gives the agent's mode ("Your agent
+is in shadow mode: it recommends, you decide.") + "How it represents you". Everything fades up on the first
+load only (greeting, narrative, rows 100 ms apart, ~500 ms each), never on a refresh, and not at all under
+`prefers-reduced-motion`. The pop-ups are real dialogs (`quiet/Dialog.tsx`): focus moves in and is trapped,
+Escape closes, focus returns to the opener, `aria-modal` and a label, and the page behind is inert.
+
+**D. Patients.** A plain search field (filters as you type; questions go through the bar), tabs with counts
+— **Your move** (most urgent first), **Waiting on others** ("Nothing for you to do…"), **Closed** (the last two
+weeks by last change, then "Show N older") — and roomy rows: initials, serif name and age, one line of detail,
+the `standing.referral_phase` words on the right, the quiet "Possible duplicate" tag. Ten rows, then "Show
+more". "+ New referral" is a quiet link. A decline or redirect nobody has told the referring office about yet
+stays in Waiting on others. Summaries gain `updated_at` (additive) for Closed's two weeks.
+
+**E. Activity.** One summary sentence counted from today's events in the practice time zone ("Today Lamina
+did nine things, Front desk did three things and you did two things."), four quiet numbers (referrals
+triaged, requests sent, replies received, handed to scheduling), filter pills (All, By Lamina, By people,
+Sent, Received), then **Today** (six lines, "Show all N"), **Yesterday** folded, **Earlier this week** folded.
+Each line: time, what happened · who, and the stage in words with a dot (hollow: prepared or proposed, not
+sent/confirmed; filled: sent, approved, confirmed, a decision; copper: received). Backend: `GET
+/api/me/practice/activity` also returns `summary` (`activity.day_summary`) and each entry's practice-local
+`day`, and covers the whole past week (up to 400 lines). The numbers count completed event types only —
+`missing_information_request_sent` (a draft is never "sent"), `sender_response_received`, `referral_accepted`,
+and distinct triaged referrals (a re-check isn't a second triage). Staff are named by their display name, the
+reader is "you", fax/email channels and the referring office aren't counted as the practice doing things.
+Tests: `tests/test_calm_activity.py` (including the Los Angeles midnight boundary vs UTC, and a held clock).
+
+**F. Staff and phones.** Staff get the same rules: their tasks (checks, duplicate checks, untold declines,
+requests/packets to send, replies to verify, received documents) with the same three-row limit, See all and
+grouping; the narrative is written for them; the agent is "Dr. X's agent". Phones follow mockup 7: the same
+Home, the bar pinned above the tab bar, compact rows with their one action (Later is in See all), the panel
+as a full-screen sheet and the pop-ups as bottom sheets.
+
+**G. Queued fixes.** (24) Two-step setup: "Which will you use?" — step-by-step help for an iPhone's built-in
+Passwords (Camera → "Add verification code" → save in Passwords as "Lamina" → read the code there) and for
+Google/Microsoft Authenticator (store links; + → Scan QR code from inside the app); a Copy button for the
+setup key; on phones an "Add to my authenticator app" `otpauth://` link instead of the QR; after setup, "You're
+set up" says where the code lives next time (the sign-in code screen repeats it). (25) The NPI screen has "I'm
+not a physician, I'm joining my practice's staff": it explains staff join by invitation, how to ask for one
+(with a message to copy) and never asks for an NPI (pilot only; nothing kept in browser storage). (26) The
+practice time zone moved to Profile & practice → Practice; the referral page, Intake, Your agent and the
+readiness pages format dates in it. (27) `.gitignore`: `.tmp/` and `*.log`.
+
+Small copy fix met on the way: the assistant's list answer said "1 referral are waiting on information";
+it now agrees in number.
+
+### Where moved items went (nothing removed)
+
+| Before (rehaul) | Now |
+|---|---|
+| Big ask box under each heading, scroll-docked bar, page chips | One ask bar at the bottom of every page; chips in the panel's empty state |
+| Sending opened `/me/ask` | The conversation panel; `/me/ask` remains a deep link |
+| Home rail: Continue (recent questions) | Panel empty state: Recent questions |
+| Home rail: Your patients | Patients → Your move |
+| Home rail: Your agent | Home footer: the agent's mode + How it represents you |
+| Home: While you were away | Activity → Today / Yesterday (Home: "See activity") |
+| Home: every Needs-you row | Three rows + Also waiting + See all |
+| Activity Inbox (drafts, replies, offices to tell, received documents) | Home (everything waiting on the reader, once); the badge moved from Activity to Home |
+| Activity rail: today's question | Home → fit-questions pop-up |
+| Activity rail: learned this week, agent pages, Test your agent, Intake | Activity footer links; Intake also in the avatar menu |
+| Activity phone tabs Inbox / Agent log / Your agent | One Activity page |
+| Patients rail: Your move count, Recently viewed | The Your move tab's count; Recently viewed under the search field when it's focused |
+| Patients filters All / Needs you / Waiting / Seen recently | Tabs Your move / Waiting on others / Closed, search across all |
+| Top-bar search icon | Patients' search field |
+| Time zone under Sign-in & security | Profile & practice → Practice |
+
+### Calm budgets (checked on every screen)
+
+- Above the fold on Home: at most 3 Needs-you rows plus one summary line.
+- At most two lines per list row; at most one filled button per row.
+- One centred column on every page (720 px Home, 760 px Patients and Activity); no right rail.
+- At most one input at the bottom of a page (the ask bar); Patients' search sits in the page.
+- Nothing that was available before is gone (table above).
+
+### Review (three rounds, `ui-review/calm-round-1..3`, brief `ui-review/calm-review-brief.md`)
+
+Five reviewers (physician, coordinator/front desk, product designer, accessibility, and a tired physician at
+6 pm glancing for 10 seconds), one independent reviewer agent scoring all five in character, fresh each
+round. Rubric (1–10): purpose, calm & density, next step, truthfulness, fidelity, accessibility, responsive.
+Captures: physician and staff, 1440 / 1280 / 390, Home, panel open, See all, fit questions mid-flow, each
+Patients tab, Activity with Yesterday expanded, a referral page with the panel, an empty practice, and
+first-load fade frames.
+
+| Reviewer (mean of 7) | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Physician | 6.7 | 7.4 | 7.6 |
+| Coordinator / front desk | 6.9 | 7.4 | 7.6 |
+| Product designer | 6.6 | 7.3 | 7.4 |
+| Accessibility | 6.6 | 7.3 | 7.3 |
+| Tired physician, 6 pm | 6.3 | 7.6 | 7.6 |
+
+The stop condition (every reviewer ≥ 7.5, no budget broken) was **not** met: after the three allowed
+rounds the designer (7.4) and accessibility (7.3) means are just under, and the two-lines-per-row budget
+fails narrowly on phones. Round 1 fixed: patient decisions before agent notes; grouped See all; fit quick
+answers; "You" in Activity; outlined disabled buttons; phone Patients rows. Round 2 fixed: Activity's
+sentence accounts for every line ("… N more came in from outside"); plain-words agent notes; the duplicate
+tag inline; two-line phone Activity rows; equal fit answers; one loading line. After round 3 (not
+re-scored): a 12 px duplicate tag; status segments that don't split mid-phrase.
+
+### Still open
+
+- The referral page and patient record keep their structure (two cards, history order) — a later run has
+  its own mockup; they fail the one-column budget until then.
+- Phone rows can still run to three lines when a compound status ("Fit question for you · request drafted
+  for staff") or a long action wraps; reasons on phone Home / See all are cut with an ellipsis (full text in
+  a title, not reachable by touch).
+- The panel's list answers count from the assistant's own query ("1 referral is waiting on information" =
+  requests out), while Home's "Moving without you" counts the Home projection ("two waiting on the referring
+  office"); the wording should make the difference plain, or share one source.
+- "Later" on phone Home rows is reachable only through See all (mockup 7 rows have no buttons).
+- The first-load fade runs ~1 s for three rows (budget was ~500 ms per element, 100 ms apart).
+- The phone logo crop shows a faint square on some displays; Activity repeats several same-minute events for
+  one patient (truthful, could be grouped).
+- Previously committed `*.log` files stay tracked; the new `.gitignore` lines only stop new ones.

@@ -5,12 +5,13 @@ import { ClaimShell, signInPath, signUpPath } from './Claim.tsx'
 import { greetingPrefix, timeAwareGreeting } from './greeting.ts'
 import { LaminaMark } from './LaminaMark.tsx'
 import { PhysicianOnboardingPage } from './Onboarding.tsx'
-import { AccessEndedPage, IdleWarning, JoinPracticePage, MfaPage, PilotSignInPage, PilotSignUpPage, SecuritySection, signInWithReason, useIdleSignOut } from './PilotAccess.tsx'
+import { AccessEndedPage, IdleWarning, JoinPracticePage, MfaPage, PilotSignInPage, PilotSignUpPage, PracticeTimeZone, SecuritySection, signInWithReason, useIdleSignOut } from './PilotAccess.tsx'
 import { AgentPage, MetricsPage, PublicSettingsPage } from './PilotAgent.tsx'
 import { IntakePage, PatientPage } from './PilotIntake.tsx'
 import { NetworkPage } from './PilotNetwork.tsx'
 import { ActivityPage } from './quiet/ActivityPage.tsx'
-import { AskBox } from './quiet/AskLamina.tsx'
+import { AskScopeFor } from './quiet/AskLamina.tsx'
+import { clockLabel, dateLabel, dayIn, fullDateLabel, shortDateTimeLabel } from './quiet/dates.ts'
 import { ConversationPage } from './quiet/ConversationPage.tsx'
 import { HomePage } from './quiet/HomePage.tsx'
 import { PatientsPage } from './quiet/PatientsPage.tsx'
@@ -30,14 +31,12 @@ type Navigate = (path: string) => void
 
 const errorText = (err: unknown, fallback: string) =>
   pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
-const formatDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
-const formatDateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+// Calm pass: dates in the PRACTICE's time zone (quiet/dates.ts), like Home, Patients and Activity.
+const formatDate = (iso: string | null | undefined) => iso ? fullDateLabel(iso) : '—'
+const formatDateTime = (iso: string) => shortDateTimeLabel(iso)
 const logTime = (iso: string | undefined) => {
   if (!iso) return 'Earlier'
-  const date = new Date(iso)
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return dayIn(new Date(iso)) === dayIn(new Date()) ? clockLabel(iso) : dateLabel(iso)
 }
 
 /* ------------------------------------------------------------------- app */
@@ -570,9 +569,8 @@ function ReferralDetailPage({ id, status, navigate }: { id: string; status: Pilo
       <p className="pilot-episode-note">Received referral · patient details as recorded on this referral, not a full patient record{referral.patient_id && <> · <button className="text-button" onClick={() => navigate(pilotPaths.patient(referral.patient_id ?? ''))}>Patient record</button></>}</p></div></header>
     <p className="patient-current-issue"><span className="section-label">Reason for referral</span>{referral.reason}</p>
     <hr className="patient-header-divider" />
-    {/* UX rehaul: ask about this patient by default (one click to ask in general). */}
-    <AskBox page="referral" navigate={navigate} label={`Ask about ${referral.patient.name}`}
-      placeholder={`e.g. Why this recommendation? What’s missing?`} dockPlaceholder={`Ask about ${referral.patient.name}…`}
+    {/* Calm pass: the one ask bar (bottom of the page) asks about this patient by default; one click asks in general. */}
+    <AskScopeFor page="referral" placeholder={`Ask about ${referral.patient.name.split(/[\s,]+/)[0]}…`}
       subject={{ referralId: referral.id, patientName: referral.patient.name, referralType: referral.referral_type }}
       chips={closed ? ['Summarize what happened.', 'Why this recommendation?']
         : (openRequests.length === 0 && missingItems.length > 0) ? ['What’s missing for this referral?', 'Why this recommendation?', 'Prepare a request for the missing information.']
@@ -864,6 +862,7 @@ function ProfilePage({ status, reload, navigate }: { status: PilotStatus; reload
           <div><dt>Referral contact</dt><dd>{practice.contact_email ?? '—'}</dd></div>
           <div><dt>Website</dt><dd>{practice.website ?? '—'}</dd></div>
         </dl>}
+      <PracticeTimeZone status={status} onSettingsChanged={reload} />
     </section>
 
     {physician && identity && <section className="profile-section-v2">

@@ -85,6 +85,18 @@ export const referralPath = (id: string) => `/me/referrals/${encodeURIComponent(
 /** The referral's next-step card (status, heading, notes, actions). */
 export const nextStep = (page: Page) => page.locator('.next-step-card')
 
+/** Calm pass: Home shows three rows; "See all N" lists everything waiting on the reader, grouped. */
+export async function seeAll(page: Page) {
+  await page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^See all \d+/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Everything waiting for you' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+/** Calm pass: the one ask bar at the bottom of every page (it hides while the panel is open). */
+export const askBar = (page: Page) => page.getByRole('form', { name: 'Ask Lamina' })
+export const conversationPanel = (page: Page) => page.getByRole('complementary', { name: 'Conversation with Lamina' })
+
 /** Attribution must always name someone. */
 export async function expectNamedAttribution(page: Page): Promise<void> {
   const text = await page.locator('main').innerText()

@@ -5,6 +5,8 @@ test('two practices never see each other’s referrals', async ({ as, seed }) =>
   for (const actor of ['physician', 'staff'] as const) {
     const page = await as(actor)
     await page.goto('/me/patients')
+    // Calm pass: Patients opens on "Your move"; the search looks across every tab.
+    await page.getByLabel('Find a patient').fill('E2E')
     await expect(page.locator('main')).toContainText('Vega Verify-E2E')
     await expect(page.locator('main')).not.toContainText('Ito Isolated-E2E')
     await expect(page.locator('main')).not.toContainText(seed.practice_b.name)
@@ -14,6 +16,7 @@ test('two practices never see each other’s referrals', async ({ as, seed }) =>
   }
   const other = await as('second_physician')
   await other.goto('/me/patients')
+  await other.getByLabel('Find a patient').fill('E2E')
   await expect(other.locator('main')).toContainText('Ito Isolated-E2E')
   await expect(other.locator('main')).not.toContainText('Vega Verify-E2E')
   await other.goto(referralPath(seed.referrals.verify))

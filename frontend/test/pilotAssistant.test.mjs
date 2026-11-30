@@ -15,15 +15,16 @@ const api = source('pilotApi.ts')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 
 test('the conversation talks to the assistant endpoint, not the teaching endpoint', () => {
-  const convo = quiet('ConversationPage.tsx')
-  assert.match(convo, /sendAssistantMessage\(textValue, about\?\.referralId \?\? null, page\)/)
-  assert.doesNotMatch(convo, /teachAgent/, 'ordinary chat is never sent straight to teaching')
+  // Calm pass: the panel and the /me/ask deep link share one thread (quiet/conversation.tsx).
+  const convo = quiet('conversation.tsx')
+  assert.match(convo, /sendAssistantMessage\(text, about\?\.referralId \?\? null, page\)/)
+  assert.doesNotMatch(convo + quiet('ConversationPanel.tsx') + quiet('ConversationPage.tsx'), /teachAgent/, 'ordinary chat is never sent straight to teaching')
   assert.match(convo, /getAssistant\(\)\.then/, 'history comes from the server')
   assert.match(api, /'\/api\/me\/practice\/assistant\/messages'/)
 })
 
 test('cards only act on a human click, through existing endpoints', () => {
-  const convo = quiet('ConversationPage.tsx')
+  const convo = quiet('conversation.tsx')
   const action = slice(convo, 'function ActionCard', 'function ProposalCard')
   assert.match(action, /requestInformation\(execute\.referral_id, execute\.items, ''\)/)
   assert.match(action, /escalateReferral\(execute\.referral_id, ''\)/)
@@ -33,7 +34,7 @@ test('cards only act on a human click, through existing endpoints', () => {
   }
   assert.match(action, /onClick=\{\(\) => void run\(\)\}/)
   // A proposed change is confirmed only by the physician's click (the existing proposal flow).
-  const proposal = slice(convo, 'function ProposalCard', 'const sourceOf')
+  const proposal = slice(convo, 'function ProposalCard', 'export function FollowUp')
   assert.match(proposal, /onClick=\{\(\) => void decide\(true\)\}/)
   assert.doesNotMatch(convo, /useEffect\([^)]*(run|decide)\(/)
   assert.doesNotMatch(convo, /decideReferral|sendInformationRequest/)
@@ -117,7 +118,8 @@ test('cards render the backend state; resolved cards offer no action and history
 
 test('the referral page asks about this patient by default, through the one conversation', () => {
   const detail = slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile')
-  assert.match(detail, /<AskBox page="referral" navigate=\{navigate\}/)
+  // Calm pass: the one ask bar (in the shell) asks about this patient while the page is open.
+  assert.match(detail, /<AskScopeFor page="referral"/)
   assert.match(detail, /subject=\{\{ referralId: referral\.id, patientName: referral\.patient\.name, referralType: referral\.referral_type \}\}/)
   // Suggestions follow the referral's state: closed referrals don't offer "what's missing".
   assert.match(detail, /chips=\{closed \? \['Summarize what happened\.', 'Why this recommendation\?'\]/)

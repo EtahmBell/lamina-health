@@ -66,3 +66,4 @@ line-length = 100
 "tests/test_home_performance.py" = ["F811"]
 "tests/test_status_vocabulary.py" = ["F811"]
 "tests/test_duplicate_flags.py" = ["F811"]
+"tests/test_calm_activity.py" = ["F811"]

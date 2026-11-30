@@ -45,12 +45,13 @@ test('missing-information sending always requires a human click', () => {
   assert.doesNotMatch(pilot, /useEffect\([^)]*sendInformationRequest/, 'never sent from an effect')
 })
 
-test('Home shows Needs you, While you were away and the rail from the server projection only', () => {
+test('Home shows Needs you, Moving without you and the agent’s mode from the server projection only', () => {
+  // Calm pass: no rail; "While you were away" is Activity's Today/Yesterday (linked as "See activity").
   const home = quiet('HomePage.tsx')
-  for (const title of ['Needs you', 'While you were away', 'Continue', 'Your patients']) assert.ok(home.includes(title), title)
+  for (const title of ['Needs you', 'Moving without you', 'See all', 'See activity', 'How it represents you']) assert.ok(home.includes(title), title)
   assert.match(home, /getHome\(\)/)
-  assert.match(home, /narrative\.lead/, 'the sentence is the server’s, built from the same list')
-  assert.match(home, /\(item\.place \?\? 'home'\) === 'home'/, 'only Home items; inbox items live in Activity')
+  assert.match(home, /narrativeOf\(calm, voice\)/, 'the sentence is built from the same list the page shows')
+  assert.match(home, /waitingItems\(home, setupItem\)/, 'everything waiting on the reader (Home and the old inbox) is listed here, once')
   assert.match(pilot, /case 'home': return gate\('home'/)
 })
 

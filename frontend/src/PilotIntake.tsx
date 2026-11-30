@@ -13,14 +13,15 @@ import {
 } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
-import { AskBox } from './quiet/AskLamina.tsx'
-import { birthDateLabel, whenLabel } from './quiet/dates.ts'
+import { AskScopeFor } from './quiet/AskLamina.tsx'
+import { birthDateLabel, shortDateTimeLabel, whenLabel } from './quiet/dates.ts'
 
 type Navigate = (path: string) => void
 type View = 'open' | 'routed' | 'dismissed'
 const errorText = (err: unknown, fallback: string) =>
   pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+// Calm pass: in the practice's time zone, like the rest of the shell.
+const when = (iso: string) => shortDateTimeLabel(iso)
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,image/png,image/jpeg,image/tiff'
 
 /** Run 3: the staff Intake inbox. Every received document -- upload, fax, email -- waits here until
@@ -355,8 +356,8 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
     <h1>{patient.name}</h1>
     <p className="muted-note">{[patient.date_of_birth && `Born ${birthDateLabel(patient.date_of_birth)}`, patient.mrn && `MRN ${patient.mrn}`, patient.phone_last4 && `phone ending ${patient.phone_last4}`].filter(Boolean).join(' · ') || 'No date of birth recorded'}</p>
     {patient.merged_into_id && <p className="pilot-intake-outcome" role="status">This record was merged into another. <button className="text-button" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record →</button></p>}
-    {status && <AskBox page="patient" navigate={navigate} label={`Ask about ${patient.name}`} placeholder={`e.g. What’s still missing for ${patient.name}?`}
-      dockPlaceholder={`Ask about ${patient.name}…`} chips={[`Summarize ${patient.name}’s referrals.`, `What’s still missing for ${patient.name}?`]}
+    {status && <AskScopeFor page="patient" placeholder={`Ask about ${patient.name.split(/[\s,]+/)[0]}…`}
+      chips={[`Summarize ${patient.name}’s referrals.`, `What’s still missing for ${patient.name}?`]}
       subject={(() => { const open = detail.referrals.find((item) => !['accepted', 'redirected', 'declined'].includes(item.status)) ?? detail.referrals[0]
         return open ? { referralId: open.id, patientName: patient.name, referralType: open.referral_type } : null })()} />}
     <section className="clinical-block"><h3>Referrals</h3>

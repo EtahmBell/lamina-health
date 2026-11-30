@@ -323,6 +323,33 @@ def step(name: str) -> None:
             # the screenshot run, which captures both states, once per viewport).
             db.execute("UPDATE agent_lifecycle SET state = 'initializing', setup_json = ?, shadow_at = NULL "
                        "WHERE practice_id = ?", (json.dumps({"stages": {}}), state["practice_b"]["id"]))
+        elif name == "yesterday-activity":
+            # Screens only (calm pass): Activity's "Yesterday" and "Earlier this week" need events
+            # from earlier days, and every seeded event is created "now". Appends a few dated copies
+            # of real event types for seeded practice A referrals (append-only: INSERT, never UPDATE).
+            from datetime import UTC, datetime, timedelta
+            a = state["practice_a"]["id"]
+            refs = state["referrals"]
+            staff = f"user:{users['staff']}"
+            from backend.pilot import clock
+            zone = clock.practice_zone({"time_zone": "America/Los_Angeles"})  # the seeded practices' zone
+            day = datetime.now(zone).replace(hour=9, minute=0, second=0, microsecond=0)  # 9 am, the practice's day
+            rows = [
+                (1, 0, "referral_triaged", refs["verify"], "agent:triage", "automatic"),
+                (1, 2, "missing_information_request_sent", refs["verify"], staff, "human"),
+                (1, 4, "sender_response_received", refs["still_open"], "sender:e2e", "automatic"),
+                (1, 5, "referral_triaged", refs["ready"], "agent:triage", "automatic"),
+                (3, 1, "referral_triaged", refs["flag"], "agent:triage", "automatic"),
+                (3, 3, "referral_marked_ready", refs["flag"], staff, "human"),
+            ]
+            if db.execute("SELECT 1 FROM pilot_events WHERE practice_id = ? AND metadata_json LIKE ? LIMIT 1",
+                          (a, '%e2e_backdated%')).fetchone():
+                rows = []  # already added (the screenshot run replays this step once per viewport)
+            for days, hours, event_type, referral_id, actor, autonomy in rows:
+                at = (day - timedelta(days=days) + timedelta(hours=hours)).astimezone(UTC).isoformat(timespec="seconds")
+                db.execute("INSERT INTO pilot_events (event_type, practice_id, owner_scope_id, referral_id, actor, autonomy, "
+                           "metadata_json, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
+                           (event_type, a, referral_id, actor, autonomy, json.dumps({"e2e_backdated": True}), at))
         else:
             sys.exit(f"Unknown step: {name}")
     print(f"step {name}: done")

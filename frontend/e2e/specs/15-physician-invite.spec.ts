@@ -39,7 +39,10 @@ test('second physician: invited, accepts, sets up MFA, confirms their own NPI, t
   await page.getByRole('button', { name: /your agent, network, profile and settings/ }).click()
   await expect(page.getByRole('menuitem', { name: 'Your agent' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByText('Pilot · Physician')).toBeVisible()
+  // Calm pass: the role is in the avatar menu (the header shows only the mark, the three pages and the avatar).
+  await page.getByRole('button', { name: /your agent, network, profile and settings/ }).click()
+  await expect(page.getByRole('menu')).toContainText('· Physician')
+  await page.keyboard.press('Escape')
   // Their own agent and lifecycle: not the admin's agent (which is already in shadow mode).
   await page.goto('/me/agent')
   const own = page.getByRole('region', { name: 'Agent setup' })

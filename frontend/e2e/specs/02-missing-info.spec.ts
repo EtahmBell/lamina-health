@@ -1,6 +1,6 @@
 /* Missing information: staff request → the referring office replies (unauthenticated) →
  * staff open the Home "Verify" item, which lands on Verify as the primary action. */
-import { expect, nextStep, openReferral, test } from '../support/fixtures.ts'
+import { expect, nextStep, openReferral, seeAll, test } from '../support/fixtures.ts'
 
 test('request → sender reply → staff Verify from Home', async ({ as, seed }) => {
   const staff = await as('staff')
@@ -25,8 +25,9 @@ test('request → sender reply → staff Verify from Home', async ({ as, seed })
 
   // UX rehaul: a reply to verify is a communication, so it is in the Activity inbox (once), and it
   // lands on the referral with Verify as THE next step and primary action.
-  await staff.goto('/me/activity')
-  await staff.getByRole('button', { name: 'Verify: Verify what the referring office sent for Vega Verify-E2E', exact: true }).click()
+  // Calm pass: everything waiting on staff is on Home (the rehaul's Activity inbox moved there); See all lists it.
+  await staff.goto('/me/home')
+  await (await seeAll(staff)).getByRole('button', { name: 'Verify: Vega Verify-E2E', exact: true }).click()
   await expect(staff).toHaveURL(new RegExp(`/me/referrals/${seed.referrals.verify}`))
   await expect(nextStep(staff).getByRole('heading', { level: 3 })).toHaveText('Verify what the referring office sent')
   const verify = nextStep(staff).getByRole('button', { name: 'Verify Recent TSH' })

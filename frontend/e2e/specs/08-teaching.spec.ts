@@ -1,5 +1,5 @@
 /* Staff teaching becomes a pending suggestion the physician sees; staff can't confirm it. */
-import { expect, test } from '../support/fixtures.ts'
+import { expect, seeAll, test } from '../support/fixtures.ts'
 
 test('a staff suggestion is pending for the physician', async ({ as, seed }) => {
   const doctor = seed.practice_a.physician_name
@@ -16,9 +16,9 @@ test('a staff suggestion is pending for the physician', async ({ as, seed }) => 
 
   const physician = await as('physician')
   await physician.goto('/me/home')
-  // UX rehaul: the narrative counts the Home list; the suggestion is one of its Needs-you rows.
-  await expect(physician.locator('main')).toContainText(/(One thing needs|\w+ things need) you today\./)
-  await expect(physician.getByRole('region', { name: 'Needs you' }).getByText(`${staffLabel} suggested something for your agent`)).toBeVisible()
+  // Calm pass: the narrative counts everything waiting; the suggestion is listed under "Your agent" in See all.
+  await expect(physician.locator('main')).toContainText(/(One thing is|\w+ things are) waiting for you\./)
+  await expect((await seeAll(physician)).getByText(`${staffLabel} suggested something for your agent`)).toBeVisible()
   await physician.goto('/me/agent?tab=teach')
   const physicianCard = physician.locator('[id^="proposal-"]', { hasText: 'vitamin D' })
   await expect(physicianCard).toContainText('Staff suggestion')

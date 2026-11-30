@@ -8,7 +8,8 @@ const read = (path) => readFileSync(path, 'utf8').replaceAll(String.fromCharCode
 test('a patient row carries a quiet "Possible duplicate" marker from the same suggestion as the record', () => {
   const patients = read('src/quiet/PatientsPage.tsx')
   assert.match(patients, /const duplicate = lead\.possible_duplicate/)
-  assert.match(patients, /\{duplicate && <span className="quiet-flag"[^>]*>Possible duplicate<\/span>\}/, 'text in the row (part of its accessible name), not colour alone')
+  assert.match(patients, /\{duplicate && <DuplicateTag reasons=\{duplicate\.reasons\} \/>\}/)
+  assert.match(patients, /<span className=\{`calm-tag \$\{phone \? 'calm-only-phone' : 'calm-only-wide'\}`\}[^>]*>Possible duplicate<\/span>/, 'text in the row (part of its accessible name), not colour alone')
   assert.match(patients, /nothing is merged automatically/)
   assert.match(read('src/pilotApi.ts'), /possible_duplicate\?: \{ strength: 'strong' \| 'possible'; count: number; reasons: string\[\]; with: string\[\] \} \| null/)
 })

@@ -15,28 +15,33 @@ const home = quiet('HomePage.tsx')
 const patients = quiet('PatientsPage.tsx')
 const activity = quiet('ActivityPage.tsx')
 const convo = quiet('ConversationPage.tsx')
+const thread = quiet('conversation.tsx')
+const calmCss = quiet('calm.css')
 const pilot = read('../src/Pilot.tsx')
 const styles = read('../src/styles.css')
 const banner = read('../src/SyntheticDeploymentBanner.tsx')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 const quietCss = slice(styles, 'UX rehaul — the "quiet agent" design')
 
-test('tokens: the README palette, scoped to the pilot shell; copper only as a token for the mark', () => {
+test('tokens: the README palette, scoped to the pilot shell; copper only for the mark and the "received" dot', () => {
   for (const token of ['--q-ground: #f6f4ef', '--q-surface: #ffffff', '--q-surface-2: #fbfaf7', '--q-ink: #1c2430', '--q-muted: #5a6270',
     '--q-body: #3e4652', '--q-slate: #34475b', '--q-tint: #e8ecf0', '--q-border: #e4e0d8', '--q-border-strong: #dad5cb', '--q-copper: #a5553a']) {
     assert.ok(quietCss.includes(token), token)
   }
-  assert.doesNotMatch(quietCss.replace('--q-copper: #a5553a', ''), /var\(--q-copper\)|#a5553a|#b66a45/, 'no copper fills or text in the quiet design')
+  assert.doesNotMatch(quietCss.replace('--q-copper: #a5553a', ''), /var\(--q-copper\)|#a5553a|#b66a45/, 'no copper fills or text in the rehaul layer')
+  // Calm pass (README "Stage dots"): copper is a tiny accent, the received dot only.
+  const copper = calmCss.replace(/--q-copper: #a5553a;/g, '').match(/[^\n]*var\(--q-copper\)[^\n]*/g) ?? []
+  assert.deepEqual(copper, ['.calm-dot.received { background: var(--q-copper); }'])
   assert.match(quietCss, /\.quiet \.status-label, \.quiet \.status-label\.warning, \.quiet \.status-label\.success \{[^}]*background: var\(--q-tint\); color: var\(--q-slate\)/, 'status pills are slate')
-  assert.match(quietCss, /font-family: Newsreader/)
 })
 
-test('shell: three destinations, an Activity badge read without side effects, search and the avatar menu', () => {
-  assert.match(shell, /<nav className="quiet-nav" aria-label="Primary">/)
-  assert.match(shell, /<nav className="quiet-tabs" aria-label="Primary">/, 'phones: a bottom tab bar with the same three')
+test('shell: three destinations, a Home badge read without side effects, and the avatar menu', () => {
+  assert.match(shell, /<nav className="calm-nav" aria-label="Primary">/)
+  assert.match(shell, /<nav className="calm-tabs" aria-label="Primary">/, 'phones: a bottom tab bar with the same three')
   assert.match(shell, /aria-label=\{`\$\{count\} waiting on you`\}/)
+  assert.match(shell, /const count = item\.id === 'home' && !current && waiting \? waiting : 0/, 'the badge is on Home, where everything waiting now lives')
   assert.match(shell, /countRead\.read\('home:counts', getHomeCounts,/)
-  assert.match(shell, /aria-label="Find a patient"/)
+  assert.match(shell, /\{ label: 'Received documents \(Intake\)', path: pilotPaths\.intake \}/, 'Intake stays one click away (avatar menu)')
   assert.match(shell, /aria-haspopup="menu" aria-expanded=\{open\}/)
   assert.match(shell, /if \(event\.key === 'Escape'\) \{ setOpen\(false\); button\.current\?\.focus\(\) \}/)
   // No sidebar any more.
@@ -50,14 +55,15 @@ test('the synthetic notice sits quietly in the top bar, shown once, never over c
   assert.match(quietCss, /\.quiet-bar \{ position: sticky;/)
 })
 
-test('Ask Lamina: a large box per page, a slim docked bar once scrolled past, always pinned on phones', () => {
-  assert.match(ask, /new IntersectionObserver\(\(\[entry\]\) => setDocked\(!entry\.isIntersecting && entry\.boundingClientRect\.top < 0\)/)
-  assert.match(ask, /chips\.slice\(0, 3\)/, 'at most three suggestions')
-  assert.match(quietCss, /\.quiet-body \{ padding-bottom: 96px; \}/, 'the docked bar never covers the end of a page')
-  assert.match(quietCss, /@media \(max-width: 760px\) \{[\s\S]*\.quiet-ask \{ display: none; \}[\s\S]*\.quiet-dock:not\(\.visible\) \.quiet-dock-bar \{ visibility: visible; \}/)
-  for (const page of [home, patients, activity]) assert.match(page, /<AskBox page="/)
-  assert.match(pilot, /<AskBox page="referral"/)
-  assert.match(read('../src/PilotIntake.tsx'), /<AskBox page="patient"/)
+test('Ask Lamina: one small bar at the bottom of every page, in the layout flow; no big box, no docked bar, no chips on pages', () => {
+  assert.doesNotMatch(ask, /IntersectionObserver|AskBox|DockedAsk/)
+  assert.match(shell, /\{showBar && <AskBar onAsk=\{ask\}/)
+  assert.match(ask, /<form className="calm-askbar" onSubmit=\{submit\} aria-label="Ask Lamina">/)
+  assert.match(calmCss, /\.calm-askbar input, \.calm-followup input \{[^}]*font-family: var\(--t-serif\)/, 'a serif placeholder')
+  for (const page of [home, patients, activity]) assert.doesNotMatch(page, /<AskBox|quiet-chips|calm-chips/)
+  assert.match(quiet('ConversationPanel.tsx'), /calm-chips/, 'chips only in the panel’s empty state')
+  assert.match(pilot, /<AskScopeFor page="referral"/)
+  assert.match(read('../src/PilotIntake.tsx'), /<AskScopeFor page="patient"/)
 })
 
 test('one thread: the text is handed over in memory (never the URL), taken once, and records its page', () => {
@@ -66,34 +72,36 @@ test('one thread: the text is handed over in memory (never the URL), taken once,
   assert.equal(takePendingAsk(), null, 'taken exactly once')
   assert.doesNotMatch(ask, /navigate\(`\$\{pilotPaths\.ask\}\?/, 'no question text in the URL')
   assert.equal(PAGE_LABELS.patients, 'Patients')
-  assert.match(convo, /Looking at: \{contextOf\(turn\)\}/)
+  assert.match(thread, /Looking at: \{contextOf\(turn\)\}/)
 })
 
-test('find or ask: names and problems filter; questions go to the agent', () => {
+test('Patients search is a plain filter; questions go through the ask bar', () => {
   assert.equal(looksLikeQuestion('Vega'), false)
-  assert.equal(looksLikeQuestion('thyroid nodule'), false)
   assert.equal(looksLikeQuestion('who is waiting on information?'), true)
-  assert.equal(looksLikeQuestion('Which referrals need checking'), true)
-  assert.match(patients, /onFilter=\{setQuery\} isQuestion=\{looksLikeQuestion\}/)
+  assert.match(patients, /<input id=\{findId\} ref=\{find\} type="search" value=\{query\} onChange=\{\(event\) => setQuery\(event\.target\.value\)\}/)
+  assert.doesNotMatch(patients, /isQuestion|askLamina/)
 })
 
-test('Home: the narrative is the server’s; Later only sets a row aside for this visit and keeps it listed', () => {
-  assert.match(home, /narrative\.lead/)
-  assert.match(home, /Set aside for now \(\{setAside\.length\}\) · still needs you/)
+test('Home: the narrative comes from the list it shows; Later sets a row aside for this visit and keeps it listed', () => {
+  assert.match(home, /const story = narrativeOf\(calm, voice\)/)
+  assert.match(home, /\{calm\.setAside\} set aside for later/)
+  assert.match(quiet('SeeAll.tsx'), /\{aside \? 'Bring back' : 'Later'\}/, 'set-aside rows stay in See all')
   assert.doesNotMatch(home, /localStorage|sessionStorage/, 'nothing about patients is stored in the browser')
 })
 
-test('Patients: filters map to the shared phase; no bookings are invented', () => {
-  assert.match(patients, /mine: \(row: PatientRow\) => row\.open && Boolean\(row\.lead\.phase\?\.needs_you\)/)
-  assert.match(patients, /recent: \(row: PatientRow\) => Boolean\(row\.viewedAt && row\.viewedAt >= recentCutoff\)/)
+test('Patients: tabs map to the shared phase; no bookings are invented', () => {
+  const logic = quiet('patients.ts')
+  assert.match(logic, /if \(row\.open\) return row\.lead\.phase\?\.needs_you \? 'mine' : 'others'/)
   assert.match(patients, /lead\.patient_age != null/, 'age only when the server has one')
+  assert.match(patients, /\{shownStatus\}<\/span>/)
+  assert.doesNotMatch(patients, /booked in Lamina|Scheduled/)
 })
 
-test('Activity: inbox and log; stages only from the server; people named; physician-only question', () => {
-  assert.match(activity, /\.filter\(\(item\) => item\.place === 'inbox'\), \.\.\.\(home\?\.prepared \?\? \[\]\)/)
-  assert.match(activity, /\{entry\.stage && <StagePill label=\{entry\.stage\} \/>\}/, 'a person’s decision has no stage pill; the "by" line names them')
-  assert.match(activity, /entry\.by_agent \? \(physician \? 'by your agent' : `by \$\{doctor\}’s agent`\) : `by \$\{entry\.actor\}`/)
-  assert.match(activity, /role="tablist" aria-label="Activity sections"/, 'phones: Inbox / Agent log / Your agent')
+test('Activity: the log only; stages only from the server, in words; people named', () => {
+  assert.doesNotMatch(activity, /getHome|place === 'inbox'/, 'the inbox moved to Home')
+  assert.match(activity, /const stage = stageOf\(entry\)/)
+  assert.match(activity, /const who = entry\.by_agent \? 'Lamina' : entry\.by_reader \? 'You' : entry\.actor/)
+  assert.match(activity, /<span className=\{`calm-dot \$\{stage\.dot\}`\} aria-hidden="true" \/>\{stage\.words\}/, 'the dot is never the only signal')
 })
 
 test('conversation: evidence lines cite their source; nothing is claimed beyond what was recorded', () => {

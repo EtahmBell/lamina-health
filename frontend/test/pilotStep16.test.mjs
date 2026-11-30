@@ -75,6 +75,6 @@ test('accepted referrals await scheduling; nothing is shown as scheduled or comp
   assert.equal(sections.closed.length, 2)
   assert.equal(sections.active.length, 1)
   const page = readFileSync(new URL('../src/quiet/PatientsPage.tsx', import.meta.url), 'utf8')
-  assert.match(page, /scheduling isn’t connected to Lamina yet/)
+  assert.match(page, /Accepted referrals are booked in your scheduling system; Lamina doesn’t show them as booked\./)
   assert.match(page, /'Accepted · book in your scheduler'|phase\?\.label/)
 })

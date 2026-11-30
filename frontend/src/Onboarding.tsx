@@ -62,6 +62,9 @@ export function PhysicianOnboardingPage({ navigate, params, onConfirmed, context
   const [searchName, setSearchName] = useState('')
   const [searchLocation, setSearchLocation] = useState('')
   const [searchResults, setSearchResults] = useState<NameSearchResult[] | null>(null)
+  // Pilot only: someone joining their practice's staff is never pushed through the NPI step.
+  // Plain page state: nothing about onboarding is kept in browser storage.
+  const [notPhysician, setNotPhysician] = useState(false)
   const returnHere = npi ? `${ownerOnboardingPath}?npi=${encodeURIComponent(npi)}` : ownerOnboardingPath
 
   const load = () => getOnboardingStatus()
@@ -127,7 +130,13 @@ export function PhysicianOnboardingPage({ navigate, params, onConfirmed, context
 
   if (screen === 'active') return <ClaimShell navigate={navigate}><div className="onboarding-panel"><p className="muted-note">Opening your private workspace…</p></div></ClaimShell>
 
+  if (screen === 'lookup' && notPhysician) return <ClaimShell navigate={navigate}>
+    <StaffJoinHelp email={user.email ?? ''} onBack={() => setNotPhysician(false)} />
+  </ClaimShell>
+
   if (screen === 'lookup') return <ClaimShell navigate={navigate}><div className="onboarding-panel">
+    {onConfirmed && <p className="onboarding-not-physician"><button type="button" className="text-button" onClick={() => setNotPhysician(true)}>
+      I’m not a physician, I’m joining my practice’s staff</button></p>}
     {context}
     <p className="eyebrow">Step 1 · Professional profile</p>
     <h1>Confirm your professional profile</h1>
@@ -199,4 +208,35 @@ export function PhysicianOnboardingPage({ navigate, params, onConfirmed, context
       ? 'This physician workspace is currently disabled. Contact the Lamina team if you believe this is a mistake.'
       : 'This account cannot continue physician onboarding. Contact the Lamina team for help.'}</p>
   </div></ClaimShell>
+}
+
+/* ---- "I'm not a physician" (pilot): staff join through an invitation, never the NPI step ---- */
+/** The message a staff member can send to their practice's Lamina admin (no NPI, no PHI). */
+export function staffInviteRequest(email: string): string {
+  return `Hi, could you invite me to our practice on Lamina as staff? Please use ${email || 'my work email'}. `
+    + 'In Lamina: Profile & practice → Team → Invite someone, choose Staff. Thank you!'
+}
+
+export function StaffJoinHelp({ email, onBack }: { email: string; onBack: () => void }) {
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const message = staffInviteRequest(email)
+  const copy = async () => { try { await navigator.clipboard.writeText(message); setCopied('copied') } catch { setCopied('failed') } }
+  return <div className="onboarding-panel onboarding-staff">
+    <p className="eyebrow">Joining as staff</p>
+    <h1>Staff join through an invitation</h1>
+    <p>You don’t need an NPI. Staff join Lamina through an invitation from their practice, so the practice decides who sees its referrals.</p>
+    <ol className="onboarding-staff-steps">
+      <li>Ask a physician who is your practice’s Lamina admin to invite you: <strong>Profile & practice → Team → Invite someone</strong>, choosing <strong>Staff</strong>.</li>
+      <li>They should use this email address: <strong>{email || 'the one you signed up with'}</strong>. The invitation only works for that address.</li>
+      <li>Open the link in the invitation email while signed in as this account. It’s valid for 7 days and works once.</li>
+    </ol>
+    <p className="muted-note">A message you can send them:</p>
+    <blockquote className="onboarding-staff-message">{message}</blockquote>
+    <div className="onboarding-actions">
+      <button type="button" className="button-primary" onClick={() => void copy()}>{copied === 'copied' ? 'Copied' : 'Copy the message'}</button>
+      <button type="button" className="text-button" onClick={onBack}>I’m a physician after all</button>
+    </div>
+    <p role="status" className="muted-note">{copied === 'copied' ? 'Copied to your clipboard.' : copied === 'failed' ? 'Couldn’t copy; select the message and copy it.' : ''}</p>
+    <p className="muted-note">If your practice isn’t on Lamina yet, a physician there can request pilot access.</p>
+  </div>
 }

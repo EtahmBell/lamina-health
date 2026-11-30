@@ -26,6 +26,8 @@ type Tools = { admin: () => Promise<Page>; newcomer: () => Promise<Invitee>; lea
 type Shot = {
   name: string; actor: Actor | 'newcomer' | 'leaver'; to: (seed: SeedState) => string; ready?: (page: Page) => Promise<void>; before?: () => void; after?: () => void
   mock?: 'loading' | 'error'; mockRoute?: RegExp; act?: (page: Page, tools: Tools) => Promise<void>; prepare?: (page: Page) => Promise<void>; mask?: string[]
+  /** Calm pass: frames (ms after navigation) of the first-load fade, captured before `ready`. */
+  frames?: number[]
 }
 const MASK = ['.pilot-link-field input', '.pilot-setup-key', '.pilot-mfa-secret img']
 let pendingInvite = '' // the join path from the admin's invitation (never printed)
@@ -112,6 +114,7 @@ const SHOTS: Shot[] = [
       await p.getByRole('button', { name: 'Set up my authenticator' }).click()
       const key = (await p.getByLabel('Setup key').innerText()).trim()
       await p.getByLabel('6-digit code').fill(totpCode(key)); await p.getByRole('button', { name: 'Verify' }).click()
+      await p.getByRole('button', { name: /^Continue to Lamina/ }).click()
       await expect(p.getByRole('note')).toContainText('as a physician')
     } },
   { name: 'mfa-enter-code', actor: 'newcomer', to: () => '/me/home', ready: main,
@@ -134,6 +137,7 @@ const SHOTS: Shot[] = [
       await p.getByRole('button', { name: 'Accept invitation' }).click()
       await p.getByRole('button', { name: 'Set up my authenticator' }).click()
       await p.getByLabel('6-digit code').fill(totpCode((await p.getByLabel('Setup key').innerText()).trim())); await p.getByRole('button', { name: 'Verify' }).click()
+      await p.getByRole('button', { name: /^Continue to Lamina/ }).click()
       await expect(p.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Home' })).toBeVisible()
       await admin.goto('/me/practice')
       await admin.locator('.pilot-member', { hasText: 'Temp desk (E2E)' }).getByRole('button', { name: 'Deactivate…' }).click()
@@ -205,7 +209,71 @@ const SHOTS: Shot[] = [
     ready: (p) => expect(p.getByRole('region', { name: 'Possible duplicates' })).toBeVisible() },
   { name: 'conversation-status-physician', actor: 'physician', to: () => '/me/home', ready: main, act: askStatus('Vega Verify-E2E') },
   { name: 'conversation-status-staff', actor: 'staff', to: () => '/me/home', ready: main, act: askStatus('Vega Verify-E2E') },
+  // Calm pass (appended): design_references/calm_mockups. Every screen at its real viewport: the
+  // first capture is exactly what the window shows (the page column scrolls inside the shell, above
+  // the ask bar); `.full.png` lets the column grow to show everything below the fold.
+  { name: 'calm-physician-home', actor: 'physician', to: () => '/me/home', ready: calmSettled, frames: [0, 120, 300, 550, 900] },
+  { name: 'calm-physician-panel-open', actor: 'physician', to: () => '/me/home', ready: calmSettled, act: askFromBar('Which referrals are waiting on information?') },
+  { name: 'calm-physician-see-all', actor: 'physician', to: () => '/me/home', ready: calmSettled, act: openSeeAll },
+  { name: 'calm-physician-fit-questions', actor: 'physician', to: () => '/me/home', ready: calmSettled, act: openFitMidFlow },
+  { name: 'calm-physician-patients-your-move', actor: 'physician', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Your move') },
+  { name: 'calm-physician-patients-waiting', actor: 'physician', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Waiting on others') },
+  { name: 'calm-physician-patients-closed', actor: 'physician', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Closed') },
+  { name: 'calm-physician-activity-yesterday', actor: 'physician', before: () => seedStep('yesterday-activity'), to: () => '/me/activity', ready: text(/^Today /), act: openYesterday },
+  { name: 'calm-physician-referral-panel', actor: 'physician', to: (s) => referralPath(s.referrals.verify), ready: card, act: askFromBar('Why this recommendation?') },
+  { name: 'calm-staff-home', actor: 'staff', to: () => '/me/home', ready: calmSettled, frames: [0, 300, 900] },
+  { name: 'calm-staff-panel-open', actor: 'staff', to: () => '/me/home', ready: calmSettled, act: askFromBar('What needs checking today?') },
+  { name: 'calm-staff-see-all', actor: 'staff', to: () => '/me/home', ready: calmSettled, act: openSeeAll },
+  { name: 'calm-staff-patients-your-move', actor: 'staff', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Your move') },
+  { name: 'calm-staff-patients-waiting', actor: 'staff', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Waiting on others') },
+  { name: 'calm-staff-patients-closed', actor: 'staff', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Closed') },
+  { name: 'calm-staff-activity-yesterday', actor: 'staff', before: () => seedStep('yesterday-activity'), to: () => '/me/activity', ready: text(/^Today /), act: openYesterday },
+  { name: 'calm-empty-home', actor: 'second_physician', before: () => seedStep('shadow-second-physician'), to: () => '/me/home', ready: text('Nothing needs you right now.') },
 ]
+
+/** Home has answered and the first-load fade has finished. */
+async function calmSettled(p: Page) {
+  await expect(p.getByRole('heading', { name: 'Needs you', level: 2 })).toBeVisible({ timeout: 30_000 })
+  await expect(p.getByText(/waiting for you\.|Nothing needs you right now\./).first()).toBeVisible({ timeout: 30_000 })
+  await p.waitForTimeout(1800)
+}
+
+/** Type into the one ask bar and send: the conversation panel (a sheet on phones) opens with the answer. */
+function askFromBar(question: string) {
+  return async (p: Page) => {
+    const bar = p.getByRole('form', { name: 'Ask Lamina' }).getByRole('textbox')
+    await bar.fill(question)
+    await bar.press('Enter')
+    await expect(p.getByRole('complementary', { name: 'Conversation with Lamina' }).locator('.calm-turn-agent').last()).toBeVisible({ timeout: 20_000 })
+    await p.waitForTimeout(500)
+  }
+}
+
+async function openSeeAll(p: Page) {
+  await p.getByRole('button', { name: /^See all \d+/ }).click()
+  await expect(p.getByRole('dialog', { name: 'Everything waiting for you' })).toBeVisible()
+}
+
+async function openYesterday(p: Page) {
+  await p.getByRole('region', { name: 'Yesterday' }).getByRole('button', { name: /^Show \d+/ }).click({ timeout: 15_000 })
+}
+
+/** Open the fit questions and move one question in (or show the first when there is only one). */
+async function openFitMidFlow(p: Page) {
+  await p.getByRole('button', { name: /fit questions?$|^Answer: .*fit question/i }).first().click()
+  const dialog = p.getByRole('dialog', { name: 'Fit questions' })
+  await expect(dialog).toBeVisible()
+  const progress = await dialog.getByText(/^Question 1 of (\d+)/).innerText()
+  if (!/of 1\b/.test(progress)) await dialog.getByRole('button', { name: 'Skip for now' }).click()
+}
+
+async function patientsReady(p: Page) {
+  await expect(p.getByRole('tab', { name: /^Your move · \d+/ })).toBeVisible({ timeout: 30_000 })
+}
+
+function patientsTab(name: string) {
+  return async (p: Page) => { await p.getByRole('tab', { name: new RegExp(`^${name} · `) }).click(); await p.waitForTimeout(200) }
+}
 
 /** Ask "Where is <patient>'s referral?" from Home (the large box on wide screens, the docked bar on phones). */
 function askStatus(patient: string) {
@@ -257,14 +325,24 @@ test('capture the UI-review screens', async ({ as, seed, invitee }, testInfo) =>
         await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: { code: 'e2e_error', message: 'Simulated server error (e2e)' } }) })
       })
     }
+    const file = path.join(dir, `${String(index + 1).padStart(2, '0')}-${shot.name}.png`)
     await page.goto(shot.to(seed))
+    for (const [k, ms] of (shot.frames ?? []).entries()) {
+      await page.waitForTimeout(k === 0 ? ms : ms - shot.frames![k - 1])
+      await page.screenshot({ path: file.replace(/\.png$/, `.fade-${String(ms).padStart(4, '0')}ms.png`) })
+    }
     await shot.ready?.(page)
     await shot.act?.(page, tools)
     if (!shot.mock) await page.waitForLoadState('networkidle').catch(() => undefined)
     await page.evaluate(() => document.fonts?.ready)
-    const file = path.join(dir, `${String(index + 1).padStart(2, '0')}-${shot.name}.png`)
     const mask = (shot.mask ?? []).map((selector) => page.locator(selector))
-    await page.screenshot({ path: file, fullPage: true, animations: 'disabled', mask })
+    if (shot.name.startsWith('calm-')) {
+      // What the window shows (the column scrolls inside the shell), then the whole column.
+      await page.screenshot({ path: file, animations: 'disabled', mask })
+      const unlock = await page.addStyleTag({ content: '.quiet.calm-shell{height:auto!important;overflow:visible!important}.calm-scroll{overflow:visible!important}' })
+      await page.screenshot({ path: file.replace(/\.png$/, '.full.png'), fullPage: true, animations: 'disabled', mask })
+      await unlock.evaluate((node) => (node as Element).remove())
+    } else await page.screenshot({ path: file, fullPage: true, animations: 'disabled', mask })
     // On the phone, also the first screen exactly as the viewport shows it (fixed elements in place).
     if (size.width < 600) await page.screenshot({ path: file.replace(/\.png$/, '.fold.png'), animations: 'disabled', mask })
     if (shot.mock) await page.unrouteAll({ behavior: 'ignoreErrors' })

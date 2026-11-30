@@ -22,7 +22,10 @@ test('staff: invited by email, accepts, sets up two-step sign-in, then signs in 
   // MFA before anything about the practice; then the first sign-in lands in the workspace.
   const key = await setUpTwoStep(page)
   await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Home' })).toBeVisible()
-  await expect(page.getByText('Pilot · Staff')).toBeVisible()
+  // Calm pass: the role is in the avatar menu (the header shows only the mark, the three pages and the avatar).
+  await page.getByRole('button', { name: /your agent, network, profile and settings/ }).click()
+  await expect(page.getByRole('menu')).toContainText('· Staff')
+  await page.keyboard.press('Escape')
 
   // Every later sign-in: password, then a code.
   // UX rehaul: sign-out lives in the avatar menu.

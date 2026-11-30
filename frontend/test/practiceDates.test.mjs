@@ -37,9 +37,11 @@ test('another practice zone gives its own day', () => {
 
 test('the shell sets the practice zone, and Home, Patients, Activity and the conversation use it', () => {
   assert.match(readFileSync('src/quiet/QuietShell.tsx', 'utf8'), /setPracticeTimeZone\(status\.practice\?\.time_zone\)/)
-  for (const page of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) {
+  // Calm pass: Home's sentences count "today" in the practice's day; Activity shows times and days.
+  assert.match(readFileSync('src/quiet/homeLines.ts', 'utf8'), /dayIn\(new Date\(item\.at\)\) === today/)
+  assert.match(readFileSync('src/quiet/ActivityPage.tsx', 'utf8'), /timeLabel\(entry\.at\) : clockLabel\(entry\.at\)/)
+  for (const page of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx', 'homeLines.ts', 'activity.ts', 'patients.ts']) {
     const source = readFileSync(`src/quiet/${page}`, 'utf8')
-    assert.match(source, /timeLabel\(/, page)
     assert.doesNotMatch(source, /toLocale(Date|Time)?String\(/, `${page} formats dates only through the practice-zone helpers`)
   }
   assert.match(readFileSync('src/quiet/ConversationPage.tsx', 'utf8'), /dateLabel\(detail\.referral\.received_at\)/)

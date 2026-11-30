@@ -682,8 +682,9 @@ def assistant_recent(context: Practice, services: Services) -> dict:
 
 @router.get("/activity")
 def activity_log(context: Practice, services: Services) -> dict:
-    """"What I did": recent practice events with who did them and a truthful stage."""
-    return {"entries": services.activity.log(context)}
+    """"What I did": recent practice events with who did them and a truthful stage, plus today's
+    summary (who did how much; four completed-action counts) in the practice's time zone."""
+    return services.activity.page(context)
 
 
 @router.delete("/assistant/history", status_code=204)

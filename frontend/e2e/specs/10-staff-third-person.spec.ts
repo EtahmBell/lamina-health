@@ -1,5 +1,5 @@
 /* Staff read Your Agent (and the dock) about the physician, in the third person. */
-import { expect, test } from '../support/fixtures.ts'
+import { askBar, expect, test } from '../support/fixtures.ts'
 
 test('staff see Your Agent in the third person', async ({ as, seed }) => {
   const doctor = seed.practice_a.physician_name
@@ -14,6 +14,6 @@ test('staff see Your Agent in the third person', async ({ as, seed }) => {
     await expect(main).not.toContainText(phrase)
   }
   await staff.goto('/me/home')
-  // UX rehaul: the ask box speaks of the physician's agent in the third person.
-  await expect(staff.getByText(`Ask ${doctor}’s agent or give it a task`)).toBeVisible()
+  // Calm pass: the one ask bar speaks of the physician's agent in the third person.
+  await expect(askBar(staff).getByPlaceholder(`Ask ${doctor}’s agent…`)).toBeVisible()
 })

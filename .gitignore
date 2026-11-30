@@ -28,3 +28,7 @@ data/e2e/
 
 # Provenance audit is kept outside the repo (~/lamina-records); never commit it.
 docs/PROVENANCE_AUDIT.md
+
+# Local scratch output and logs (test runs, servers, e2e captures).
+.tmp/
+*.log

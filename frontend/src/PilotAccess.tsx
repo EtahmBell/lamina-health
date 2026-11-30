@@ -125,6 +125,8 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [recoveryOpen, setRecoveryOpen] = useState(false)
+  const [app, setApp] = useState<AuthenticatorApp | null>(null)
+  const [setUp, setSetUp] = useState(false)
   const load = useCallback(() => { setLoadError(''); mfaState().then(setState).catch((err) => setLoadError(errorText(err, 'Could not check two-step sign-in.'))) }, [])
   useEffect(() => { load() }, [load])
   const verified = state?.factors.find((factor) => factor.status === 'verified') ?? null
@@ -137,7 +139,11 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
     const factorId = verified?.id ?? enrollment?.factorId
     if (!factorId || code.length !== 6) { setError('Enter the 6-digit code from your authenticator app.'); return }
     setBusy(true); setError('')
-    try { await verifyTotp(factorId, code); markActivity(); onVerified() } catch (err) { setCode(''); setError(errorText(err, 'That code didn’t match. Enter the current code.')) } finally { setBusy(false) }
+    try {
+      await verifyTotp(factorId, code); markActivity()
+      // First setup: say where the code lives for next time before going on; later sign-ins go straight in.
+      if (enrollment && !verified) setSetUp(true); else onVerified()
+    } catch (err) { setCode(''); setError(errorText(err, 'That code didn’t match. Enter the current code.')) } finally { setBusy(false) }
   }
   const codeForm = <form className="auth-form pilot-mfa-code" onSubmit={(event) => void submit(event)} aria-busy={busy}>
     <label><span>6-digit code</span><input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => { setCode(normalizeTotpInput(event.target.value)); setError('') }} disabled={busy} /></label>
@@ -150,10 +156,16 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
   </div>
   if (loadError) return <Panel navigate={navigate}><p className="eyebrow">Two-step sign-in</p><h1>Couldn’t check two-step sign-in</h1><div className="error-banner" role="alert">{loadError}</div><button className="text-button" onClick={load}>Try again</button>{footer}</Panel>
   if (!state) return <Panel navigate={navigate}><p className="muted-note" role="status">Checking two-step sign-in…</p></Panel>
+  if (setUp) return <Panel navigate={navigate}>
+    <p className="eyebrow">Two-step sign-in · on</p>
+    <h1>You’re set up</h1>
+    <p role="status">Two-step sign-in is on. {whereTheCodeLives(app)}</p>
+    <button className="button-primary" onClick={onVerified}>Continue to Lamina <span>→</span></button>
+  </Panel>
   if (verified) return <Panel navigate={navigate}>
     <p className="eyebrow">Two-step sign-in</p>
     <h1>Enter your code</h1>
-    <p>Open your authenticator app and enter the current 6-digit code for Lamina.</p>
+    <p>Open your authenticator app and enter the current 6-digit code for Lamina. {whereTheCodeLives(null)}</p>
     {codeForm}
     <RecoveryRequest status={status} open={recoveryOpen} onOpen={() => setRecoveryOpen(true)} />
     {footer}
@@ -167,11 +179,15 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
       <button className="button-primary" disabled={busy} onClick={() => void start()}>{busy ? 'Starting…' : 'Set up my authenticator'} <span>→</span></button>
     </>}
     {enrollment && <div className="pilot-mfa-setup">
+      <AuthenticatorGuide app={app} onApp={setApp} />
       <ol className="pilot-mfa-steps">
-        <li><strong>Add Lamina to your authenticator app.</strong> Scan the QR code, or type the setup key.
+        <li><strong>Add Lamina to your authenticator app.</strong> <span className="pilot-mfa-wide">Scan the QR code, or type the setup key.</span>
+          <span className="pilot-mfa-narrow">On this phone, tap the button; or type the setup key.</span>
           <div className="pilot-mfa-secret">
-            {enrollment.qrCode && <img src={enrollment.qrCode} alt="QR code to add Lamina to your authenticator app" width={176} height={176} />}
-            <div><span className="muted-note">Setup key</span><code className="pilot-setup-key" aria-label="Setup key">{formatSetupKey(enrollment.secret)}</code></div>
+            {enrollment.qrCode && <img className="pilot-mfa-qr" src={enrollment.qrCode} alt="QR code to add Lamina to your authenticator app" width={176} height={176} />}
+            <a className="button-primary pilot-mfa-deeplink" href={enrollment.uri}>Add to my authenticator app</a>
+            <div><span className="muted-note">Setup key</span><code className="pilot-setup-key" aria-label="Setup key">{formatSetupKey(enrollment.secret)}</code>
+              <CopyKey secret={enrollment.secret} /></div>
           </div>
         </li>
         <li><strong>Enter the 6-digit code it shows.</strong>{codeForm}</li>
@@ -180,6 +196,54 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
     </div>}
     {footer}
   </Panel>
+}
+
+/* ---- step-by-step help for the authenticator (calm pass, queued fix) ---- */
+type AuthenticatorApp = 'iphone' | 'app'
+const STORE_LINKS = {
+  google: { ios: 'https://apps.apple.com/app/google-authenticator/id388497605', android: 'https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2' },
+  microsoft: { ios: 'https://apps.apple.com/app/microsoft-authenticator/id983156458', android: 'https://play.google.com/store/apps/details?id=com.azure.authenticator' },
+}
+
+/** Where the 6-digit code is next time (said after setup, and on every later sign-in). */
+export function whereTheCodeLives(app: AuthenticatorApp | null): string {
+  if (app === 'iphone') return 'Next time, open Settings → Passwords on your iPhone, tap “Lamina”, and enter the 6-digit code shown there.'
+  if (app === 'app') return 'Next time, open your authenticator app (Google or Microsoft Authenticator) and enter the 6-digit code shown for Lamina.'
+  return 'The code is in the app you set up: on an iPhone, Settings → Passwords → “Lamina”; otherwise your authenticator app, under Lamina.'
+}
+
+/** Two short, step-by-step guides: an iPhone's built-in Passwords, or Google / Microsoft Authenticator. */
+function AuthenticatorGuide({ app, onApp }: { app: AuthenticatorApp | null; onApp: (app: AuthenticatorApp) => void }) {
+  return <div className="pilot-mfa-guide">
+    <p className="muted-note">Which will you use?</p>
+    <div className="pilot-mfa-choice" role="group" aria-label="Which authenticator will you use?">
+      <button type="button" className={`button-secondary ${app === 'iphone' ? 'selected' : ''}`} aria-pressed={app === 'iphone'} onClick={() => onApp('iphone')}>My iPhone (no extra app)</button>
+      <button type="button" className={`button-secondary ${app === 'app' ? 'selected' : ''}`} aria-pressed={app === 'app'} onClick={() => onApp('app')}>Google or Microsoft Authenticator</button>
+    </div>
+    {app === 'iphone' && <ol className="pilot-mfa-howto" aria-label="iPhone steps">
+      <li>Open the <strong>Camera</strong> and point it at the QR code below (on the iPhone itself, tap <strong>Add to my authenticator app</strong> instead).</li>
+      <li>Tap <strong>Add verification code</strong>.</li>
+      <li>Save it in <strong>Passwords</strong> as <strong>“Lamina”</strong>.</li>
+      <li>Read the 6-digit code under Passwords → Lamina, and enter it below.</li>
+    </ol>}
+    {app === 'app' && <ol className="pilot-mfa-howto" aria-label="Authenticator app steps">
+      <li>Install it: Google Authenticator (<a href={STORE_LINKS.google.ios} target="_blank" rel="noreferrer">App Store</a> · <a href={STORE_LINKS.google.android} target="_blank" rel="noreferrer">Google Play</a>) or Microsoft Authenticator (<a href={STORE_LINKS.microsoft.ios} target="_blank" rel="noreferrer">App Store</a> · <a href={STORE_LINKS.microsoft.android} target="_blank" rel="noreferrer">Google Play</a>).</li>
+      <li>Open the app, tap <strong>+</strong>, and choose <strong>Scan QR code</strong>. Scan from inside the app, not with the phone’s camera.</li>
+      <li>Enter the 6-digit code it shows for Lamina below.</li>
+    </ol>}
+  </div>
+}
+
+/** Copy the setup key (for typing it into an app on another device). The key is never logged. */
+function CopyKey({ secret }: { secret: string }) {
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(secret); setCopied('copied') } catch { setCopied('failed') }
+  }
+  return <span className="pilot-mfa-copy">
+    <button type="button" className="text-button" onClick={() => void copy()}>{copied === 'copied' ? 'Copied' : 'Copy setup key'}</button>
+    <span role="status" className="muted-note">{copied === 'copied' ? 'Copied to your clipboard.' : copied === 'failed' ? 'Couldn’t copy; select the key and copy it.' : ''}</span>
+  </span>
 }
 
 function RecoveryRequest({ status, open, onOpen }: { status: PilotStatus; open: boolean; onOpen: () => void }) {
@@ -303,6 +367,37 @@ export function IdleWarning({ onStay }: { onStay: () => void }) {
   </div>
 }
 
+/** Profile → Practice: the practice's time zone (calm pass: moved here from Sign-in & security,
+ * since it's a practice setting). Dates and "today" across Lamina are shown in it. Admins change it. */
+export function PracticeTimeZone({ status, onSettingsChanged }: { status: PilotStatus; onSettingsChanged?: () => void }) {
+  const timeZone = status.practice?.time_zone ?? DEFAULT_TIME_ZONE
+  const [draftZone, setDraftZone] = useState(timeZone)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState('')
+  const [error, setError] = useState('')
+  const zoneLabel = (zone: string) => TIME_ZONE_CHOICES.find((choice) => choice.zone === zone)?.label ?? zone
+  const saveZone = async (event: FormEvent) => {
+    event.preventDefault(); setSaving(true); setError(''); setSaved('')
+    try { await updateTimeZone(draftZone); setSaved(`Saved: dates are shown in ${zoneLabel(draftZone)} time.`); onSettingsChanged?.() }
+    catch (err) { setError(errorText(err, 'Could not save the time zone.')) } finally { setSaving(false) }
+  }
+  return <div className="pilot-time-zone">
+    <dl className="pilot-facts">
+      <div><dt>Time zone</dt><dd>{zoneLabel(timeZone)} — dates and “today” are shown in it{status.is_admin ? '' : ' (set by a practice admin)'}</dd></div>
+    </dl>
+    {status.is_admin && <form className="pilot-idle-setting" onSubmit={(event) => void saveZone(event)} aria-label="The practice’s time zone">
+      <label><span>Practice time zone</span>
+        <select value={draftZone} onChange={(event) => { setDraftZone(event.target.value); setSaved('') }} disabled={saving}>
+          {[...TIME_ZONE_CHOICES, ...(TIME_ZONE_CHOICES.some((choice) => choice.zone === timeZone) ? [] : [{ zone: timeZone, label: timeZone }])]
+            .map((choice) => <option key={choice.zone} value={choice.zone}>{choice.label}{choice.zone === DEFAULT_TIME_ZONE ? ' (default)' : ''}</option>)}
+        </select></label>
+      <button className="button-secondary" type="submit" disabled={saving || draftZone === timeZone}>{saving ? 'Saving…' : 'Save'}</button>
+      {saved && <p className="muted-note" role="status">{saved}</p>}
+    </form>}
+    {error && <div className="error-banner" role="alert">{error}</div>}
+  </div>
+}
+
 /** Profile → Sign-in & security: two-step sign-in status, recovery, sign out everywhere. */
 export function SecuritySection({ status, navigate, onSettingsChanged }: { status: PilotStatus; navigate: Navigate; onSettingsChanged?: () => void }) {
   const { user } = useAuth()
@@ -311,14 +406,6 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
   const [draftMinutes, setDraftMinutes] = useState(idleMinutes)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState('')
-  const timeZone = status.practice?.time_zone ?? DEFAULT_TIME_ZONE
-  const [draftZone, setDraftZone] = useState(timeZone)
-  const zoneLabel = (zone: string) => TIME_ZONE_CHOICES.find((choice) => choice.zone === zone)?.label ?? zone
-  const saveZone = async (event: FormEvent) => {
-    event.preventDefault(); setSaving(true); setError(''); setSaved('')
-    try { await updateTimeZone(draftZone); setSaved(`Saved: dates are shown in ${zoneLabel(draftZone)} time.`); onSettingsChanged?.() }
-    catch (err) { setError(errorText(err, 'Could not save the time zone.')) } finally { setSaving(false) }
-  }
   const saveIdle = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setSaved('')
     try { await updateIdleTimeout(draftMinutes); setSaved(`Saved: everyone in the practice is signed out after ${draftMinutes} minutes without activity.`); onSettingsChanged?.() }
@@ -340,7 +427,6 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
       <div><dt>Account</dt><dd>{user?.email ?? status.account?.email ?? '—'}</dd></div>
       <div><dt>Two-step sign-in</dt><dd>{status.account?.mfa_verified === false ? 'Not completed for this session' : 'On · authenticator app'}</dd></div>
       <div><dt>Inactivity</dt><dd>Signed out after {idleMinutes} minutes without activity{status.is_admin ? '' : ' (set by a practice admin)'}</dd></div>
-      <div><dt>Time zone</dt><dd>{zoneLabel(timeZone)} — dates and “today” are shown in it{status.is_admin ? '' : ' (set by a practice admin)'}</dd></div>
     </dl>
     {status.is_admin && <form className="pilot-idle-setting" onSubmit={(event) => void saveIdle(event)} aria-label="Idle sign-out for the practice">
       <label><span>Sign everyone out after (minutes without activity)</span>
@@ -349,14 +435,6 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
         </select></label>
       <button className="button-secondary" type="submit" disabled={saving || draftMinutes === idleMinutes}>{saving ? 'Saving…' : 'Save'}</button>
       {saved && <p className="muted-note" role="status">{saved}</p>}
-    </form>}
-    {status.is_admin && <form className="pilot-idle-setting" onSubmit={(event) => void saveZone(event)} aria-label="The practice’s time zone">
-      <label><span>Practice time zone</span>
-        <select value={draftZone} onChange={(event) => { setDraftZone(event.target.value); setSaved('') }} disabled={saving}>
-          {[...TIME_ZONE_CHOICES, ...(TIME_ZONE_CHOICES.some((choice) => choice.zone === timeZone) ? [] : [{ zone: timeZone, label: timeZone }])]
-            .map((choice) => <option key={choice.zone} value={choice.zone}>{choice.label}{choice.zone === DEFAULT_TIME_ZONE ? ' (default)' : ''}</option>)}
-        </select></label>
-      <button className="button-secondary" type="submit" disabled={saving || draftZone === timeZone}>{saving ? 'Saving…' : 'Save'}</button>
     </form>}
     <p className="profile-section-explainer">Lost your authenticator? Use “Lost your authenticator?” on the sign-in code screen. Only the Lamina team can reset two-step sign-in — a practice admin can’t.</p>
     {error && <div className="error-banner" role="alert">{error}</div>}

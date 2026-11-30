@@ -1,160 +1,137 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { useAuth } from '../AuthProvider.tsx'
 import { ApiError } from '../api.ts'
 import { greetingPrefix, timeAwareGreeting } from '../greeting.ts'
 import {
-  getAssistantRecent, getHome, getLearningSummary, getPracticeRules, listReferrals,
-  type HomeItem, type HomeProjection, type LearningSummary, type PilotStatus, type PracticeRule, type RecentSubject, type ReferralSummary,
+  getHome, getLearningSummary, getPracticeRules, listReferrals,
+  type HomeItem, type HomeProjection, type LearningSummary, type PilotStatus, type PracticeRule, type ReferralSummary,
 } from '../pilotApi.ts'
-import { accountIdentity, lifecycleLine, physicianLabel, pilotErrorCopy, pilotPaths } from '../pilotState.ts'
+import { accountIdentity, physicianLabel, pilotErrorCopy, pilotPaths } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
-import { AskBox } from './AskLamina.tsx'
-import { inboxCountOf } from './counts.ts'
-import { PAGE_LABELS, publishInboxCount, setPendingAsk } from './askState.ts'
-import { PageHead, QuietLink, Rail, RailSection, Row, SectionHead, SectionState, timeLabel } from './parts.tsx'
+import { useAskScope } from './AskLamina.tsx'
+import { publishWaitingCount } from './askState.ts'
+import { FitQuestions } from './FitQuestions.tsx'
+import { calmHome, itemKey, narrativeOf, waitingItems, type GroupId, type Voice } from './needs.ts'
+import { SeeAll } from './SeeAll.tsx'
+import { QuietLink, SectionState } from './parts.tsx'
+import { useFirstLoadMotion } from './motion.ts'
+import { agentModeLine, movingLine } from './homeLines.ts'
+export { byUrgency } from './patients.ts'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
 
-/** Open patients, most urgent first: the reader's move, then urgent, then soon, then newest. */
-export function byUrgency(a: ReferralSummary, b: ReferralSummary): number {
-  const rank = (item: ReferralSummary) => (item.phase?.needs_you ? 0 : 10) + (item.priority === 'urgent' ? 0 : item.priority === 'soon' ? 1 : 2)
-  return rank(a) - rank(b) || b.received_at.localeCompare(a.received_at)
-}
-const CLOSED = new Set(['accepted', 'redirected', 'declined'])
+type Modal = { kind: 'all'; focus?: GroupId } | { kind: 'fit'; start: number; items: HomeItem[] } | null
 
 /**
- * Home (mockups 1 and 6): greeting, one narrative sentence built from the same list the page shows,
- * the ask box, Needs you, While you were away, and a rail (Continue / Your patients / Your agent).
- * Every number and name comes from the server; with nothing to do it says so plainly.
+ * Home (calm pass, mockups 1-4): the greeting, ONE narrative sentence, at most three Needs-you
+ * rows (plain, hairline dividers), one "Also waiting" line, a "Moving without you" paragraph and
+ * the agent's mode. Everything waiting on the reader is here and nowhere else; anything not in a
+ * row is one click away (See all, the fit-question pop-up). Fades up on the first load only.
  */
 export function HomePage({ status, navigate }: { status: PilotStatus; navigate: Navigate }) {
   const { user } = useAuth()
   const me = accountIdentity(status, user?.email)
   const physician = status.role === 'physician'
   const doctor = physicianLabel(status.physician_name)
+  const voice: Voice = { physician, doctor }
   const [home, setHome] = useState<HomeProjection | null>(null)
   const [rules, setRules] = useState<PracticeRule[] | null>(null)
+  const [summary, setSummary] = useState<LearningSummary | null | undefined>(undefined)
+  const [referrals, setReferrals] = useState<ReferralSummary[] | null>(null)
   const [error, setError] = useState('')
   const [later, setLater] = useState<string[]>([])
+  const [modal, setModal] = useState<Modal>(null)
   const homeRead = useNewestAnswer()
   const rulesRead = useNewestAnswer()
+  const summaryRead = useNewestAnswer()
+  const referralsRead = useNewestAnswer()
   const load = useCallback(() => {
     // One Home request per load (the newest answer wins; see newestAnswer.ts).
-    homeRead.read('home', () => getHome(), (next) => { setHome(next); setError(''); publishInboxCount(inboxCountOf(next)) },
+    homeRead.read('home', () => getHome(), (next) => { setHome(next); setError('') },
       (err) => setError(errorText(err, 'Could not load your day')))
     rulesRead.read('rules', getPracticeRules, setRules, () => setRules([]))
-  }, [homeRead, rulesRead])
+    summaryRead.read('learning:summary', getLearningSummary, setSummary, () => setSummary(null))
+  }, [homeRead, rulesRead, summaryRead])
   useEffect(load, [load])
   useOnPilotDataChange(load)
+  const loadReferrals = useCallback(() => { referralsRead.read('referrals', listReferrals, setReferrals, () => setReferrals([])) }, [referralsRead])
 
   const serverSetup = (home?.needs_you ?? []).some((item) => item.kind === 'setup')
   const setupItem: HomeItem[] = rules && rules.length === 0 && !serverSetup ? [{
     kind: 'setup_rules', place: 'home', title: 'Teach Lamina your referral criteria', path: pilotPaths.agentTab('rules'), action: physician ? 'Add rules' : 'View',
     detail: physician ? 'Until you add a rule I can record referrals but can’t judge fit or completeness.' : `${doctor} hasn’t added referral rules yet, so referrals are recorded but fit and completeness aren’t judged.`,
   }] : []
-  const needs = [...setupItem, ...(home?.needs_you ?? []).filter((item) => (item.place ?? 'home') === 'home')]
-  const keyOf = (item: HomeItem, index: number) => `${item.kind}-${item.referral_id ?? item.proposal_id ?? item.question_id ?? index}`
-  const active = needs.filter((item, index) => !later.includes(keyOf(item, index)))
-  const setAside = needs.filter((item, index) => later.includes(keyOf(item, index)))
-  const narrative = home?.narrative
-  const focus = narrative?.focus
-  const chips = [
-    ...(focus ? [`Summarize ${focus.patient_name.split(/[\s,]+/)[0]}’s referral`] : []),
+  const items = useMemo(() => home ? waitingItems(home, setupItem) : [], [home, setupItem.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const calm = useMemo(() => calmHome(items, voice, later), [items, later, physician, doctor]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (home) publishWaitingCount(items.length) }, [home, items.length])
+  const story = narrativeOf(calm, voice)
+  const motion = useFirstLoadMotion(Boolean(home || error))
+  useAskScope('home', null, physician ? 'Ask Lamina or give it a task…' : `Ask ${doctor}’s agent…`, [
+    ...(story.start?.item?.patient_name ? [`Summarize ${story.start.item.patient_name.split(/[\s,]+/)[0]}’s referral`] : []),
     physician ? 'What needs my attention today?' : 'What needs checking today?',
     'Which referrals are waiting on information?',
-  ]
+  ])
 
-  return <div className="quiet-page">
-    <main className="quiet-main" aria-label="Home">
-      <PageHead title={me.firstName ? timeAwareGreeting(me.firstName) : `${greetingPrefix(new Date().getHours())}.`}>
-        {!home && !error ? <span className="quiet-quieter">Reviewing what’s come in for your practice…</span>
-          : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="quiet-quieter">Try again below.</span></>
-          : narrative ? <>{narrative.lead}{focus && <> {focus.before}<QuietLink to={focus.path} navigate={navigate}><span className="quiet-name-chip">{focus.patient_name}</span></QuietLink>{focus.after}</>}
-            {narrative.tail && <> <span className="quiet-quieter">{narrative.tail}</span></>}</> : null}
-      </PageHead>
-      <AskBox page="home" navigate={navigate} label={physician ? 'Ask Lamina or give it a task' : `Ask ${doctor}’s agent or give it a task`}
-        placeholder={physician ? 'e.g. What’s missing for a referral? Or prepare a request…' : 'e.g. What needs checking today?'}
-        dockPlaceholder={physician ? 'Ask Lamina or give it a task…' : `Ask ${doctor}’s agent…`} chips={chips} />
+  const toggleLater = (key: string) => setLater((current) => current.includes(key) ? current.filter((value) => value !== key) : [...current, key])
+  const openFit = (start = 0) => { loadReferrals(); setModal({ kind: 'fit', start, items: calm.fit }) }
+  const go = (item: HomeItem | null) => { if (item) navigate(item.path); else openFit(0) }
+  const greeting = me.firstName ? timeAwareGreeting(me.firstName) : `${greetingPrefix(new Date().getHours())}.`
+  const rowDelay = (index: number) => 380 + index * 100
 
-      <section aria-labelledby="home-needs">
-        <SectionHead id="home-needs" title="Needs you" count={home ? `${needs.length} ${needs.length === 1 ? 'item' : 'items'}` : undefined} />
-        <SectionState loading={!home && !error && 'Gathering what needs you…'} error={error} onRetry={load}
-          empty={home && needs.length === 0 && (physician ? 'Nothing needs you right now. I’ll keep watching.' : 'Nothing needs you right now.')} />
-        {active.length > 0 && <div className="quiet-list">{active.map((item) => {
-          const key = keyOf(item, needs.indexOf(item))
-          return <Row key={key} title={item.title} detail={item.detail} status={item.status}>
-            <button type="button" className="quiet-button" onClick={() => setLater((current) => [...current, key])} aria-label={`Later: ${item.title}`}>Later</button>
-            <button type="button" className="quiet-button primary" onClick={() => navigate(item.path)} aria-label={`${item.action ?? 'Open'}: ${item.title}`}>{item.action ?? 'Open'}</button>
-          </Row>
-        })}</div>}
-        {setAside.length > 0 && <details className="quiet-later"><summary>Set aside for now ({setAside.length}) · still needs you</summary>
-          <div className="quiet-list">{setAside.map((item) => <Row key={keyOf(item, needs.indexOf(item))} title={item.title} detail={item.detail} status={item.status}>
-            <button type="button" className="quiet-button primary" onClick={() => navigate(item.path)}>{item.action ?? 'Open'}</button>
-          </Row>)}</div></details>}
+  return <div className="calm-page calm-home-page">
+    <main className="calm-main" aria-label="Home">
+      <h1 className={motion('calm-h1')} style={motion.delay(0)}>{greeting}</h1>
+      <p className={motion('calm-narrative')} style={motion.delay(140)}>
+        {!home && !error ? <span className="calm-quiet">Reviewing what’s come in for your practice…</span>
+          : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="calm-quiet">Try again below.</span></>
+          : <>{story.lead}{story.start && <> Start with {story.start.item
+            ? story.start.item.patient_name
+              ? <><QuietLink to={story.start.item.path} navigate={navigate}>{story.start.name}</QuietLink>: {story.why}.</>
+              : <><QuietLink to={story.start.item.path} navigate={navigate}>{story.start.item.kind === 'intake_waiting' ? 'the received documents in Intake' : story.start.name.charAt(0).toLowerCase() + story.start.name.slice(1)}</QuietLink>.</>
+            : <><button type="button" className="calm-inline-link" onClick={() => openFit(0)}>your {calm.fit.length === 1 ? 'fit question' : `${calm.fit.length} fit questions`}</button>.</>}</>}</>}
+      </p>
+
+      <section className="calm-section calm-needs" aria-labelledby="home-needs">
+        <div className={motion('calm-section-head')} style={motion.delay(260)}>
+          <h2 id="home-needs" className="calm-label">Needs you</h2>
+          {home && calm.total > 0 && <button type="button" className="calm-text-button" onClick={() => setModal({ kind: 'all' })}>See all {calm.total}</button>}
+        </div>
+        <SectionState error={error} onRetry={load}
+          empty={home && calm.total === 0 && (physician ? 'Nothing is waiting. I’ll say when something comes back to you.' : 'Nothing is waiting on you.')} />
+        {calm.rows.length > 0 && <ul className="calm-rows">{calm.rows.map((row, index) => <li key={row.key} className={motion('calm-row')} style={motion.delay(rowDelay(index))}>
+          <div className="calm-row-text">
+            <div className="calm-row-name">{row.name}</div>
+            <div className="calm-row-reason" title={row.reason}>{row.reason}</div>
+          </div>
+          {row.item && <button type="button" className="calm-pill" onClick={() => toggleLater(row.key)} aria-label={`Later: ${row.name}`}>Later</button>}
+          <button type="button" className="calm-pill primary" onClick={() => go(row.item)} aria-label={`${row.action}: ${row.name}`}>{row.action}</button>
+        </li>)}</ul>}
+        {home && (calm.also.length > 0 || calm.setAside > 0) && <p className={motion('calm-also')} style={motion.delay(rowDelay(calm.rows.length))}>
+          Also waiting:{' '}
+          {calm.also.map((phrase, index) => <span key={phrase.group}>
+            {index > 0 && (index === calm.also.length - 1 && !calm.setAside ? ' and ' : ', ')}
+            <button type="button" className="calm-inline-link" onClick={() => phrase.group === 'fit' ? openFit(0) : setModal({ kind: 'all', focus: phrase.group })}>{phrase.text}</button>
+          </span>)}
+          {calm.setAside > 0 && <>{calm.also.length ? ' and ' : ''}<button type="button" className="calm-inline-link" onClick={() => setModal({ kind: 'all' })}>{calm.setAside} set aside for later</button></>}.
+        </p>}
       </section>
 
-      <section aria-labelledby="home-away">
-        <SectionHead id="home-away" title="While you were away" />
-        {home && home.done.length === 0 && <p className="quiet-state">Nothing new since you were last here.</p>}
-        {home && home.done.length > 0 && <ul className="quiet-away">{home.done.slice(0, 6).map((entry, index) =>
-          <li key={`${entry.kind}-${index}`}><button type="button" className="quiet-away-item" onClick={() => navigate(entry.path)}>
-            <span className="quiet-away-when">{timeLabel(entry.at)}</span><span>{entry.title}</span></button></li>)}</ul>}
-        <QuietLink to={pilotPaths.activity} navigate={navigate}>See all activity →</QuietLink>
+      <section className={`calm-section ${motion('')}`} style={motion.delay(rowDelay(calm.rows.length) + 100)} aria-labelledby="home-moving">
+        <h2 id="home-moving" className="calm-label">Moving without you</h2>
+        <p className="calm-moving">{home ? movingLine(home, voice) : error ? 'Not available right now.' : 'Looking…'}{' '}
+          <QuietLink to={pilotPaths.activity} navigate={navigate}>See activity</QuietLink></p>
       </section>
+
+      <p className={motion('calm-footer')} style={motion.delay(rowDelay(calm.rows.length) + 180)}>
+        {agentModeLine(summary, voice)}{' '}
+        <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How it represents you' : `How it represents ${doctor}`}</QuietLink>
+      </p>
     </main>
-    <HomeRail status={status} navigate={navigate} start={Boolean(home || error)} />
+    {modal?.kind === 'all' && <SeeAll calm={calm} voice={voice} later={later} focus={modal.focus} onClose={() => setModal(null)} onLater={toggleLater}
+      onOpen={(item) => { setModal(null); navigate(item.path) }}
+      onAnswer={(item) => { loadReferrals(); setModal({ kind: 'fit', start: Math.max(0, calm.fit.findIndex((fit) => itemKey(fit) === itemKey(item))), items: calm.fit }) }} />}
+    {modal?.kind === 'fit' && <FitQuestions items={modal.items} start={modal.start} referrals={referrals} voice={voice} navigate={navigate} onClose={() => setModal(null)} />}
   </div>
-}
-
-/** Loads after the main list (`start`), so the page's own answer comes first on a busy server. */
-function HomeRail({ status, navigate, start }: { status: PilotStatus; navigate: Navigate; start: boolean }) {
-  const physician = status.role === 'physician'
-  const doctor = physicianLabel(status.physician_name)
-  const [recent, setRecent] = useState<RecentSubject[] | null>(null)
-  const [patients, setPatients] = useState<ReferralSummary[] | null>(null)
-  const [summary, setSummary] = useState<LearningSummary | null | undefined>(undefined)
-  const [problem, setProblem] = useState({ recent: '', patients: '' })
-  const recentRead = useNewestAnswer()
-  const patientsRead = useNewestAnswer()
-  const summaryRead = useNewestAnswer()
-  const load = useCallback(() => {
-    recentRead.read('assistant:recent', getAssistantRecent, (data) => { setRecent(data.recent); setProblem((p) => ({ ...p, recent: '' })) },
-      () => { setRecent([]); setProblem((p) => ({ ...p, recent: 'Couldn’t load recent conversations.' })) })
-    patientsRead.read('referrals', listReferrals, (rows) => { setPatients(rows); setProblem((p) => ({ ...p, patients: '' })) },
-      () => { setPatients([]); setProblem((p) => ({ ...p, patients: 'Couldn’t load patients.' })) })
-    summaryRead.read('learning:summary', getLearningSummary, setSummary, () => setSummary(null))
-  }, [recentRead, patientsRead, summaryRead])
-  useEffect(() => { if (start) load() }, [start, load])
-  useOnPilotDataChange(() => { if (start) load() })
-  const top = (patients ?? []).filter((item) => !CLOSED.has(item.status)).sort(byUrgency).slice(0, 3)
-  const continueTo = (subject: RecentSubject) => {
-    setPendingAsk({ text: '', page: subject.page ?? 'home', send: false, from: pilotPaths.home,
-      subject: subject.referral_id && subject.patient_name ? { referralId: subject.referral_id, patientName: subject.patient_name, referralType: subject.referral_type ?? '' } : null })
-    navigate(pilotPaths.ask)
-  }
-  const line = summary?.lifecycle ? lifecycleLine(summary.lifecycle, { physician, doctor }) : null
-  return <Rail label="At a glance">
-    <RailSection title="Continue">
-      <SectionState loading={recent === null && 'Loading…'} error={problem.recent}
-        empty={recent !== null && !problem.recent && recent.length === 0 && 'Questions you ask Lamina appear here, so you can pick up where you left off.'} />
-      {(recent ?? []).map((subject) => <button key={subject.key} type="button" className="quiet-card-link" onClick={() => continueTo(subject)}>
-        <strong>{subject.patient_name ? `${subject.patient_name} · ${subject.referral_type}` : `Asked on ${PAGE_LABELS[subject.page ?? 'home']}`}</strong>
-        <span>“{subject.question}”</span>
-      </button>)}
-    </RailSection>
-    <RailSection title="Your patients">
-      <SectionState loading={patients === null && 'Loading…'} error={problem.patients} empty={patients !== null && !problem.patients && top.length === 0 && 'No open referrals.'} />
-      {top.length > 0 && <ul className="quiet-rail-list">{top.map((item) => <li key={item.id}>
-        <QuietLink to={pilotPaths.referral(item.id)} navigate={navigate}>{item.patient_name}</QuietLink>
-        <span className={item.phase?.needs_you ? 'quiet-mine' : ''}>{item.phase?.label ?? ''}</span>
-      </li>)}</ul>}
-      <QuietLink to={pilotPaths.patients} navigate={navigate}>All patients →</QuietLink>
-    </RailSection>
-    <RailSection title={physician ? 'Your agent' : `${doctor}’s agent`}>
-      <p className="quiet-rail-line">{line ?? (summary === undefined ? 'Loading…' : 'Status unavailable right now.')}</p>
-      <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How I represent you →' : `How it represents ${doctor} →`}</QuietLink>
-    </RailSection>
-  </Rail>
 }

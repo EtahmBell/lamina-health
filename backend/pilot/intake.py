@@ -666,6 +666,8 @@ class IntakeService:
                 "patient_age": patient_age(referral.patient.date_of_birth),
                 "reason": referral.reason,
                 "viewed_at": viewed.get(referral.id),
+                # When the referral last changed (Patients: "Closed" shows the last two weeks).
+                "updated_at": row.get("updated_at"),
                 # Who made each conflicting correction, and whose rule disagrees, so Home can show each
                 # physician their own (and name the physician for someone else's practice-wide one).
                 "conflicts": (conflicts := [

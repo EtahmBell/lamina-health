@@ -251,6 +251,8 @@ export type ReferralSummary = {
   /** UX rehaul: ONE status vocabulary (whose move it is), the same on Home, Patients and Activity. */
   phase?: ReferralPhase
   patient_id?: string | null; patient_age?: number | null; reason?: string; viewed_at?: string | null
+  /** When the referral last changed (Patients: Closed shows the last two weeks). */
+  updated_at?: string | null
   /** The same possible-duplicate suggestion the patient record shows (never merged automatically). */
   possible_duplicate?: { strength: 'strong' | 'possible'; count: number; reasons: string[]; with: string[] } | null
 }
@@ -365,6 +367,7 @@ export type HomeItem = {
   referral_id?: string; question_id?: string; proposal_id?: string; at?: string; by_agent?: boolean
   /** UX rehaul: where it is listed (exactly one place) and the shared status words. */
   place?: 'home' | 'inbox'; status?: string; patient_name?: string | null
+  referral_type?: string | null
 }
 export type HomeNarrative = {
   lead: string; tail: string; count: number
@@ -381,8 +384,16 @@ export type ActivityEntry = {
   id: string; at: string; event_type: string; what: string
   stage: 'Proposed' | 'Prepared' | 'Approved' | 'Sent' | 'Received' | 'Confirmed' | null
   actor: string; by_agent: boolean; referral_id: string | null; path: string | null
+  /** Calm pass: the practice-local day (YYYY-MM-DD) and who acted (lamina | physician | staff | channel | referring_office). */
+  day?: string; actor_role?: string; by_reader?: boolean
 }
-export const getActivity = () => apiRequest<{ entries: ActivityEntry[] }>('/api/me/practice/activity')
+/** Today in the practice's time zone: who did how much, and four completed-action counts. */
+export type ActivitySummary = {
+  today: string; yesterday: string; sentence: string
+  actors: Array<{ name: string; count: number }>
+  numbers: Array<{ key: 'triaged' | 'requests_sent' | 'replies_received' | 'handed_to_scheduling'; value: number; label: string }>
+}
+export const getActivity = () => apiRequest<{ entries: ActivityEntry[]; summary?: ActivitySummary }>('/api/me/practice/activity')
 export const getHome = (recordView = true) => apiRequest<HomeProjection>(recordView ? '/api/me/practice/home' : '/api/me/practice/home?record_view=false')
 /** The top bar's counts: read-only (records no Home view). */
 export const getHomeCounts = () => apiRequest<{ inbox: number; needs_you: number }>('/api/me/practice/home/counts')
