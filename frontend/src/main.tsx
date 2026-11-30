@@ -6,6 +6,8 @@ import { SyntheticDeploymentBanner } from './SyntheticDeploymentBanner.tsx'
 import './styles.css'
 import './quiet/tokens.css'
 import './quiet/calm.css'
+import './quiet/referral.css'
+import './quiet/polish.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><AuthProvider><SyntheticDeploymentBanner /><App /></AuthProvider></StrictMode>,

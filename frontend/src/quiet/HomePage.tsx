@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { useAuth } from '../AuthProvider.tsx'
 import { ApiError } from '../api.ts'
-import { greetingPrefix, timeAwareGreeting } from '../greeting.ts'
+import { greetingPrefix } from '../greeting.ts'
+import { hourIn } from './dates.ts'
 import {
   getHome, getLearningSummary, getPracticeRules, listReferrals,
   type HomeItem, type HomeProjection, type LearningSummary, type PilotStatus, type PracticeRule, type ReferralSummary,
@@ -78,7 +79,9 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
   const toggleLater = (key: string) => setLater((current) => current.includes(key) ? current.filter((value) => value !== key) : [...current, key])
   const openFit = (start = 0) => { loadReferrals(); setModal({ kind: 'fit', start, items: calm.fit }) }
   const go = (item: HomeItem | null) => { if (item) navigate(item.path); else openFit(0) }
-  const greeting = me.firstName ? timeAwareGreeting(me.firstName) : `${greetingPrefix(new Date().getHours())}.`
+  // The practice's hour, like every time on the page.
+  const hour = hourIn(new Date())
+  const greeting = me.firstName ? `${greetingPrefix(hour)}, ${me.firstName}.` : `${greetingPrefix(hour)}.`
   // The whole sequence ends near 700 ms: greeting 0, narrative 60, heading 120, rows 160 + 60 each.
   const rowDelay = (index: number) => 160 + index * 60
 

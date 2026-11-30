@@ -10,6 +10,7 @@ import {
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const app = source('App.tsx')
 const pilot = source('Pilot.tsx')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
 const pilotApi = source('pilotApi.ts')
 const pilotState = source('pilotState.ts')
 const onboarding = source('Onboarding.tsx')
@@ -127,13 +128,14 @@ test('rule form parses requirement lines with optional recency and round-trips',
 
 test('review card: no approval step; staff paperwork actions, physician corrections and disposition', () => {
   // The physician's accept/redirect/decline is the sign-off; there is no "Approve triage".
-  for (const label of ['Request information', 'Ready for {doctor}', 'Flag for {doctor}', 'Correct fit, priority or visit type', 'Accept referral', 'Redirect', 'Decline']) {
-    assert.ok(pilot.includes(label), label)
+  // ux-referral: the referral page (quiet/ReferralPage.tsx + referralView.ts) holds these now.
+  for (const label of ["label: 'Prepare a request'", 'Ready for ${reader.doctor}', 'Flag for ${reader.doctor}', 'Correct fit, priority or visit type', "label: 'Accept'", "label: 'Redirect'", "label: 'Decline'"]) {
+    assert.ok(referralSrc.includes(label), label)
   }
-  for (const gone of ['Approve triage', 'Triage is wrong', 'approveTriage', 'rejectTriage']) assert.ok(!pilot.includes(gone), gone)
-  assert.match(pilot, /!physician && canUse\(actions, 'mark_ready'\)/, 'Ready for Dr. X is a staff action')
-  assert.match(pilot, /physician && canUse\(actions, 'correct'\)/, 'corrections are physician-only')
-  assert.match(pilot, /physician && canUse\(actions, 'accept'\)/, 'disposition renders only for physicians')
-  assert.match(pilot, /nothing is sent until you review and approve it/)
-  assert.match(pilot, /<summary>Why<\/summary>/)
+  for (const gone of ['Approve triage', 'Triage is wrong', 'approveTriage', 'rejectTriage']) assert.ok(!pilot.includes(gone) && !referralSrc.includes(gone), gone)
+  assert.match(referralSrc, /can\(actions, 'mark_ready'\) && !reader\.physician/, 'Ready for Dr. X is a staff action')
+  assert.match(referralSrc, /physician && canUse\(actions, 'correct'\)/, 'corrections are physician-only')
+  assert.match(referralSrc, /if \(!reader\.physician\) \{[\s\S]*?const decide = decisionActions\(actions, true\)/, 'disposition renders only for physicians')
+  assert.match(referralSrc, /Nothing is sent until you check it and send it\./)
+  assert.match(referralSrc, /Why Lamina suggests this/)
 })

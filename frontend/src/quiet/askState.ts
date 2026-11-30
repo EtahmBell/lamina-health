@@ -56,6 +56,21 @@ export function openPanel(ask: PendingAsk | null): boolean {
   return true
 }
 
+/* Whether the conversation panel is open, for pages that adapt to it (the referral page's Next step
+ * slims to ~228 px instead of disappearing). The shell publishes it; pages subscribe. */
+let panelIsOpen = false
+const panelOpenListeners = new Set<() => void>()
+export function setPanelOpen(open: boolean): void {
+  if (panelIsOpen === open) return
+  panelIsOpen = open
+  panelOpenListeners.forEach((listener) => listener())
+}
+export function getPanelOpen(): boolean { return panelIsOpen }
+export function subscribePanelOpen(listener: () => void): () => void {
+  panelOpenListeners.add(listener)
+  return () => { panelOpenListeners.delete(listener) }
+}
+
 /* ------------------------------------------------------------------ what the bar is about
  * Each page tells the shell what it is (and, on a referral or patient page, who it is about), so
  * the one bar asks in the right context. A plain store: pages set it, the shell reads it. */

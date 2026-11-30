@@ -110,7 +110,8 @@ function PatientLine({ row, navigate }: { row: PatientRow; navigate: Navigate })
   const duplicate = lead.possible_duplicate  // per patient: every referral in the row is the same patient
   const status = `${lead.phase?.label ?? lead.status}${row.untold ? ' · referring office not told yet' : ''}`
   // Each segment stays together ("1 item still open" never splits at a line end); lines break only between segments.
-  const shownStatus = status.split(' · ').map((part) => part.replace(/ /g, ' ')).join(' · ')
+  // A long name in the status words is shortened to "Dr. Testwell" so the line never clips mid-name.
+  const shownStatus = status.replace(/\bDr\. (?:[A-Z][\w'’-]* )+([A-Z][\w'’-]*)/g, 'Dr. $1').split(' · ').map((part) => part.replace(/ /g, ' ')).join(' · ')
   const detail = [lead.referral_type, lead.reason, row.others > 0 ? `${row.others + 1} referrals` : '']
     .filter(Boolean).join(' · ')
   return <a className="calm-patient" href={pilotPaths.referral(lead.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(lead.id)) }}>

@@ -46,6 +46,10 @@ export function ConversationPanel({ state, onClose, onTaken, navigate, physician
   }, [state.open, empty, recent])
 
   const subject = thread.subject ?? null
+  // Leaving a patient's page leaves their scope too (Home asks in general; another patient asks about them).
+  const scopeId = scopeSubject?.referralId ?? null
+  const { setSubject } = thread
+  useEffect(() => { setSubject(scopeSubject) }, [scopeId]) // eslint-disable-line react-hooks/exhaustive-deps
   const ask = useCallback((value: string) => { setText(''); void thread.send(value, page, subject ?? scopeSubject) }, [thread, page, subject, scopeSubject])
   const onKey = (event: React.KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }
 

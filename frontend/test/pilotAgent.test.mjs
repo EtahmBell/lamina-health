@@ -6,6 +6,7 @@ import { pilotPaths, resolvePilotRoute } from '../src/pilotState.ts'
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const pilot = source('Pilot.tsx')
+const parts = source('quiet/referralParts.tsx')
 const agent = source('PilotAgent.tsx')
 const publicPages = source('PublicPages.tsx')
 const api = source('pilotApi.ts')
@@ -37,12 +38,12 @@ test('public API calls never attach the signed-in token or cookies', () => {
 })
 
 test('missing-information sending always requires a human click', () => {
-  const panel = slice(pilot, 'function InformationRequestPanel', 'type Panel =')
+  const panel = slice(parts, 'export function InformationRequestPanel')
   assert.match(panel, /Approve &amp; email/)
   assert.match(panel, /Approve — I’ll fax\/send it/)
   assert.match(panel, /sendInformationRequest\(request\.id, 'send'\)/)
   assert.match(panel, /Shown once/)
-  assert.doesNotMatch(pilot, /useEffect\([^)]*sendInformationRequest/, 'never sent from an effect')
+  for (const text of [pilot, parts, source('quiet/ReferralPage.tsx')]) assert.doesNotMatch(text, /useEffect\([^)]*sendInformationRequest/, 'never sent from an effect')
 })
 
 test('Home shows Needs you, Moving without you and the agent’s mode from the server projection only', () => {

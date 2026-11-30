@@ -12,6 +12,7 @@ import {
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')  // line-ending independent
 const pilot = source('Pilot.tsx')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
 const agent = source('PilotAgent.tsx')
 const ui = source('pilotUi.tsx')
 const network = source('PilotNetwork.tsx')
@@ -60,7 +61,8 @@ test('Network is a colleague directory from real records only, with no fictional
 test('physician-only destinations and controls are hidden for staff, never shown disabled', () => {
   const shell = quiet('QuietShell.tsx')
   assert.match(shell, /\.\.\.\(physician \? \[\{ label: 'Public physician profile'/)
-  assert.match(pilot, /physician && canUse\(actions, 'accept'\)/)
+  // ux-referral: the decision buttons are built only on the physician branch (staff return earlier), never disabled.
+  assert.match(referralSrc, /if \(!reader\.physician\) \{[\s\S]*?\/\/ Physician\.[\s\S]*?const decide = decisionActions\(actions, true\)/)
   const profile = slice(pilot, 'function ProfilePage')
   assert.match(profile, /const admin = physician && Boolean\(status\.is_admin\)/)
   assert.match(profile, /\{admin && !editing && <button className="button-primary" onClick=\{\(\) => setEditing\(true\)\}>Edit practice/)
@@ -87,14 +89,16 @@ test('Home reads the projection (and records the visit); Activity and the top ba
   assert.doesNotMatch(agent, /getHome/)
 })
 
-test('Patients is patient-oriented with honest filters; the referral detail keeps its structure', () => {
+test('Patients is patient-oriented with honest filters; the referral page has its two columns and sections', () => {
   const list = quiet('PatientsPage.tsx')
   for (const text of ['calm-tabs-local', "'Your move'", "'Waiting on others'", "'Closed'", 'Lamina doesn’t show them as booked', 'charts stay in your EHR']) assert.ok(list.includes(text), text)
   assert.ok(!list.includes('Previous care'), 'accepted referrals are not presented as previous care')
   assert.ok(!list.includes('Coming up'), 'no bookings exist to show')
   assert.match(list, /lead\.phase\?\.label/, 'the shared status words')
-  const detail = slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile')
-  for (const cls of ['patient-identity', 'patient-current-issue', 'patient-detail-grid', 'patient-next-step patient-top-card', 'next-step-card', 'patient-history-section', 'clinical-timeline', 'clinical-overview', 'care-context', 'source-record']) assert.ok(detail.includes(cls), cls)
+  const detail = source('quiet/ReferralPage.tsx')
+  // ux-referral (referral_mockups): header, Next step (left, sticky) and the sections (right), in one order for every role.
+  for (const cls of ['ref-head', 'ref-layout', 'ref-next', 'ref-sections', 'ref-onpage', 'ref-section', 'source-record']) assert.ok(detail.includes(cls), cls)
+  for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(detail.includes(`'${id}'`), id)
 })
 
 test('My Agent follows the demo Overview order with real data only', () => {

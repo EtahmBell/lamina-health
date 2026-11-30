@@ -33,8 +33,10 @@ test('admins set the practice time zone (audited on the server); everyone sees w
 
 test('the patient record shows each referral in the Patients words, with its next step and a placeable date', () => {
   const intake = read('src/PilotIntake.tsx')
-  assert.match(intake, /received \{whenLabel\(referral\.received_at\)\} · <span className="quiet-status-word">\{referral\.phase\?\.label \?\?/)
-  assert.match(intake, /\{referral\.next_step_now \? ` · Next: \$\{referral\.next_step_now\}` : ''\}/)
+  // ux-referral: the record's referrals are rows (date · type and next step · the Patients words), each opening its referral.
+  assert.match(intake, /<span className="ref-when">\{whenLabel\(referral\.received_at\)\}<\/span>/)
+  assert.match(intake, /<span className="ref-stage-word quiet-status-word">\{referral\.phase\?\.label \?\?/)
+  assert.match(intake, /\{referral\.next_step_now && <span className="ref-record-next">Next: \{referral\.next_step_now\}<\/span>\}/)
   assert.match(intake, /`Born \$\{birthDateLabel\(patient\.date_of_birth\)\}`/)
 })
 

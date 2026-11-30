@@ -115,9 +115,20 @@ class PilotServices:
         # Run 3: the intake pipeline (every channel) and basic patient identity.
         inbox = IntakeInboxService(store, intake, missing)
         home.inbox = inbox
+        patients = PatientService(store)
+        # The referral page's staff task "Check the records": the same possible-duplicate
+        # suggestion Patients and the patient record show (a suggestion; never merged automatically).
+        intake.detail_extensions.append(lambda context, referral_id: {
+            "possible_duplicate": _referral_duplicate(store, patients, context.practice_id, referral_id)})
         return cls(store, PracticeService(store), rules, intake, missing, sender, teaching, learning,
                    publication, home, assistant, representation, activation, AccountService(store),
-                   inbox, PatientService(store), NetworkService(store), ActivityService(store))
+                   inbox, patients, NetworkService(store), ActivityService(store))
+
+
+def _referral_duplicate(store: PilotStore, patients: PatientService, practice_id: str, referral_id: str) -> dict | None:
+    row = store.fetch_one("SELECT patient_id FROM intake_referrals WHERE id = ? AND practice_id = ?", (referral_id, practice_id))
+    patient_id = (row or {}).get("patient_id")
+    return patients.possible_duplicates(practice_id).get(patient_id) if patient_id else None
 
 
 _default: dict[str, PilotServices] = {}

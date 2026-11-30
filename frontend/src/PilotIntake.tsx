@@ -15,6 +15,7 @@ import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
 import { AskScopeFor } from './quiet/AskLamina.tsx'
 import { birthDateLabel, shortDateTimeLabel, whenLabel } from './quiet/dates.ts'
+import { ageOn, practiceToday } from './quiet/referralView.ts'
 
 type Navigate = (path: string) => void
 type View = 'open' | 'routed' | 'dismissed'
@@ -347,43 +348,57 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
     try { const next = await action(); setConfirming(null); if (next.patient.id !== id) navigate(pilotPaths.patient(next.patient.id)); else setDetail(next) }
     catch (err) { setError(errorText(err, 'That didn’t work.')) } finally { setBusy(false) }
   }
-  if (error && !detail) return <main className="page-shell"><PageError title="Patient didn’t load" detail={error} onRetry={load} /></main>
-  if (!detail) return <main className="page-shell"><PageLoading label="Opening patient…" /></main>
+  if (error && !detail) return <main className="ref-page"><PageError title="Patient didn’t load" detail={error} onRetry={load} /></main>
+  if (!detail) return <main className="ref-page"><PageLoading label="Opening patient…" /></main>
   const { patient } = detail
-  return <main className="page-shell pilot-patient-page">
-    <button className="text-button back-link" onClick={() => navigate(pilotPaths.patients)}>← All patients</button>
-    <p className="eyebrow">Patient record</p>
-    <h1>{patient.name}</h1>
-    <p className="muted-note">{[patient.date_of_birth && `Born ${birthDateLabel(patient.date_of_birth)}`, patient.mrn && `MRN ${patient.mrn}`, patient.phone_last4 && `phone ending ${patient.phone_last4}`].filter(Boolean).join(' · ') || 'No date of birth recorded'}</p>
-    {patient.merged_into_id && <p className="pilot-intake-outcome" role="status">This record was merged into another. <button className="text-button" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record →</button></p>}
+  // Same header as the referral page (ux-referral): serif name, one identity line, one quiet line.
+  // Lamina keeps context for referrals only: no clinical data here beyond what the record holds.
+  const identity = [ageOn(patient.date_of_birth, practiceToday()), patient.date_of_birth && `Born ${birthDateLabel(patient.date_of_birth)}`].filter((part) => part !== null && part !== '' && part !== undefined).join(' · ')
+  return <main className="ref-page pilot-patient-page">
+    <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
+    <header className="ref-head calm-in">
+      <h1 className="calm-h1">{patient.name}</h1>
+      <p className="ref-identity">{identity || 'No date of birth recorded'}</p>
+      <p className="ref-referred">Patient record in Lamina{[patient.mrn && ` · MRN ${patient.mrn}`, patient.phone_last4 && ` · phone ending ${patient.phone_last4}`].filter(Boolean).join('')} · the referrals Lamina holds for this patient, not a chart</p>
+    </header>
+    {patient.merged_into_id && <p className="pilot-intake-outcome ref-banner" role="status">This record was merged into another. <button className="calm-text-button" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record →</button></p>}
     {status && <AskScopeFor page="patient" placeholder={`Ask about ${patient.name.split(/[\s,]+/)[0]}…`}
       chips={[`Summarize ${patient.name}’s referrals.`, `What’s still missing for ${patient.name}?`]}
       subject={(() => { const open = detail.referrals.find((item) => !['accepted', 'redirected', 'declined'].includes(item.status)) ?? detail.referrals[0]
         return open ? { referralId: open.id, patientName: patient.name, referralType: open.referral_type } : null })()} />}
-    <section className="clinical-block"><h3>Referrals</h3>
-      {detail.referrals.length === 0 ? <p className="muted-note">No referrals on this record.</p>
-        : <ul className="pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id}><button className="text-button" onClick={() => navigate(pilotPaths.referral(referral.id))}>{referral.referral_type}</button> <small className="muted-note">received {whenLabel(referral.received_at)} · <span className="quiet-status-word">{referral.phase?.label ?? STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')}</span>{referral.next_step_now ? ` · Next: ${referral.next_step_now}` : ''}</small></li>)}</ul>}
+    <div className="ref-record">
+    <section className="ref-section" aria-labelledby="patient-referrals-h"><h2 id="patient-referrals-h">Referrals</h2>
+      {detail.referrals.length === 0 ? <p className="ref-empty">No referrals on this record.</p>
+        : <ul className="ref-rows pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id} className="ref-request-row">
+          <a className="ref-row-button ref-record-row" href={pilotPaths.referral(referral.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(referral.id)) }}>
+            <span className="ref-when">{whenLabel(referral.received_at)}</span>
+            <span className="ref-row-text"><span className="ref-record-type">{referral.referral_type}</span>{referral.next_step_now && <span className="ref-record-next">Next: {referral.next_step_now}</span>}</span>
+            <span className="ref-stage-word quiet-status-word">{referral.phase?.label ?? STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')}</span>
+          </a>
+        </li>)}</ul>}
     </section>
-    {detail.possible_duplicates.length > 0 && <section className="clinical-block" aria-label="Possible duplicates"><h3>Possible duplicate records</h3>
-      <p className="muted-note">Suggested from name, date of birth, phone and MRN. Records are only merged when a person confirms — and a merge can be undone.</p>
-      {detail.possible_duplicates.map((match) => <div className="pilot-intake-suggestion" key={match.patient.id}>
+    {detail.possible_duplicates.length > 0 && <section className="ref-section" aria-labelledby="patient-duplicates-h"><h2 id="patient-duplicates-h">Possible duplicates</h2>
+      <p className="ref-sub">Suggested from name, date of birth, phone and MRN. Records are only merged when a person confirms — and a merge can be undone.</p>
+      {detail.possible_duplicates.map((match) => <div className="pilot-intake-suggestion ref-duplicate" key={match.patient.id}>
         <p><strong>{match.patient.name}</strong>{match.patient.date_of_birth ? ` · born ${birthDateLabel(match.patient.date_of_birth)}` : ''} — {match.strength === 'strong' ? 'likely the same patient' : 'possibly the same patient'} ({match.reasons.join(', ')})</p>
-        {confirming === match.patient.id ? <div className="pilot-actions">
-          <button className="button-primary" disabled={busy} onClick={() => void act(() => mergePatient(patient.id, match.patient.id, 'Confirmed the same patient'))}>Confirm: merge this record into {match.patient.name}</button>
-          <button className="text-button" onClick={() => setConfirming(null)}>Cancel</button>
-        </div> : <div className="pilot-actions">
-          <button className="button-secondary" onClick={() => setConfirming(match.patient.id)}>Same patient — merge…</button>
-          <button className="text-button" onClick={() => navigate(pilotPaths.patient(match.patient.id))}>Open that record</button>
+        {confirming === match.patient.id ? <div className="ref-dialog-actions">
+          <button className="calm-pill primary" disabled={busy} onClick={() => void act(() => mergePatient(patient.id, match.patient.id, 'Confirmed the same patient'))}>Confirm: merge this record into {match.patient.name}</button>
+          <button className="calm-pill" onClick={() => setConfirming(null)}>Cancel</button>
+        </div> : <div className="ref-dialog-actions">
+          <button className="calm-pill" onClick={() => setConfirming(match.patient.id)}>Same patient — merge…</button>
+          <button className="calm-text-button" onClick={() => navigate(pilotPaths.patient(match.patient.id))}>Open that record</button>
         </div>}
       </div>)}
     </section>}
-    {detail.merges.length > 0 && <section className="clinical-block" aria-label="Merge history"><h3>Merge history</h3>
-      <ul className="pilot-merge-history">{detail.merges.map((merge) => <li key={merge.id}>
-        {merge.action === 'merge' ? 'Merged' : 'Unmerged'} · {when(merge.created_at)} · {merge.referral_ids.length} referral{merge.referral_ids.length === 1 ? '' : 's'} moved{merge.reason ? ` — “${merge.reason}”` : ''}
-        {merge.action === 'merge' && !merge.undone && <button className="text-button" disabled={busy} onClick={() => void act(() => undoPatientMerge(merge.id, 'Not the same patient'))}>Undo merge</button>}
-        {merge.action === 'merge' && merge.undone && <small className="muted-note"> · undone</small>}
+    {detail.merges.length > 0 && <section className="ref-section" aria-labelledby="patient-merges-h"><h2 id="patient-merges-h">Merge history</h2>
+      <ul className="ref-history pilot-merge-history">{detail.merges.map((merge) => <li key={merge.id} className="ref-history-row">
+        <span className="ref-when">{when(merge.created_at)}</span>
+        <span className="ref-history-text">{merge.action === 'merge' ? 'Merged' : 'Unmerged'} · {merge.referral_ids.length} referral{merge.referral_ids.length === 1 ? '' : 's'} moved{merge.reason ? ` — “${merge.reason}”` : ''}
+        {merge.action === 'merge' && !merge.undone && <> <button className="calm-text-button" disabled={busy} onClick={() => void act(() => undoPatientMerge(merge.id, 'Not the same patient'))}>Undo merge</button></>}
+        {merge.action === 'merge' && merge.undone && <span className="ref-who"> · undone</span>}</span>
       </li>)}</ul>
     </section>}
+    </div>
     {error && <p className="error-banner" role="alert">{error}</p>}
   </main>
 }

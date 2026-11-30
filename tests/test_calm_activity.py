@@ -41,7 +41,7 @@ def test_today_is_the_practices_day_around_midnight() -> None:
     assert summary["today"] == "2026-11-28" and summary["yesterday"] == "2026-11-27"
     assert numbers["requests_sent"] == 1, "11:59 pm the night before is yesterday in Los Angeles"
     assert numbers["replies_received"] == 1, "9 pm Los Angeles is still today, though UTC says Nov 29"
-    assert summary["sentence"] == "Today Front desk did two things."
+    assert summary["sentence"] == "Today Front desk took 2 actions."
     # The same moments read in UTC fall on different days.
     utc = clock.practice_zone({"time_zone": "UTC"})
     utc_entries = [{**entry, "day": clock.local_date(entry["at"], utc).isoformat()} for entry in entries]
@@ -56,13 +56,17 @@ def test_sentence_names_lamina_first_people_by_name_and_the_reader_as_you() -> N
                + [_entry(at, "Dr. Avery Testwell", "physician", "user:a")] * 2
                + [_entry(at, "Fax line", "channel", "")] + [_entry(at, "Rivera Family Medicine", "referring_office", "sender:x")])
     summary = day_summary(entries, [], zone=LA, reader="user:a", now=now)
-    assert summary["sentence"] == ("Today Lamina did nine things, Front desk did three things and you did two things. "
-                                   "Two more came in from outside (faxes, emails, the referring office).")
+    assert summary["sentence"] == ("Today Lamina took 9 actions, Front desk took 3 and you took 2. "
+                                   "2 documents and messages came in from outside.")
     assert summary["outside"] == 2, "the sentence accounts for every line of the day"
     assert [actor["name"] for actor in summary["actors"]] == ["Lamina", "Front desk", "you"], "channels and offices aren't counted"
     staff_view = day_summary(entries, [], zone=LA, reader="user:c", now=now)
-    assert staff_view["sentence"].startswith("Today Lamina did nine things, Dr. Avery Testwell did two things and you did three things.")
+    assert staff_view["sentence"].startswith("Today Lamina took 9 actions, Dr. Avery Testwell took 2 and you took 3.")
     assert day_summary([], [], zone=LA, reader="user:a", now=now)["sentence"] == "Nothing has been recorded yet today."
+    # Singular forms: "1 action", "1 document or message".
+    single = day_summary([_entry(at, "Lamina", "lamina", "agent:triage"), _entry(at, "Front desk", "staff", "user:c"),
+                          _entry(at, "Fax line", "channel", "")], [], zone=LA, reader="user:a", now=now)
+    assert single["sentence"] == "Today Lamina took 1 action and Front desk took 1. 1 document or message came in from outside."
 
 
 def test_numbers_count_only_completed_events_and_a_recheck_is_not_a_second_triage() -> None:
@@ -107,7 +111,7 @@ def test_activity_page_counts_todays_real_events_and_never_counts_a_draft_as_sen
     assert names[0] == "Lamina" and names[-1] == "you"
     staff_name = next(name for name in names if name not in {"Lamina", "you"})
     assert staff_name == "Front desk", names  # staff named by their display name
-    assert summary["sentence"].startswith("Today Lamina did ") and f"{staff_name} did " in summary["sentence"]
+    assert summary["sentence"].startswith("Today Lamina took ") and f"{staff_name} took " in summary["sentence"]
     assert all(entry["day"] == summary["today"] for entry in page["entries"])
     assert all("actor_key" not in entry for entry in page["entries"]), "the raw actor id is never sent"
     mine = [entry for entry in page["entries"] if entry["event_type"] == "referral_accepted"]
@@ -115,7 +119,7 @@ def test_activity_page_counts_todays_real_events_and_never_counts_a_draft_as_sen
     # Staff read the same counts, with themselves as "you" and the physician by name.
     staff = pilot.get("/api/me/practice/activity", "user-c").json()["summary"]
     assert staff["numbers"] == summary["numbers"]
-    assert "you did" in staff["sentence"] and "Front desk did" not in staff["sentence"]
+    assert "you took" in staff["sentence"] and "Front desk took" not in staff["sentence"]
 
 
 def test_activity_days_follow_the_practice_time_zone(pilot: Pilot, monkeypatch: pytest.MonkeyPatch) -> None:

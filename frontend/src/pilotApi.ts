@@ -233,8 +233,14 @@ export type ReferralDetail = {
   effective_triage: EffectiveTriage | null
   /** UX rehaul: the shared status words (same as Home, Patients, Activity). */
   phase?: ReferralPhase
-  history: Array<{ event_type: string; actor: string; actor_name?: string; actor_role?: ActorRole; autonomy: 'automatic' | 'human'; metadata: Record<string, unknown>; created_at: string; summary?: string }>
+  history: Array<{ event_type: string; actor: string; actor_name?: string; actor_role?: ActorRole; actor_is_you?: boolean; autonomy: 'automatic' | 'human'; metadata: Record<string, unknown>; created_at: string; summary?: string }>
   allowed_actions: ReferralAction[]
+  /** Referral page: what the packet itself states, each fact with its document and page (never a chart). */
+  packet?: { status: 'extracted' | 'not_extracted' | 'no_documents'; facts: Array<{ category: 'history' | 'medications' | 'results' | 'allergies' | 'question'; text: string; page: number; document_id: string; filename: string }> }
+  /** Whether paperwork (and booking) is staff's in this practice. */
+  has_staff?: boolean
+  /** The same possible-duplicate suggestion Patients and the patient record show (never merged automatically). */
+  possible_duplicate?: { strength: 'strong' | 'possible'; count: number; reasons: string[]; with: string[] } | null
   standing?: ReferralStanding
   office_notification?: OfficeNotification | null
   /** Information requests the physician's agent drafted (request id → the agent-prepared item). */
@@ -315,7 +321,9 @@ export async function uploadReferralDocument(id: string, file: File): Promise<Re
 }
 
 /** Authenticated download into a short-lived object URL (no bearer token in a link). */
-export async function openReferralDocument(documentId: string): Promise<void> {
+/** Opens a referral document; `page` (1-based) opens a PDF at that page (`#page=N`, honoured by browser viewers). */
+export async function openReferralDocument(documentId: string, page?: number | null): Promise<void> {
+  const at = page && page > 0 ? `#page=${page}` : ''
   // S3 storage: a signed link that expires in 60 seconds (issued after the practice check). Local
   // storage can't sign (409): stream the bytes through the authenticated API instead.
   const linked = await fetch(`${apiBaseUrl}/api/me/practice/documents/${encodeURIComponent(documentId)}/link`, {
@@ -323,7 +331,7 @@ export async function openReferralDocument(documentId: string): Promise<void> {
   })
   if (linked.ok) {
     const { url } = await linked.json() as { url: string }
-    window.open(url, '_blank', 'noopener')
+    window.open(`${url}${at}`, '_blank', 'noopener')
     return
   }
   if (linked.status !== 409) return raise(linked)
@@ -332,7 +340,7 @@ export async function openReferralDocument(documentId: string): Promise<void> {
   })
   if (!response.ok) return raise(response)
   const url = URL.createObjectURL(await response.blob())
-  window.open(url, '_blank', 'noopener')
+  window.open(`${url}${at}`, '_blank', 'noopener')
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 

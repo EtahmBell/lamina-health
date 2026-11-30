@@ -8,6 +8,7 @@ import { lifecycleLine, readyAnywayLine, readyCheck } from '../src/pilotState.ts
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const readiness = source('PilotReadiness.tsx')
 const pilot = source('Pilot.tsx')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
 const api = source('pilotApi.ts')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 
@@ -44,7 +45,7 @@ test('staff get a read-only view with no controls', () => {
 })
 
 test('only a physician can mark a flag serious; anyone can flag a draft as wrong', () => {
-  const flag = slice(pilot, 'function AgentItemFlag', 'function InformationRequestPanel')
+  const flag = slice(referralSrc, 'export function AgentItemFlag', 'export function InformationRequestPanel')
   assert.match(flag, /Flag this draft as wrong/)
   assert.match(flag, /\{physician && <label className="pilot-check"><input type="checkbox" checked=\{serious\}/)
 })
@@ -91,11 +92,13 @@ test('staff see who made the last change', () => {
 })
 
 test('"Ready" with required items open needs a confirmation naming all of them', () => {
-  assert.match(pilot, /Still missing:<\/strong> \{readyOpen\.missing\.join\(', '\)\}/)
-  assert.match(pilot, /Received, not verified:<\/strong> \{readyOpen\.unverified\.join\(', '\)\}/)
-  assert.match(pilot, /disabled=\{busy \|\| \(readyOpen\.all\.length > 0 && !readyAnyway\)\}/)
-  assert.match(pilot, /markReferralReady\(referral\.id, note, readyOpen\.all\.length \? readyOpen\.all : undefined\)/)
-  assert.match(pilot, /received, not verified: \$\{referral\.handoff\.unverified_items\.join\(', '\)\}/)
+  // ux-referral: "Ready for Dr. X" is a pop-up (ReadyDialog); the hand-off's open items are in its history line.
+  assert.match(referralSrc, /Still missing:<\/strong> \{open\.missing\.join\(', '\)\}/)
+  assert.match(referralSrc, /Received, not verified:<\/strong> \{open\.unverified\.join\(', '\)\}/)
+  assert.match(referralSrc, /disabled=\{busy \|\| \(open\.all\.length > 0 && !anyway\)\}/)
+  assert.match(referralSrc, /onConfirm\(note, open\.all\.length \? open\.all : undefined\)/)
+  assert.match(referralSrc, /markReferralReady\(referral\.id, note, confirm\)/)
+  assert.match(referralSrc, /case 'referral_marked_ready': return `\$\{pick\('You marked it ready', 'Marked ready'\)\} for \$\{doctor\}\$\{summary \?/)
 })
 
 test('the ready check splits still missing from received but not verified', () => {
@@ -123,6 +126,6 @@ test('resolving a flag takes a note; blocking flags say so', () => {
 })
 
 test('an agent draft keeps the status and says who drafted it', () => {
-  assert.match(pilot, /\{detail\.phase\?\.label \?\? standing\.status_label \?\? STATUS_LABELS\[referral\.status\]\}/)
+  assert.match(referralSrc, /const stage = \(decideNow \? 'Your decision · staff still checking' : \(phase\?\.label \?\? referral\.status\)\)/)
   assert.match(source('pilotState.ts'), /Information request drafted by \$\{event\.actor_name \?\? 'the agent'\} \(not sent\)/)
 })

@@ -439,3 +439,152 @@ re-scored): a 12 px duplicate tag; status segments that don't split mid-phrase.
 Backend on Postgres 939 passed · frontend tests 1178 passed · typecheck (app and e2e harness) clean · ruff 31
 (unchanged from the branch's baseline) · build and bundle check clean · lockfiles in sync · e2e 29/29 passed
 three runs in a row (1 worker: the specs share one seeded database and run in file order).
+
+## Referral page (branch `ux-referral`)
+
+Target: `design_references/referral_mockups/` (five boards + README); the calm rules and shell still apply.
+Why: the old page had two cards, and its "Next step" crammed the correction conflict, the triage details
+and the decision together and scrolled away. The page is rebuilt around ONE clear Next step and an organised
+referral. Lamina is not an EHR: the page holds context for this referral only.
+
+### Structure (`frontend/src/quiet/ReferralPage.tsx`, view logic in `quiet/referralView.ts`)
+
+- **Header:** "← Patients", the name in serif, "74 · Female · Born Sep 9, 1952" (only what was recorded), and
+  one quiet line: "Referred by …, … · received today by fax" (or "· entered by <name>").
+- **Two columns.** Left: **Next step**, 320 px, sticky at the top of the page column. Right: an in-page link
+  row, then **Reason for referral · Clinical summary · Checklist · Requests · Documents · Contacts · History**
+  (the same order for physician and staff). Phones: Next step above the sections, and a pinned "Next step · …"
+  button above the ask bar once it has scrolled away.
+- **Chat open:** Next step slims to 228 px with the same 380 ms transition (`askState.setPanelOpen`, published
+  by the shell): stage, question, buttons, a one-line settle notice and "Show details", which opens the whole
+  Next step as a pop-up without closing the chat. Pop-ups centre over the page column while the chat is open.
+- **Next step, in order:** stage + dot (the `standing.referral_phase` words; a physician reading a referral
+  staff are still checking sees "Yours to decide · staff still checking"; a partial reply adds "· partial
+  reply in"), one plain question for this reader, Lamina's suggestion in one sentence, "Why Lamina suggests
+  this" (physician), stacked buttons with exactly one filled, a one-line footnote on what happens and what
+  doesn't, "Then: …". Staff tasks by phase: partial reply → Mark complete / Ask again / Open the reply;
+  missing item → Prepare a request; prepared request → Open the request; untold decline/redirect → Tell the
+  referring office; strong duplicate → Check the records; handed over → "Waiting for Dr. X's decision".
+  "Ask again" and "Prepare a request" create a draft (prepared, not sent) through the existing endpoint.
+  Decision buttons are built only on the physician branch and only when the server allows them.
+- **Pop-ups:** Settle it (the two choices side by side: "Your correction" / "Your newer rule", each with one
+  button, "This only changes <name>'s referral", existing `correction-conflicts` endpoint; staff see it
+  read-only), Why Lamina suggests this (one line; 2–4 plain sentences built from the structured rationale
+  codes, not the matching strings; what it relied on: rule + version + who confirmed it, corrections,
+  documents and pages; "Adjust triage" for physicians; folded "Technical details" with the snapshot and check
+  type), Show details, and the action pop-ups (accept/redirect/decline, ready, flag, request, type, correct,
+  tell the office).
+
+### What moved where (nothing removed)
+
+| Before | Now |
+|---|---|
+| Next step card: conflict block with keep/apply | One line + "Settle it" pop-up |
+| Next step card: triage summary line, "Corrected: …" | Suggestion sentence; corrections in the Why pop-up and History |
+| Triage overview: Recommendation / Readiness columns | Why pop-up headline + Checklist |
+| Triage overview: Required information (record / verify / confirm forms) | Checklist rows (received / partly received / missing) → "Record… / Verify… / Confirm…" opens the same form |
+| Why block, "Relied on these confirmed statements", rules snapshot | Why pop-up ("Why", "What it relied on", "Technical details") |
+| Adjust triage (correct, re-run, change type) | Physician: in the Why pop-up. Staff: "Fix intake details" under Next step |
+| Information request panels, replies from the office | Requests rows at their true stage; a row opens the same panel (edit, approve, mark sent, new link, cancel, flag the agent's draft) |
+| Documents list + attach | Documents (page links; no thumbnail renderer is installed) + "+ Attach" |
+| Referral context (sender, contact, NPI, insurance, phone, MRN) | Contacts ("As written on the referral") + Patient record link |
+| Clinical context (typed) | Reason for referral ("Clinical context, as entered") |
+| Referral history timeline, full activity log | History (plain sentences, 3 then "Show all") → "Full audit log" |
+| Patient record button in the header | Contacts → Patient record |
+
+### Packet facts (extraction output)
+
+`backend/pilot/extraction.py: packet_facts(pages)` → `[{category, text, page}]`, category one of `history`,
+`medications`, `results`, `allergies`, `question`. A heading line ("Medications:") starts a section; its inline
+value and following non-blank lines are facts until a blank line, another heading or another labelled line;
+a dated lab/imaging line outside a section is a result (not-done/pending results are skipped); "Reason for
+referral: …" is the referrer's `question`. Text is the packet's own line (whitespace collapsed, a bullet
+removed): never paraphrased, never normalised, never without a page. `propose_fields` returns it as
+`packet_facts`; the referral detail returns `packet: {status, facts}` with each fact's `document_id` and
+`filename` (`status`: `extracted` / `not_extracted` / `no_documents` → "Not extracted yet"). Computed on read
+from the stored page text; no migration. Other additive detail fields: `has_staff`, `possible_duplicate`,
+`history[].actor_is_you`.
+
+### Assistant and Activity
+
+- A chart value asked about one referral (`packet_question`): the packet's lines are quoted with their page,
+  or the answer says the packet doesn't include it (or that no packet is attached), that the chart in the EHR
+  will have it, and what it CAN answer; the facts searched fold behind "Based on N sources". The generic
+  "I'm not sure how to help" is gone; a question Lamina can't answer about a referral on screen offers what
+  the referral holds. Explanations lead with what applies now ("now stands as in-person … you changed …").
+- Activity: "Today Lamina took 28 actions, Front desk took 35 and you took 12. 2 documents and messages came in
+  from outside." Numerals, correct singular ("1 action", "1 document or message").
+
+### Tests
+
+Backend `tests/test_referral_page.py` (packet facts with sources, empty states, assistant answers, planner);
+`tests/test_calm_activity.py` wording. Frontend `test/referralPage.test.mjs`; static tests repointed to the new
+files. e2e: specs 02–07, 13 and 16 updated, `18-referral-page` added (sticky, slim + Show details, Why,
+staff task buttons, history de-duplication); every change and its reason: `ui-review/ref-spec-changes.txt`.
+
+### Review (four rounds, `ui-review/ref-round-1..4`, brief `ui-review/ref-review-brief.md`)
+
+Same five reviewers, 7-category rubric and calm budgets as the calm pass; one independent reviewer agent per
+round, fresh each time, scoring every screen of the app (Home and its pop-ups, Patients tabs, Activity, the
+referral page for physician and staff with the chat closed and open and all three pop-ups, the patient record,
+onboarding and two-step setup, Your agent, settings), physician and staff, 1440×900 and 390×844.
+
+| Reviewer (mean of 7) | Round 1 | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|---|
+| Physician | 6.43 | 7.14 | 7.14 | 7.14 |
+| Coordinator / front desk | 6.00 | 6.57 | 6.43 | 6.71 |
+| Product designer | 6.43 | 7.00 | 6.86 | 7.14 |
+| Accessibility | 6.29 | 6.71 | 6.71 | 7.14 |
+| Tired physician, 6 pm | 6.29 | 7.29 | 7.29 | 7.00 |
+| Mean of the five | 6.29 | 6.94 | 6.89 | 7.03 |
+
+Stopped after round 4: two rounds in a row improved by less than 0.2 (−0.06, +0.14). **The target (every
+reviewer ≥ 8.5, no budget broken) was not met.** Round 4 budgets: all pass (phones keep rows to two lines by
+truncating with an ellipsis). Round 2 was captured incompletely (the capture timed out at the history shot);
+its reviewer scored what existed.
+
+What changed after each round (top issues across all screens):
+
+- **After round 1:** the assistant's explanation uses words, not codes ("in-person", not "in_person"); item
+  labels lower-cased mid-sentence; a partial reply says so in the stage line; staff no longer get paperwork
+  tasks once they handed a referral over; "Check the records" only for a strong match or when nothing else is
+  to do (never a fourth button); requests fold to one line at their true stage; History drops status
+  bookkeeping and says other people's actions without repeating the name ("Document attached · Front desk");
+  "entered by <name>", never "your team"; pop-ups centre over the page while the chat is open; a calm layer for
+  the older pages (`quiet/polish.css`: pill buttons, fact rows that don't collide, calm tabs that never clip, no
+  cartoon avatar in setup); staff settings say "Dr. X's agent", not "my agent".
+- **After round 2:** the capture no longer times out; explanations lead with what applies now and say "you"
+  for the reader's own correction; "No referral packet is attached" said plainly; "Then:" back outside the
+  card (mockup); the physician's "Adjust triage" moved into the Why pop-up; no double hairlines; Settle buttons
+  aligned; 44 px hit areas on the referral page's small controls; "Dr. Testwell" in Patients' status words;
+  calm buttons and a selected state on the sign-in, onboarding and two-step setup screens.
+- **After round 3:** the chat's patient follows the page (Home asks in general); "From the referral…" when
+  there's no packet; no "Open X's referral" on X's own page; the greeting uses the practice's hour; History
+  always offers "Show all" when there is more (including the audit log); a more compact Next step that fits a
+  900 px window; phone header without the practice name and a one-line section link row; legible meta text;
+  setup stage names on phones; ellipses instead of mid-word clipping; every shell page captured unlocked.
+- **After round 4 (not re-scored):** the conflict line is "One thing to settle first: the visit type."; the
+  Why pop-up's "Adjust triage" and the audit log read as links; Checklist words carry a dot as well as weight.
+
+### Still open
+
+- Scores stopped around 7 (target 8.5). Recurring round-4 findings not fixed: the assistant can still answer a
+  list question about the patient on screen and its partial-reply summary can disagree with the Checklist
+  (the referral page itself is right); phone screens stack the pinned "Next step" pill, the ask bar and the tab
+  bar; phones keep rows to two lines by truncating names and reasons; the full doctor name repeats in staff
+  cards; staff Home's "Also waiting" line runs to 2–3 lines; Your agent, settings, setup and onboarding are
+  restyled, not rebuilt to the calm mockups.
+- Stage words: a physician reading a referral staff are still checking sees "Your decision · staff still
+  checking" on the referral page but "With staff for checking" on the patient record and Patients (the shared
+  phase words); reviewers read this as inconsistent. Changing the shared phase would change Home/Patients too.
+- Documents show page links, not thumbnails: no PDF/image renderer is installed.
+- "Mark complete" is the filled button for a partial reply (the mockup's choice) even while an item is missing.
+- Activity's numeral sentence ("… you took 16. 10 documents …") reads awkwardly when two numbers meet.
+
+### Gates (final)
+
+Backend on Postgres 956 passed · frontend tests 1190 passed · typecheck (app and e2e harness) clean · ruff 31
+(the branch baseline; this run's 17 new findings were fixed, one of them a real bug: the assistant's
+list-question pattern held literal backspace characters, so "Which referrals have a blood pressure?" was
+answered about the patient on screen) · build and bundle check clean · lockfiles in sync · e2e 33/33 passed
+three runs in a row (1 worker).

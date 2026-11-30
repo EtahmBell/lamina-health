@@ -1,0 +1,91 @@
+/* ======================================================================================
+ * App-wide polish (ux-referral review loop): the pages that kept their older structure inside the
+ * calm shell (Your agent, settings, setup, onboarding) take the calm tokens -- pill buttons, quiet
+ * labels, spaced fact rows -- and the calm lists stay within two lines on phones.
+ * Tokens only (quiet/tokens.css); loaded after calm.css and referral.css.
+ * ====================================================================================== */
+
+/* Buttons: the calm pills, not the old square ones. */
+.quiet.calm-shell .button-primary, .quiet.calm-shell .button-secondary, .calm-backdrop .button-primary, .calm-backdrop .button-secondary {
+  min-height: 40px; border-radius: 999px; padding: 0 18px; font-family: var(--t-sans); font-size: var(--t-button-size); font-weight: 500; }
+.quiet.calm-shell .button-primary, .calm-backdrop .button-primary { border-color: var(--q-slate); background: var(--q-slate); color: #fff; }
+.quiet.calm-shell .button-primary:hover, .calm-backdrop .button-primary:hover { border-color: var(--q-slate-hover); background: var(--q-slate-hover); }
+.quiet.calm-shell .button-secondary, .calm-backdrop .button-secondary { border-color: var(--q-border-strong); background: transparent; color: var(--q-ink); }
+.quiet.calm-shell .button-secondary:hover { border-color: var(--q-slate); }
+.quiet.calm-shell .text-button { font-family: var(--t-sans); font-size: var(--t-body-size); color: var(--q-slate); }
+
+/* Sign-in, onboarding and two-step setup (outside the shell): the same pills, selected states and radios. */
+.claim-shell { --q-slate: #34475b; --q-slate-hover: #1f2e3d; --q-ink: #1c2430; --q-border-strong: #dad5cb; --q-tint: #e8ecf0; }
+.claim-shell .button-primary, .claim-shell .button-secondary { min-height: 44px; border-radius: 999px; padding: 0 20px; font-family: var(--t-sans, Inter, sans-serif); font-size: 13px; font-weight: 500; }
+.claim-shell .button-primary { border-color: var(--q-slate); background: var(--q-slate); color: #fff; }
+.claim-shell .button-secondary { border-color: var(--q-border-strong); background: transparent; color: var(--q-ink); }
+.claim-shell input[type="radio"], .claim-shell input[type="checkbox"], .quiet input[type="radio"], .quiet input[type="checkbox"], .calm-backdrop input[type="checkbox"] { accent-color: var(--q-slate); }
+.claim-shell .pilot-mfa-choice .button-secondary.selected { border-color: var(--q-slate); background: var(--q-tint); box-shadow: inset 0 0 0 1px var(--q-slate); }
+
+/* Fact rows (Profile & practice, settings): label column, roomy rows, nothing touching. */
+.quiet.calm-shell .pilot-facts { gap: 0; margin-top: 8px; }
+.quiet.calm-shell .pilot-facts div { grid-template-columns: 180px minmax(0, 1fr); align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--q-divider); }
+.quiet.calm-shell .pilot-facts dt { color: var(--q-muted); font-size: var(--t-label-size); font-weight: var(--t-label-weight); letter-spacing: var(--t-label-track); text-transform: uppercase; }
+.quiet.calm-shell .pilot-facts dd { color: var(--q-ink); font-size: var(--t-row-size); line-height: 1.5; }
+.quiet.calm-shell .pilot-facts + * { margin-top: 22px; }
+.quiet.calm-shell .profile-section-heading h2 { font-family: var(--t-serif); font-size: 24px; font-weight: 400; }
+.quiet.calm-shell .profile-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+
+/* Your agent: calm tabs that never clip. */
+.quiet.calm-shell .agent-tabs { overflow-x: auto; scrollbar-width: none; gap: 24px; }
+.quiet.calm-shell .agent-tabs button { flex: none; min-height: 44px; padding: 10px 0; border-bottom-width: 1px; font-family: var(--t-sans); font-size: var(--t-body-size); font-weight: 400; color: var(--q-muted); }
+.quiet.calm-shell .agent-tabs button.active { border-color: var(--q-ink); color: var(--q-ink); font-weight: 500; }
+
+/* Setup: no cartoon avatar; a quiet stepper. */
+.quiet.calm-shell .pilot-setup-hero .agent-hero-mark { display: none; }
+.quiet.calm-shell .pilot-setup-stages button { border-color: var(--q-border); border-radius: 14px; background: var(--q-surface); }
+.quiet.calm-shell .pilot-setup-stages li.current button { border-color: var(--q-slate); background: var(--q-tint); }
+
+/* Referral page: no double hairline where a list ends at a section border; pop-up choices line up. */
+.ref-lines li:last-child, .ref-docs li:last-child, .ref-history-row:last-child, .ref-check:last-child, .ref-request-row:last-child { border-bottom: 0; }
+.ref-choice { display: flex; flex-direction: column; }
+.ref-choice p { flex: 1 1 auto; }
+.ref-choice .calm-pill { align-self: flex-start; }
+.calm-dialog .ref-adjust { margin: 18px 0 0; }
+/* The conversation's subtitle and its "Ask in general" link never run together. */
+.calm-panel-title p .calm-text-button { margin-left: 6px; }
+
+/* Next step fits a 900 px window with its footnote. */
+.ref-next-card.full { padding: 20px 22px; }
+.ref-next-card.full .ref-question { font-size: 21px; }
+.ref-next-card .ref-actions { margin-top: 16px; gap: 6px; }
+.ref-next-card .ref-settle { margin-top: 12px; padding: 10px 14px 6px; }
+.ref-page .ref-page-chip { font-size: 12.5px; color: var(--q-body); }
+.ref-adjust summary { text-decoration: underline; text-underline-offset: 2px; }
+/* Small grey metadata is at least 12.5 px and dark enough (4.5:1 on the ground). */
+.quiet.calm-shell .page-shell small, .quiet.calm-shell .page-shell .muted-note { font-size: 12.5px; color: var(--q-muted); }
+.quiet.calm-shell .pilot-setup-stage-text strong { font-size: 13px; }
+.quiet.calm-shell .pilot-setup-stage-text small { font-size: 12.5px; color: var(--q-muted); }
+
+@media (max-width: 760px) {
+  .ref-referred-practice { display: none; }
+  .ref-onpage { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ref-onpage a { flex: none; }
+  .quiet.calm-shell .pilot-setup-stages li .pilot-setup-stage-text { display: grid; }
+  /* 44 px hit areas on phones for every small control on the referral page. */
+  .ref-page .ref-link, .ref-page .ref-attach, .ref-page .ref-adjust summary, .ref-page .calm-text-button, .calm-dialog .ref-technical summary { display: inline-flex; align-items: center; min-height: 44px; }
+  .ref-page .ref-page-chip { min-height: 44px; min-width: 44px; padding: 4px 12px; }
+  .calm-askbar-scope { min-height: 40px; }
+  .quiet.calm-shell .button-primary, .quiet.calm-shell .button-secondary, .calm-backdrop .button-primary, .calm-backdrop .button-secondary { min-height: 44px; }
+  .quiet.calm-shell .pilot-facts div { grid-template-columns: 1fr; gap: 2px; }
+  .quiet.calm-shell .agent-tabs { gap: 18px; }
+  /* Setup stepper: a scrolling row where every stage keeps its name (no empty lettered boxes). */
+  .quiet.calm-shell .pilot-setup-stages ol { display: flex; overflow-x: auto; scrollbar-width: none; gap: 8px; }
+  .quiet.calm-shell .pilot-setup-stages li { flex: 0 0 72%; }
+  /* Calm lists: two lines per row on phones (the full text is one tap away on the record or line). */
+  .calm-patient-status { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .calm-log-what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .calm-log-what a { display: inline; }
+}
+
+/* Round-4 finishing fixes: the Why pop-up's "Adjust triage" is a plain disclosure; the audit log reads as a link;
+   Checklist words carry a dot as well as weight (never meaning by weight alone). */
+.calm-dialog details.ref-adjust { border: 0; border-radius: 0; background: transparent; padding: 0; box-shadow: none; }
+.calm-dialog details.ref-adjust > summary { padding: 0; border: 0; background: transparent; color: var(--q-slate); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ref-audit summary { text-decoration: underline; text-underline-offset: 2px; font-size: 13.5px; }
+.ref-check-word { display: inline-flex; align-items: center; gap: 7px; }

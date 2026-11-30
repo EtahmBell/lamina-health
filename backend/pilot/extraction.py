@@ -404,10 +404,88 @@ def propose_fields(pages: list[Page], known_types: list[str]) -> dict:
             fields["referral_type"] = found
     elif "referral_type" in fields:
         fields["referral_type"]["matched_type"] = _match_known(fields["referral_type"]["value"], known_types)
-    proposals = {"fields": fields, "results": results[:20]}
+    proposals = {"fields": fields, "results": results[:20],
+                 # Clinical-summary facts (category, text as extracted, page): never a fact without its page.
+                 "packet_facts": [fact for document_page in [[page.text for page in pages]] for fact in packet_facts(document_page)]}
     if len(patients) > 1:
         proposals["patients_found"] = patients[:10]
     return proposals
+
+
+# ------------------------------------------------------------------------- packet facts
+
+# The referral page's Clinical summary (context for this referral, never a chart): what the packet
+# itself says under its own headings -- relevant history, medications, recent results, allergies --
+# plus the referrer's own question. Each fact is a line of the packet, quoted as extracted (only
+# whitespace is collapsed and a leading bullet removed), with the 1-based page it is on. Nothing is
+# inferred, normalised or paraphrased, and a fact without a page cannot exist.
+PACKET_CATEGORIES = ("history", "medications", "results", "allergies")
+_PACKET_HEADINGS: tuple[tuple[str, re.Pattern], ...] = (
+    ("history", re.compile(r"^\s*(?:relevant\s+|past\s+)?(?:medical\s+)?(?:history|hx|pmh|problem\s+list|problems|diagnoses)\s*(?::|-\s|$)\s*(?P<v>.*)$", re.IGNORECASE)),
+    ("medications", re.compile(r"^\s*(?:current\s+)?(?:medications?|meds|medication\s+list)\s*(?::|-\s|$)\s*(?P<v>.*)$", re.IGNORECASE)),
+    ("results", re.compile(r"^\s*(?:recent\s+|relevant\s+)?(?:results?|labs?|laboratory(?:\s+results)?|imaging|investigations|tests?)\s*(?::|-\s|$)\s*(?P<v>.*)$", re.IGNORECASE)),
+    ("allergies", re.compile(r"^\s*(?:drug\s+)?(?:allerg(?:y|ies)|nkda)\s*(?::|-\s|$)\s*(?P<v>.*)$", re.IGNORECASE)),
+)
+# A labelled line that starts another part of the packet ends the current section.
+_OTHER_LABEL = re.compile(r"^\s*[A-Za-z][A-Za-z /()&.-]{1,40}:\s*")
+_BULLET = re.compile(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+")
+MAX_PACKET_FACTS = 40
+
+
+def _fact_text(raw: str) -> str:
+    return " ".join(_BULLET.sub("", raw).split())[:300]
+
+
+def packet_facts(pages: list[str]) -> list[dict]:
+    """Facts the packet states, by category, each with its page: [{category, text, page}].
+
+    `pages` are the extracted page texts of ONE document, in order. A heading line ("Medications:")
+    starts a section; its inline value and the following non-blank lines are facts until a blank
+    line, another heading or another labelled line. A dated result line outside any section (a lab
+    or imaging line with a date) is a result. The referrer's question ("Reason for referral: …",
+    "Question: …") is category `question`. Exact duplicates on the same page are kept once."""
+    from .triage import evidence_date, is_not_done
+
+    facts: list[dict] = []
+    seen: set[tuple[str, str, int]] = set()
+
+    def add(category: str, text: str, page: int) -> None:
+        text = _fact_text(text)
+        key = (category, text.casefold(), page)
+        if text and key not in seen and len(facts) < MAX_PACKET_FACTS:
+            seen.add(key)
+            facts.append({"category": category, "text": text, "page": page})
+
+    for number, page_text in enumerate(pages, start=1):
+        section: str | None = None
+        inline_heading = False  # "Medications: a; b" -- only bulleted lines continue such a section
+        for raw in page_text.splitlines():
+            line = raw.strip()
+            if not line:
+                section = None
+                continue
+            heading = next(((category, match) for category, pattern in _PACKET_HEADINGS
+                            if (match := pattern.match(line))), None)
+            if heading:
+                section = heading[0]
+                inline = heading[1].group("v").strip()
+                inline_heading = bool(inline)
+                for part in ([inline] if section != "medications" else re.split(r"\s*;\s*", inline)):
+                    if part:
+                        add(section, part, number)
+                continue
+            question = _LABELS["referral_question"].search(line)
+            if question:
+                section = None
+                add("question", question.group("v"), number)
+                continue
+            if section and (_BULLET.match(raw) or not (inline_heading or _OTHER_LABEL.match(line))):
+                add(section, line, number)
+                continue
+            section = None
+            if evidence_date(line) and _RESULT_HINT.search(line) and not _LABELS["date_of_birth"].search(line)                     and not is_not_done(line):
+                add("results", line, number)
+    return facts
 
 
 def _match_known(value: str, known_types: list[str]) -> str | None:

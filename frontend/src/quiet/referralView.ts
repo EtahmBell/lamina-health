@@ -1,0 +1,636 @@
+/*
+ * The referral page (design_references/referral_mockups): pure view logic, kept free of React so it
+ * can be tested without a browser. One clear Next step for THIS reader, an organised referral, and
+ * plain-language reasons. Every word about where the referral stands comes from the server's
+ * `phase` (standing.referral_phase), the same words Home, Patients and Activity use.
+ */
+import type {
+  CorrectionConflict, InformationRequest, Modality, Priority, ReferralAction, ReferralDetail, RequirementAssessment,
+  TriageCorrection,
+} from '../pilotApi.ts'
+import { birthDateLabel, dateLabel, dayIn, whenLabel } from './dates.ts'
+
+export type Reader = { physician: boolean; doctor: string }
+type History = ReferralDetail['history'][number]
+
+const can = (actions: ReferralAction[], action: ReferralAction) => actions.includes(action)
+const CLOSED = new Set(['accepted', 'redirected', 'declined'])
+
+/* ------------------------------------------------------------------ the header */
+
+export const firstName = (name: string) => name.trim().split(/[\s,]+/)[0] || name
+
+/** Whole years between a date of birth (YYYY-MM-DD) and today's practice-day. */
+export function ageOn(dob: string | null | undefined, today: string): number | null {
+  const born = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob ?? '')
+  const now = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today)
+  if (!born || !now) return null
+  let age = Number(now[1]) - Number(born[1])
+  if (now[2] + now[3] < born[2] + born[3]) age -= 1
+  return age >= 0 && age < 130 ? age : null
+}
+
+const SEX_WORDS: Record<string, string> = { f: 'Female', female: 'Female', m: 'Male', male: 'Male', x: 'Another gender', other: 'Another gender' }
+
+/** "74 · Female · Born Sep 9, 1952" -- only what the referral records. */
+export function identityLine(patient: ReferralDetail['referral']['patient'], today: string): string {
+  const age = ageOn(patient.date_of_birth, today)
+  const sex = patient.sex ? SEX_WORDS[patient.sex.trim().toLowerCase()] ?? patient.sex.trim()[0].toUpperCase() + patient.sex.trim().slice(1) : null
+  return [age !== null ? String(age) : null, sex, patient.date_of_birth ? `Born ${birthDateLabel(patient.date_of_birth)}` : null].filter(Boolean).join(' · ')
+}
+
+/** How the referral reached the practice: the intake channel when it came through Intake
+ * ({ how: "fax" }), else how it was entered ({ entered: "entered by your team" }). */
+export function arrival(detail: Pick<ReferralDetail, 'referral' | 'history'>): { how: string | null; entered: string | null } {
+  const routed = detail.history.find((event) => event.event_type === 'intake_routed' && typeof event.metadata?.channel === 'string')
+  const channel = routed?.metadata.channel as string | undefined
+  if (channel === 'fax' || channel === 'email') return { how: channel, entered: null }
+  if (channel) return { how: 'upload', entered: null }
+  const source = detail.referral.source
+  if (source === 'public_form') return { how: 'your referral form', entered: null }
+  // Who entered it, by name (never an anonymous "your team").
+  const first = detail.history.find((event) => event.autonomy === 'human' && (event.actor_role === 'staff' || event.actor_role === 'physician'))
+  const who = first ? (first.actor_is_you ? 'you' : first.actor_name) : null
+  return { how: null, entered: `entered${source === 'upload' ? ' with a document' : ''}${who ? ` by ${who}` : ' by hand'}` }
+}
+
+/** "today", "yesterday", "Nov 27" -- the practice's day. */
+export function dayWord(iso: string, now: Date = new Date()): string {
+  const when = whenLabel(iso, now)
+  return when.startsWith('today') ? 'today' : when.startsWith('yesterday') ? 'yesterday' : `on ${dateLabel(iso)}`
+}
+
+/** "Referred by Dr. Casey Placeholder, Placeholder Family Medicine · received today by fax" */
+export function referredLine(detail: Pick<ReferralDetail, 'referral' | 'history'>, now: Date = new Date()): string {
+  const { sender, received_at: received } = detail.referral
+  const { how, entered } = arrival(detail)
+  return `Referred by ${sender.name}${sender.practice ? `, ${sender.practice}` : ''} · received ${dayWord(received, now)}${how ? ` ${how === 'your referral form' ? 'through' : 'by'} ${how}` : ''}${entered ? ` · ${entered}` : ''}`
+}
+
+const pages = (detail: Pick<ReferralDetail, 'referral'>) => detail.referral.documents.reduce((sum, doc) => sum + (doc.page_count ?? 0), 0)
+
+/** "Today, 5:08 PM · fax, 4 pages" for the Reason section. */
+export function receivedDetail(detail: Pick<ReferralDetail, 'referral' | 'history'>, now: Date = new Date()): string {
+  const when = whenLabel(detail.referral.received_at, now)
+  const { how, entered } = arrival(detail)
+  const count = pages(detail)
+  const pagesText = count ? `${count} page${count === 1 ? '' : 's'}` : ''
+  return [when ? when[0].toUpperCase() + when.slice(1) : '', how ? `${how}${pagesText ? `, ${pagesText}` : ''}` : entered, how ? '' : pagesText].filter(Boolean).join(' · ')
+}
+
+export const urgencyText = (priority: Priority | null) =>
+  priority ? `${{ routine: 'Routine', soon: 'Soon', urgent: 'Urgent' }[priority]}, as marked by the referrer` : 'Not marked by the referrer'
+
+/* ------------------------------------------------------------------ Next step */
+
+export type ActionId =
+  | 'accept' | 'redirect' | 'decline' | 'type' | 'request' | 'ask_again' | 'mark_complete' | 'open_reply' | 'open_request'
+  | 'ready' | 'flag' | 'tell' | 'check_records' | `verify:${string}`
+export type NextAction = { id: ActionId; label: string; primary: boolean }
+export type Dot = 'done' | 'prepared' | 'received'
+export type SettleLine = { full: string; slim: string; canResolve: boolean }
+export type NextStepModel = {
+  stage: string; dot: Dot; question: string
+  /** "Lamina suggests **accept**: routine priority, in-person visit." -- `strong` is the bold word. */
+  suggestion: { lead: string; strong?: string; rest?: string } | null
+  why: boolean; settle: SettleLine | null; actions: NextAction[]; footnote: string | null; then: string | null
+}
+
+const MODALITY_WORDS: Record<Modality, string> = { in_person: 'in-person visit', econsult: 'eConsult', either: 'in-person or eConsult', unspecified: 'visit type not set' }
+const FIELD_WORDS: Record<string, string> = { fit: 'fit', suggested_priority: 'priority', suggested_modality: 'visit type' }
+const VALUE_WORDS: Record<string, string> = {
+  in_person: 'in-person', econsult: 'eConsult', either: 'either', unspecified: 'not set', routine: 'routine', soon: 'soon', urgent: 'urgent',
+  strong: 'strong fit', possible: 'possible fit', outside_scope: 'outside scope', unknown: 'unknown',
+}
+export const valueWord = (value: string) => VALUE_WORDS[value] ?? value.replace(/_/g, ' ')
+export const fieldWord = (field: string) => FIELD_WORDS[field] ?? field.replace(/_/g, ' ')
+
+const listText = (items: string[]) => items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+/** An item label inside a sentence: "Thyroid ultrasound" -> "thyroid ultrasound"; acronyms ("TSH", "HbA1c") stay. */
+export const inSentence = (label: string) => /^[A-Z][a-z]/.test(label) && !/^[A-Z][a-z]+[A-Z0-9]/.test(label.split(' ')[0]) ? label.charAt(0).toLowerCase() + label.slice(1) : label
+const itemsText = (labels: string[]) => listText(labels.map(inSentence))
+/** "Dr. Placeholder’s office" from "Dr. Casey Placeholder (E2E)"; the practice name otherwise. */
+export const officeOf = (detail: Pick<ReferralDetail, 'referral'>) => {
+  const words = detail.referral.sender.name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const last = [...words].reverse().find((word) => /^[A-Za-z][A-Za-z'’-]+$/.test(word) && !/^(md|do|np|pa|phd|dr\.?)$/i.test(word))
+  return /^dr\.?$/i.test(words[0] ?? '') && last ? `Dr. ${last}’s office` : (detail.referral.sender.practice || 'the referring office')
+}
+const lowerType = (type: string) => type.charAt(0).toLowerCase() + type.slice(1)
+
+/** The settle line: a correction and a newer rule disagree (one line; the choice opens as a pop-up). */
+export function settleLine(conflicts: CorrectionConflict[] | undefined, reader: Reader): SettleLine | null {
+  const conflict = conflicts?.[0]
+  if (!conflict) return null
+  const field = fieldWord(conflict.field)
+  const more = (conflicts?.length ?? 0) > 1 ? ` (and ${conflicts!.length - 1} more)` : ''
+  if (!reader.physician) {
+    return { full: `A correction and a newer rule disagree on the ${field}${more}.`, slim: `${reader.doctor} is settling the ${field}.`, canResolve: false }
+  }
+  // One line: what to settle; who said what is in the pop-up.
+  return { full: `One thing to settle first: the ${field}${more}.`, slim: `Settle the ${field} first.`, canResolve: conflict.can_resolve !== false }
+}
+
+function suggestionOf(detail: ReferralDetail, reader: Reader): NextStepModel['suggestion'] {
+  const triage = detail.effective_triage
+  const type = lowerType(detail.referral.referral_type)
+  const who = reader.physician ? 'your' : `${reader.doctor}’s`
+  if (!triage) return { lead: 'Lamina hasn’t triaged this referral yet.' }
+  const rest = `${triage.suggested_priority} priority, ${MODALITY_WORDS[triage.suggested_modality]}.`
+  if (triage.next_step === 'confirm_referral_type') return { lead: `Lamina needs the referral type confirmed before it can apply ${who} rule.` }
+  if (triage.fit === 'strong') return { lead: 'Lamina suggests ', strong: 'accept', rest: `: ${rest}` }
+  if (triage.fit === 'possible') return { lead: 'Lamina suggests ', strong: 'a closer look', rest: `: a possible fit for ${who} ${type} rule; ${rest}` }
+  if (triage.fit === 'outside_scope') return { lead: 'Lamina suggests ', strong: 'redirect', rest: `: outside ${who} stated scope.` }
+  return { lead: `Lamina has no suggestion yet: there’s no rule for ${type} referrals.` }
+}
+
+const decisionActions = (actions: ReferralAction[], primaryAccept: boolean): NextAction[] => can(actions, 'accept') ? [
+  { id: 'accept', label: 'Accept', primary: primaryAccept },
+  { id: 'redirect', label: 'Redirect', primary: false },
+  { id: 'decline', label: 'Decline', primary: false },
+] : []
+
+/** Exactly one filled button: the first one marked primary wins; with none marked, the first. */
+export function onePrimary(actions: NextAction[]): NextAction[] {
+  const index = Math.max(0, actions.findIndex((action) => action.primary))
+  return actions.map((action, i) => ({ ...action, primary: actions.length > 0 && i === index }))
+}
+
+type Task = Omit<NextStepModel, 'stage' | 'dot' | 'why' | 'settle'>
+
+/** The paperwork task for the current phase (staff, or a physician practising without staff). */
+export function paperworkTask(detail: ReferralDetail, reader: Reader): Task | null {
+  const { referral, allowed_actions: actions } = detail
+  const first = firstName(referral.patient.name)
+  const office = officeOf(detail)
+  const doctor = reader.physician ? 'you' : reader.doctor
+  const decides = reader.physician ? 'Then: your decision.' : `Then: ready for ${reader.doctor}’s decision.`
+  const requirements = detail.recommendation?.requirements ?? []
+  const reported = requirements.filter((item) => item.state === 'sender_reported')
+  const missing = detail.recommendation?.missing_items ?? []
+  const requests = (detail.information_requests ?? []).filter((request) => request.status !== 'cancelled')
+  const partial = requests.find((request) => request.status === 'partially_resolved')
+  const draft = requests.find((request) => request.status === 'draft')
+  const out = requests.find((request) => request.status === 'sent' || request.status === 'approved')
+  const key = detail.phase?.key
+  const ready: NextAction[] = can(actions, 'mark_ready') && !reader.physician ? [{ id: 'ready', label: `Ready for ${reader.doctor}`, primary: false }] : []
+  const flag: NextAction[] = can(actions, 'escalate') && !reader.physician ? [{ id: 'flag', label: `Flag for ${reader.doctor}`, primary: false }] : []
+  const askAgainNote = '“Ask again” prepares a request for you to check. Nothing is sent until you send it.'
+  if (detail.effective_triage?.next_step === 'confirm_referral_type' && can(actions, 'set_referral_type')) {
+    return { question: 'Which of the referral types is this?', suggestion: { lead: `Submitted as “${referral.submitted_referral_type ?? referral.referral_type}”. Confirming it lets Lamina use the right rule.` },
+      actions: [{ id: 'type', label: 'Confirm referral type', primary: true }], footnote: 'The original wording is kept.', then: 'Then: Lamina re-checks the referral against that rule.' }
+  }
+  if (reported.length > 0 && can(actions, 'verify_item')) {
+    return {
+      question: `Check the reply from ${office}`,
+      suggestion: { lead: `${office[0].toUpperCase()}${office.slice(1)} sent ${itemsText(reported.map((item) => item.label))}. Check each value against what they sent.` },
+      actions: [
+        ...reported.map((item, index): NextAction => ({ id: `verify:${item.key}`, label: `Verify ${item.label}`, primary: index === 0 })),
+        { id: 'open_reply', label: 'Open the reply', primary: false },
+        ...(partial && can(actions, 'request_information') && missing.filter((item) => !reported.some((r) => r.label === item)).length ? [{ id: 'ask_again' as const, label: 'Ask again', primary: false }] : []),
+      ],
+      footnote: 'Verifying records that you checked it. Nothing is sent.', then: decides,
+    }
+  }
+  if (partial) {
+    const still = missing.length ? `, but ${itemsText(missing)} ${missing.length === 1 ? 'is' : 'are'} still missing` : ''
+    return {
+      question: `Check the reply from ${office}`,
+      suggestion: { lead: `The reply came in${still}.` },
+      actions: [
+        { id: 'mark_complete', label: 'Mark complete', primary: true },
+        ...(can(actions, 'request_information') ? [{ id: 'ask_again' as const, label: 'Ask again', primary: false }] : []),
+        { id: 'open_reply', label: 'Open the reply', primary: false },
+      ],
+      footnote: askAgainNote, then: decides,
+    }
+  }
+  if (draft) {
+    return {
+      question: `Send the request to ${office}`,
+      suggestion: { lead: `A request for ${itemsText(draft.items.map((item) => item.label))} is prepared, not sent.` },
+      actions: [{ id: 'open_request', label: 'Open the request', primary: true }, ...ready, ...flag],
+      footnote: 'Nothing is sent until you approve it.', then: `Then: ${office} replies here, through a secure link.`,
+    }
+  }
+  if (out && key === 'waiting_office') {
+    return {
+      question: `Waiting on ${office}`,
+      suggestion: { lead: `Asked for ${itemsText(out.items.map((item) => item.label))}${out.sent_at ? ` ${dayWord(out.sent_at)}` : ''}.` },
+      actions: [{ id: 'open_request', label: 'Open the request', primary: false }, ...ready, ...flag],
+      footnote: 'Lamina shows the reply here when it arrives.', then: decides,
+    }
+  }
+  if (missing.length > 0 && can(actions, 'request_information') && !out) {
+    return {
+      question: `Ask ${office} for what’s missing`,
+      suggestion: { lead: `Missing: ${listText(missing)}.` },
+      actions: [{ id: 'request', label: 'Prepare a request', primary: true }, ...ready, ...flag],
+      footnote: '“Prepare a request” prepares it for you to check. Nothing is sent until you send it.', then: decides,
+    }
+  }
+  if (!reader.physician && (key === 'to_check' || key === 'missing_info') && (ready.length || flag.length)) {
+    const standing = detail.standing
+    const lead = standing?.complete ? `Everything ${reader.doctor}’s rule asks for is here.`
+      : standing?.no_requirements ? `${reader.doctor}’s ${lowerType(referral.referral_type)} rule doesn’t list required items.`
+      : standing?.readiness_text ?? 'Check what came in.'
+    return {
+      question: `Check ${first}’s referral`,
+      suggestion: { lead },
+      actions: [...ready.map((action) => ({ ...action, primary: true })), ...flag],
+      footnote: `“Ready” says the paperwork is done. ${doctor[0].toUpperCase()}${doctor.slice(1)} still decides.`, then: decides,
+    }
+  }
+  return null
+}
+
+/** The one Next step for this reader. */
+export function nextStepModel(detail: ReferralDetail, reader: Reader): NextStepModel {
+  const { referral, allowed_actions: actions } = detail
+  const first = firstName(referral.patient.name)
+  const phase = detail.phase
+  const partialIn = (detail.information_requests ?? []).some((request) => request.status === 'partially_resolved') && (detail.sender_responses ?? []).length > 0
+  // The shared phase words, plus what the reader needs to read them right: a physician can decide while staff
+  // are still checking; a partial reply has come in while the office still owes the rest.
+  // A physician reading a referral staff are still checking: their decision is open now, staff's check continues.
+  const decideNow = reader.physician && phase?.owner === 'staff' && ['triaged', 'needs_information', 'received'].includes(referral.status)
+  const stage = (decideNow ? 'Your decision · staff still checking' : (phase?.label ?? referral.status))
+    + ''
+    + (partialIn && phase?.key === 'waiting_office' ? ' · partial reply in' : '')
+  const key = phase?.key ?? ''
+  const dot: Dot = key === 'verify_reply' || (partialIn && key === 'waiting_office') ? 'received' : key === 'request_to_send' ? 'prepared' : 'done'
+  const settle = CLOSED.has(referral.status) ? null : settleLine(detail.correction_conflicts, reader)
+  const hasStaff = detail.has_staff ?? false
+  const base = { stage, dot, settle, why: reader.physician && Boolean(detail.recommendation) }
+  const notice = detail.office_notification
+  if (CLOSED.has(referral.status)) {
+    const decided = referral.disposition
+    const by = detail.signoff?.actor_name
+    const when = decided ? dayWord(decided.at) : ''
+    const word = referral.status === 'accepted' ? 'Accepted' : referral.status === 'redirected' ? `Redirected to ${decided?.redirect_to ?? 'another service'}` : 'Declined'
+    const reason = decided?.reason?.trim().replace(/[.\s]+$/, '')
+    const lead = `${word}${by ? ` by ${by}` : ''}${when ? ` ${when}` : ''}${reason ? ` — “${reason}.”` : '.'}`
+    if (notice?.state === 'not_sent') {
+      return { ...base, why: false, question: `Let ${officeOf(detail)} know`, suggestion: { lead: `${lead} ${officeOf(detail)[0].toUpperCase()}${officeOf(detail).slice(1)} hasn’t been told yet.` },
+        actions: [{ id: 'tell', label: 'Tell the referring office', primary: true }],
+        footnote: 'Lamina doesn’t send this. Send it the usual way, then mark it sent.', then: 'Then: nothing else is open on this referral.' }
+    }
+    if (referral.status === 'accepted') {
+      return { ...base, question: hasStaff && reader.physician ? `${first} goes to scheduling` : `Book ${first} in your scheduler`, suggestion: { lead },
+        actions: [], footnote: 'Scheduling isn’t connected to Lamina, so Lamina won’t show the visit as booked.', then: null }
+    }
+    return { ...base, question: word, suggestion: { lead: `${lead}${notice?.state === 'sent' ? ` The referring office was told${notice.by_name ? ` by ${notice.by_name}` : ''}.` : ''}` },
+      actions: [], footnote: null, then: null }
+  }
+  // Staff: once they handed it over (ready, flagged) it is the physician's move; the page
+  // says so plainly; the request panels below stay usable.
+  const physicianMove = !reader.physician && ['ready', 'flagged'].includes(key)
+  const task = physicianMove ? null : paperworkTask(detail, reader)
+  // "Check the records" when the match is strong, or when there is no other task (never a fourth button).
+  const duplicate = !reader.physician && detail.possible_duplicate && (detail.possible_duplicate.strength === 'strong' || !task)
+    && (task?.actions.length ?? 0) < 3 ? { id: 'check_records' as const, label: 'Check the records', primary: false } : null
+  if (!reader.physician) {
+    if (duplicate && (key === 'to_check' || key === 'missing_info')) {
+      return { ...base, question: `Check whether ${first} already has a record`, suggestion: { lead: `${first}’s details match ${detail.possible_duplicate!.count === 1 ? 'another patient record' : `${detail.possible_duplicate!.count} other patient records`}. Records are never merged automatically.` },
+        actions: onePrimary([{ ...duplicate, primary: true }, ...(task?.actions ?? []).map((action) => ({ ...action, primary: false }))]),
+        footnote: 'Merging is reversible and recorded in the history.', then: task?.then ?? `Then: ready for ${reader.doctor}’s decision.` }
+    }
+    if (task) return { ...base, ...task, actions: onePrimary([...task.actions, ...(duplicate ? [duplicate] : [])]) }
+    // The physician's move: nothing for staff to do here (said plainly).
+    const waiting = key === 'conflict' ? `Waiting for ${reader.doctor} to settle a correction`
+      : key === 'fit_question' ? `Waiting for ${reader.doctor} to answer a fit question`
+      : key === 'flagged' ? `Flagged for ${reader.doctor}`
+      : `Waiting for ${reader.doctor}’s decision`
+    const handoff = referral.handoff
+    const lead = handoff ? `${handoff.kind === 'ready' ? 'Marked ready' : 'Flagged'}${handoff.note ? ` — “${handoff.note}”` : ''}.` : `${reader.doctor} decides fit, priority and visit type.`
+    return { ...base, question: waiting, suggestion: { lead }, actions: duplicate ? [{ ...duplicate, primary: true }] : [],
+      footnote: `${reader.doctor} makes the final accept, redirect or decline decision.`, then: `Then: if ${reader.doctor} accepts, you book ${first} in your scheduler.` }
+  }
+  // Physician.
+  const typeQuestion = detail.effective_triage?.next_step === 'confirm_referral_type' && can(actions, 'set_referral_type')
+  const question = typeQuestion ? 'Which of your referral types is this?'
+    : key === 'fit_question' ? `Is ${first}’s referral in scope for you?`
+    : `See ${first} for ${lowerType(referral.referral_type)}?`
+  const missing = detail.recommendation?.missing_items ?? []
+  const then = hasStaff ? `Then: your staff book ${first} in your scheduler.` : `Then: book ${first} in your scheduler.`
+  const decide = decisionActions(actions, true)
+  // A physician without staff does the paperwork too: the paperwork task leads, the decision stays one click away.
+  if (!hasStaff && task && !typeQuestion) {
+    return { ...base, question: task.question, suggestion: suggestionOf(detail, reader), actions: onePrimary([...task.actions, ...decide.map((action) => ({ ...action, primary: false }))]),
+      footnote: task.footnote, then: task.then }
+  }
+  const lead: NextAction[] = typeQuestion ? [{ id: 'type', label: 'Confirm referral type', primary: true }] : []
+  return {
+    ...base, question, suggestion: suggestionOf(detail, reader),
+    actions: onePrimary([...lead, ...decide.map((action) => ({ ...action, primary: !typeQuestion && action.primary }))]),
+    footnote: missing.length ? `You can decide now; accepting doesn’t request ${itemsText(missing)}. Nothing goes out until you decide.`
+      : 'Your decision signs off the triage. Nothing goes to the referring office until you decide.',
+    then,
+  }
+}
+
+/* ------------------------------------------------------------------ Why Lamina suggests this */
+
+type Voice = { your: string; Your: string; youSee: string; you: string }
+const voiceOf = (reader: Reader): Voice => reader.physician
+  ? { your: 'your', Your: 'Your', youSee: 'you see', you: 'you' }
+  : { your: `${reader.doctor}’s`, Your: `${reader.doctor}’s`, youSee: `${reader.doctor} sees`, you: reader.doctor }
+
+const quoted = (value: unknown) => `“${String(value ?? '').trim()}”`
+
+/** One rationale item as a plain sentence (null when it is bookkeeping, e.g. how a type matched). */
+export function plainReason(item: { code?: string | null; params?: Record<string, unknown>; text?: string; statement: string }, type: string, reader: Reader): string | null {
+  const v = voiceOf(reader)
+  const p = item.params ?? {}
+  const t = lowerType(String(p.referral_type ?? type))
+  switch (item.code) {
+    case 'fit_match': return `${quoted(capital(String(p.phrase ?? '').trim()))} matches what ${v.your} ${t} rule says ${v.youSee}.`
+    case 'type_accepted': return `${v.Your === 'Your' ? 'You see' : `${reader.doctor} sees`} ${t} referrals, and nothing in this one is outside ${v.your} scope.`
+    case 'outside_match': return `The referral mentions ${quoted(p.phrase)}, which ${v.your} ${t} rule lists as outside ${v.your} scope.`
+    case 'outside_partial': return `Part of the referral looks like ${quoted(p.phrase)}, which ${v.your} rule lists as outside ${v.your} scope. Worth a look.`
+    case 'out_of_scope': return `${v.Your} ${t} rule marks these referrals as out of scope.`
+    case 'case_by_case': return `${v.Your === 'Your' ? 'You decide' : `${reader.doctor} decides`} ${t} referrals case by case.`
+    case 'no_fit_match': return `${v.Your} ${t} rule applies, but nothing in the referral clearly matches what it says ${v.youSee} or don’t.`
+    case 'no_rule': return `There’s no confirmed rule for ${t} referrals yet, so Lamina can’t judge fit or completeness.`
+    case 'type_unconfirmed': return `${quoted(p.submitted)} isn’t one of ${v.your} referral types yet, so no rule was applied.`
+    case 'type_matched': return null
+    case 'requirements_complete': return `Everything ${v.your} rule requires is here and recent enough.`
+    case 'requirements_none': return `${v.Your} rule lists no required items, so completeness wasn’t checked.`
+    case 'urgency_match': return `The referral mentions ${quoted(p.phrase)}, an urgency signal in ${v.your} rule.`
+    case 'default_modality': return `${v.Your} rule sets the visit type to ${valueWord(String(p.modality ?? ''))}.`
+    default: {
+      const text = (item.text ?? item.statement ?? '').trim()
+      return text ? (/[.!?]$/.test(text) ? text : `${text}.`) : null
+    }
+  }
+}
+
+export type WhyModel = { headline: string; why: string[]; reliedOn: string[]; technical: string }
+
+const VERB: Record<string, string> = { strong: 'Accept', possible: 'A closer look', outside_scope: 'Redirect', unknown: 'No suggestion yet' }
+
+/** "Why Lamina suggests this": one line, 2–4 plain sentences, what it relied on, technical details. */
+export function whyModel(detail: ReferralDetail, reader: Reader, now: Date = new Date()): WhyModel | null {
+  const recommendation = detail.recommendation
+  const triage = detail.effective_triage
+  if (!recommendation || !triage) return null
+  const v = voiceOf(reader)
+  const type = detail.referral.referral_type
+  const headline = [VERB[triage.fit] ?? 'Review', `${triage.suggested_priority} priority`, MODALITY_WORDS[triage.suggested_modality]].join(' · ')
+  const reasons = recommendation.rationale
+  const fit = reasons.filter((item) => ['fit_match', 'type_accepted', 'outside_match', 'outside_partial', 'out_of_scope', 'case_by_case', 'no_fit_match', 'no_rule', 'type_unconfirmed'].includes(item.code ?? ''))
+  const other = reasons.filter((item) => !fit.includes(item) && item.code !== 'type_matched' && item.code !== 'default_modality' && item.code !== 'requirement_open')
+  const sentences: string[] = []
+  for (const item of [...fit.slice(0, 1), ...other]) {
+    const sentence = plainReason(item, type, reader)
+    if (sentence && !sentences.includes(sentence)) sentences.push(sentence)
+  }
+  const urgent = reasons.some((item) => item.code === 'urgency_match')
+  if (!urgent && triage.suggested_priority === 'routine') sentences.splice(Math.min(1, sentences.length), 0, 'Nothing in the packet asks for urgent review, so priority is routine.')
+  const missing = recommendation.missing_items
+  if (missing.length) sentences.push(`Still missing: ${listText(missing)}.`)
+  const corrections = detail.corrections ?? []
+  for (const correction of latestCorrections(corrections)) {
+    const conflict = (detail.correction_conflicts ?? []).find((item) => item.field === correction.field)
+    const who = correction.actor_name && reader.physician && corrections.length && isMine(correction, detail) ? 'you' : correction.actor_name
+    sentences.push(`${capital(fieldWord(correction.field))} is ${valueWord(correction.to)} because ${who} corrected it.${conflict ? ` ${v.Your} rule alone would allow ${valueWord(conflict.rule_value)}.` : ''}`)
+  }
+  const why = sentences.slice(0, 4)
+  if (why.length < 2 && reasons.length) {
+    const extra = reasons.map((item) => plainReason(item, type, reader)).find((sentence) => sentence && !why.includes(sentence))
+    if (extra) why.push(extra)
+  }
+  const reliedOn: string[] = []
+  const rules = new Map<string, string>()
+  for (const item of recommendation.statements_used ?? []) {
+    if (!item.drives || rules.has(item.rule_id)) continue
+    rules.set(item.rule_id, `${item.referral_type} rule, version ${item.version}${item.rule_phrase ? ` · ${confirmedBy(item.rule_phrase)}` : ''}`)
+  }
+  if (!rules.size) {
+    for (const item of reasons) {
+      if (item.source.rule_id && item.source.rule_version && !rules.has(item.source.rule_id)) rules.set(item.source.rule_id, `${type} rule, version ${item.source.rule_version}`)
+    }
+  }
+  reliedOn.push(...rules.values())
+  for (const correction of latestCorrections(corrections)) {
+    reliedOn.push(`${isMine(correction, detail) && reader.physician ? 'Your' : `${correction.actor_name}’s`} correction to ${firstName(detail.referral.patient.name)}’s ${fieldWord(correction.field)} · ${whenLabel(correction.created_at, now)}`)
+  }
+  const cited = new Map<string, Set<number>>()
+  for (const item of reasons) {
+    if (item.source.kind === 'document' && item.source.document_id) {
+      const set = cited.get(item.source.document_id) ?? new Set<number>()
+      if (item.source.page) set.add(item.source.page)
+      cited.set(item.source.document_id, set)
+    }
+  }
+  for (const document of detail.referral.documents) {
+    const pagesCited = cited.get(document.id)
+    if (pagesCited?.size) reliedOn.push(`${document.filename}, ${pagesCited.size === 1 ? 'page' : 'pages'} ${[...pagesCited].sort((a, b) => a - b).join(', ')}`)
+    else if (!cited.size && document.extraction_status === 'extracted') reliedOn.push(`${document.filename}${document.page_count ? `, ${document.page_count === 1 ? 'page 1' : `pages 1–${document.page_count}`}` : ''}`)
+  }
+  if (!detail.referral.documents.length) reliedOn.push('The referral as entered (no documents attached)')
+  const technical = `Rules snapshot ${recommendation.rules_snapshot_id} · ${recommendation.generator === 'deterministic' ? 'deterministic rule checks · no model used for this triage' : `rule checks + model-proposed evidence (${recommendation.model_id ?? 'model'})`}`
+  return { headline, why, reliedOn, technical }
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** "the practice’s Osteoporosis rule (confirmed by Dr. X, v2)" -> "confirmed by Dr. X"; "your … rule (v2)" -> "your own rule". */
+function confirmedBy(phrase: string): string {
+  const match = /confirmed by ([^,)]+)/.exec(phrase)
+  if (match) return `confirmed by ${match[1]}`
+  if (/^your /i.test(phrase)) return 'your own rule'
+  const owner = /^(.+?)’s /.exec(phrase)
+  return owner ? `${owner[1]}’s own rule` : 'practice rule'
+}
+function latestCorrections(corrections: TriageCorrection[]): TriageCorrection[] {
+  const byField = new Map<string, TriageCorrection>()
+  for (const correction of corrections) byField.set(correction.field, correction)
+  return [...byField.values()]
+}
+function isMine(correction: TriageCorrection, detail: ReferralDetail): boolean {
+  return detail.history.some((event) => event.event_type === 'triage_corrected' && event.actor_is_you && event.created_at === correction.created_at)
+    || (detail.correction_conflicts ?? []).some((conflict) => conflict.field === correction.field && conflict.corrected_by_you)
+}
+
+/* ------------------------------------------------------------------ the sections */
+
+export type ChecklistRow = { key: string; label: string; word: 'Received' | 'Partly received' | 'Missing' | 'Not provided'; tone: 'done' | 'received' | 'open'; detail: string; requirement: RequirementAssessment }
+
+/** The rule's required (and helpful) items, each received / partly received / missing, with how it was resolved. */
+export function checklistRows(detail: ReferralDetail): ChecklistRow[] {
+  const requests = detail.information_requests ?? []
+  return (detail.recommendation?.requirements ?? []).map((requirement) => {
+    const asked = requests.find((request) => request.status !== 'cancelled' && request.items.some((item) => item.key === requirement.key || item.label === requirement.label))
+    const document = requirement.evidence?.document_id ? detail.referral.documents.find((doc) => doc.id === requirement.evidence?.document_id) : null
+    const where = document ? `${document.filename}${requirement.evidence?.page ? `, p.${requirement.evidence.page}` : ''}` : null
+    const submitted = detail.referral.submitted_items.find((item) => item.key === requirement.key)
+    if (requirement.state === 'satisfied') {
+      const how = submitted?.verified_by ? `verified by ${submitted.verified_by}` : where ? `from ${where}` : submitted?.source === 'sender' ? 'sent by the referring office' : 'recorded with the referral'
+      return { key: requirement.key, label: requirement.label, word: 'Received', tone: 'done', detail: capital(how), requirement }
+    }
+    if (requirement.state === 'sender_reported') return { key: requirement.key, label: requirement.label, word: 'Partly received', tone: 'received', detail: 'Sent by the referring office · not verified yet', requirement }
+    if (requirement.state === 'proposed_from_document') {
+      // A dated result outside the rule's window is said here, not only once the form is open.
+      const window = requirement.window_status === 'outside' ? ` · Outside the window. ${requirement.window_note ?? 'Older than the rule allows'}` : requirement.window_status === 'undated' && requirement.window_note ? ` · ${requirement.window_note}` : ''
+      return { key: requirement.key, label: requirement.label, word: 'Partly received', tone: 'received', detail: `May be in ${where ?? 'a document'} · to confirm${window}`, requirement }
+    }
+    if (requirement.state === 'optional_missing') return { key: requirement.key, label: `${requirement.label} (helpful)`, word: 'Not provided', tone: 'open', detail: 'Helpful, not required', requirement }
+    return { key: requirement.key, label: requirement.label, word: 'Missing', tone: 'open',
+      detail: asked ? `${asked.status === 'draft' ? 'In a request prepared' : 'Asked for'} ${asked.sent_at ? dayWord(asked.sent_at) : dayWord(asked.created_at)}` : 'Not requested yet', requirement }
+  })
+}
+
+export type RequestRow = { id: string; when: string; text: string; stage: string; dot: Dot; request?: InformationRequest }
+
+const REQUEST_STAGE: Record<InformationRequest['status'], [string, Dot]> = {
+  draft: ['Prepared · not sent', 'prepared'], approved: ['Approved · not sent', 'prepared'], sent: ['Sent', 'done'],
+  partially_resolved: ['Sent · partly answered', 'done'], resolved: ['Resolved', 'done'], cancelled: ['Cancelled', 'prepared'],
+}
+
+/** What was asked of the referring office and what came back, newest first, each at its true stage. */
+export function requestRows(detail: ReferralDetail, labelOf: (key: string, label?: string | null) => string = (key, label) => label ?? key.replace(/_/g, ' ')): RequestRow[] {
+  const office = officeOf(detail)
+  const partly = (detail.information_requests ?? []).some((request) => request.status === 'partially_resolved')
+  const rows: Array<RequestRow & { at: string }> = []
+  for (const request of detail.information_requests ?? []) {
+    const at = request.sent_at ?? request.created_at
+    const [stage, dot] = REQUEST_STAGE[request.status]
+    rows.push({ id: request.id, at, when: whenLabel(at), text: `Request for ${listText(request.items.map((item) => item.label))}, to ${office}`, stage, dot, request })
+  }
+  for (const response of detail.sender_responses ?? []) {
+    const items = response.items.map((item) => labelOf(item.key, item.label))
+    rows.push({ id: response.id, at: response.created_at, when: whenLabel(response.created_at), text: items.length ? `Reply: ${listText(items)}` : `Reply: ${response.message ?? 'a message'}`, stage: partly ? 'Received · partial' : 'Received', dot: 'received' })
+  }
+  return rows.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _at, ...row }) => row)
+}
+
+/* ------------------------------------------------------------------ History */
+
+export type HistoryRow = { key: string; when: string; sentence: string; who: string; event: History }
+
+const metaText = (event: History, key: string) => typeof event.metadata?.[key] === 'string' ? event.metadata[key] as string : null
+
+/** One recorded event as a plain sentence. The reader's own actions say "You …"; anyone else's
+ * are said without a subject, because the row already names who did it ("Document attached · Front desk"). */
+export function historySentence(event: History, reader: Reader, labelOf: (key: string) => string = (key) => key.replace(/_/g, ' ')): string {
+  const you = Boolean(event.actor_is_you)
+  const doctor = reader.physician ? 'you' : reader.doctor
+  const summary = event.summary ? event.summary.charAt(0).toLowerCase() + event.summary.slice(1) : null
+  const asked = summary ? summary.replace(/^asked for /, '').replace(/ · .*$/, '') : null
+  const items = () => {
+    const keys = Array.isArray(event.metadata?.keys) ? event.metadata.keys as string[] : typeof event.metadata?.key === 'string' ? [event.metadata.key as string] : []
+    return keys.length ? listText(keys.map(labelOf)) : null
+  }
+  const pick = (mine: string, theirs: string) => you ? mine : theirs
+  switch (event.event_type) {
+    case 'referral_triaged': return 'Lamina triaged the referral'
+    case 'recommendation_generated': return 'Lamina prepared its suggestion'
+    case 'recommendation_changed':
+    case 'recommendation_changed_after_approval': {
+      const cause = event.metadata?.cause as { text?: string; trigger_differs?: boolean } | undefined
+      const trigger = cause?.trigger_differs && typeof event.metadata?.requested_by_name === 'string' ? `, re-checked by ${event.metadata.requested_by_name}` : ''
+      const causeText = cause?.text && reader.physician && cause.text.startsWith(`${reader.doctor} `) ? `you${cause.text.slice(reader.doctor.length)}` : cause?.text
+      return `Lamina’s suggestion changed${causeText ? ` because ${causeText}${trigger}` : ''}`
+    }
+    case 'triage_corrected': {
+      const changes = event.metadata?.changes as Record<string, { to?: string }> | undefined
+      const parts = Object.entries(changes ?? {}).map(([field, change]) => [fieldWord(field), valueWord(String(change?.to ?? ''))])
+      if (!parts.length) return pick('You corrected the triage', 'Triage corrected')
+      return you ? `You corrected ${listText(parts.map(([field, value]) => `the ${field} to ${value}`))}`
+        : capital(listText(parts.map(([field, value]) => `${field} corrected to ${value}`)))
+    }
+    case 'correction_conflict_resolved': return metaText(event, 'choice') === 'apply_rule' ? pick('You applied the newer rule', 'Newer rule applied') : pick('You kept the correction', 'Correction kept')
+    case 'intake_routed': return `Referral received ${metaText(event, 'channel') ? `by ${metaText(event, 'channel')}` : 'through Intake'}`
+    case 'referral_received': return 'Referral received'
+    case 'staff_entered': return pick('You entered the referral', 'Referral entered')
+    case 'information_requested':
+    case 'missing_information_request_created': return `${pick('You prepared a request', 'Request prepared')}${asked ? ` for ${asked}` : ''} · not sent`
+    case 'missing_information_request_sent': return `${pick('You sent the request', 'Request sent')}${asked ? ` for ${asked}` : ''}`
+    case 'missing_information_request_edited': return pick('You edited the request', 'Request edited')
+    case 'missing_information_request_cancelled': return pick('You cancelled a request', 'Request cancelled')
+    case 'missing_information_resolved': return pick('You marked the request complete', 'Request marked complete')
+    case 'missing_information_detected': return `Missing information found${missingList(event)}`
+    case 'sender_response_received': return `The referring office replied${summary ? `: ${summary.replace(/^sent /, '')}` : ''}`
+    case 'sender_document_received': return 'The referring office sent a document'
+    case 'referral_item_verified': return `${pick('You verified', 'Verified')} ${items() ?? 'an item'}`
+    case 'referral_item_recorded': return `${pick('You recorded', 'Recorded')} ${items() ?? 'an item'}`
+    case 'referral_marked_ready': return `${pick('You marked it ready', 'Marked ready')} for ${doctor}${summary ? ` (${summary.replace(/^marked ready while /, '')})` : ''}`
+    case 'referral_escalated': return `${pick('You flagged it', 'Flagged')} for ${doctor}`
+    case 'referral_accepted': return pick('You accepted the referral', 'Referral accepted')
+    case 'referral_redirected': return pick('You redirected the referral', 'Referral redirected')
+    case 'referral_declined': return pick('You declined the referral', 'Referral declined')
+    case 'referring_office_notified': return pick('You told the referring office (outside Lamina)', 'Referring office told (outside Lamina)')
+    case 'document_uploaded': return pick('You attached a document', 'Document attached')
+    case 'document_confirmed': return pick('You confirmed what a document shows', 'Document evidence confirmed')
+    case 'document_viewed': return pick('You opened a document', 'Document opened')
+    case 'referral_type_set': return pick('You confirmed the referral type', 'Referral type confirmed')
+    case 'referral_status_changed': {
+      const to = metaText(event, 'to')
+      return to ? `Status moved to ${STATUS_WORDS[to] ?? to.replace(/_/g, ' ')}` : 'Status changed'
+    }
+    case 'referral_became_ready': return `Ready for ${doctor === 'you' ? 'your' : `${doctor}’s`} review`
+    default: return fallbackLabel(event)
+  }
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  received: 'received', triaged: 'triaged', needs_information: 'waiting on information', ready_for_review: 'ready for the physician',
+  accepted: 'accepted', redirected: 'redirected', declined: 'declined',
+}
+const missingList = (event: History) => {
+  const items = event.metadata?.missing_items ?? event.metadata?.items
+  return Array.isArray(items) && items.length ? `: ${listText(items.map(String))}` : ''
+}
+
+function fallbackLabel(event: History): string {
+  const words = event.event_type.replace(/_/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : event.event_type
+}
+
+/** Newest first; exact duplicates (the same sentence, actor and minute) shown once. Opening a
+ * document is audit, not history: it stays in the full audit log. */
+export function historyRows(history: History[], reader: Reader, now: Date = new Date(), labelOf?: (key: string) => string): HistoryRow[] {
+  const rows: HistoryRow[] = []
+  const seen = new Set<string>()
+  const newest = [...history].reverse().filter((event) => !['document_viewed', 'document_link_issued', 'referral_status_changed'].includes(event.event_type))
+  for (const [index, event] of newest.entries()) {
+    // Lamina's own bookkeeping: "prepared its suggestion" in the same minute as "triaged" is one step.
+    if (event.event_type === 'recommendation_generated' && newest.some((other) => other.event_type === 'referral_triaged' && minute(other.created_at) === minute(event.created_at))) continue
+    const sentence = historySentence(event, reader, labelOf)
+    const who = event.actor_name || (event.autonomy === 'automatic' ? 'Lamina' : 'A practice member')
+    const key = `${sentence}|${who}|${minute(event.created_at)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push({ key: `${key}|${index}`, when: historyWhen(event.created_at, now), sentence, who, event })
+  }
+  return rows
+}
+
+const minute = (iso: string) => iso.slice(0, 16)
+/** "Today, 5:09 PM" / "Yesterday, 9:12 AM" / "Nov 27, 9:12 AM". */
+export function historyWhen(iso: string, now: Date = new Date()): string {
+  const when = whenLabel(iso, now)
+  if (when.startsWith('today') || when.startsWith('yesterday')) return when[0].toUpperCase() + when.slice(1)
+  const time = new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  return `${when}, ${time}`
+}
+
+export const HISTORY_VISIBLE = 3
+
+/* ------------------------------------------------------------------ Clinical summary */
+
+export const PACKET_GROUPS: Array<{ category: string; label: string }> = [
+  { category: 'history', label: 'Relevant history' }, { category: 'medications', label: 'Medications' },
+  { category: 'results', label: 'Recent results' }, { category: 'allergies', label: 'Allergies' },
+]
+
+export type PacketFact = NonNullable<ReferralDetail['packet']>['facts'][number]
+/** The packet's facts by group, in the mockup's order; facts without a page never appear. */
+export function packetGroups(facts: PacketFact[]): Array<{ label: string; facts: PacketFact[] }> {
+  return PACKET_GROUPS.map((group) => ({ label: group.label, facts: facts.filter((fact) => fact.category === group.category && Number.isInteger(fact.page) && fact.page >= 1) }))
+    .filter((group) => group.facts.length > 0)
+}
+/** The referrer's own question, quoted, if the packet has one. */
+export const referrerQuestion = (facts: PacketFact[]) => facts.find((fact) => fact.category === 'question' && fact.page >= 1) ?? null
+
+/** Today's date in the practice's zone, for ages. */
+export const practiceToday = (now: Date = new Date()) => dayIn(now)

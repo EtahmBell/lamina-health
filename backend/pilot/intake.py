@@ -26,6 +26,7 @@ from .documents import (
     sha256_hex,
     validate_document,
 )
+from .extraction import packet_facts
 from .models import (
     EDITABLE_TRIAGE_FIELDS,
     TERMINAL_STATUSES,
@@ -247,7 +248,7 @@ class IntakeService:
             who = directory.describe(event["actor"], sender)
             history.append({
                 "id": event["id"], "event_type": event["event_type"], "actor": event["actor"],
-                "actor_name": who["name"], "actor_role": who["role"],
+                "actor_name": who["name"], "actor_role": who["role"], "actor_is_you": event["actor"] == context.actor,
                 "autonomy": event["autonomy"], "metadata": event["metadata"],
                 "created_at": event["created_at"],
             })
@@ -273,6 +274,9 @@ class IntakeService:
             "effective_triage": self._effective(recommendation, referral),
             "history": history,
             "allowed_actions": self.allowed_actions(context, referral, recommendation),
+            # The Clinical summary: what the referral packet itself states, each fact with its
+            # document and page (context for this referral, never a chart; never verified).
+            "packet": self.packet(context.practice_id, referral_id),
         }
         for extend in self.detail_extensions:
             result.update(extend(context, referral_id))
@@ -292,15 +296,30 @@ class IntakeService:
             status=referral.status, recommendation=result["recommendation"],
             next_step=(result["effective_triage"] or {}).get("next_step"), requests=requests, voice=voice)
         # UX rehaul: the same phase words Home, Patients and Activity show for this referral.
+        # `has_staff`: whether paperwork (and booking) is staff's here -- the page's "Then:" line.
+        result["has_staff"] = any(member["role"] == "staff" for member in self.store.members(context.practice_id))
         result["phase"] = referral_phase(
             status=referral.status, standing=result["standing"], voice=voice,
-            staff_paperwork=any(member["role"] == "staff" for member in self.store.members(context.practice_id)),
+            staff_paperwork=result["has_staff"],
             handoff=(referral.handoff or {}).get("kind"), escalated=bool(referral.escalated_at),
             has_conflict=any(not voice.physician or c.get("corrected_by_you") or c.get("can_resolve") for c in result.get("correction_conflicts") or []),
             fit_question=(result["effective_triage"] or {}).get("fit") in {"unknown", "possible", "outside_scope"})
         self._summarize_history(result, requests)
         result["office_notification"] = self._office_notification(context, referral, result, directory, voice)
         return result
+
+    def packet(self, practice_id: str, referral_id: str) -> dict:
+        """Packet facts from this referral's documents, as extracted: {status, facts}.
+
+        `status`: "extracted" (at least one document's text was read), "not_extracted" (documents
+        exist but none could be read -- e.g. a scan), or "no_documents". Each fact carries its
+        category, the text as extracted, the document and the 1-based page within that document."""
+        rows = self.store.document_rows(practice_id, referral_id)
+        texts = self._documents_text(practice_id, referral_id)
+        facts = [{**fact, "document_id": document.document_id, "filename": document.filename}
+                 for document in texts for fact in packet_facts(document.pages)]
+        status = "extracted" if texts else "not_extracted" if rows else "no_documents"
+        return {"status": status, "facts": facts}
 
     @staticmethod
     def _summarize_history(result: dict, requests: list[dict]) -> None:

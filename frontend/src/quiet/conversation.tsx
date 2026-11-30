@@ -117,7 +117,7 @@ function AgentTurn({ turn, physician, doctor, navigate, compact, about }: { turn
     {cards.length > 0 && <div className="calm-turn-actions">{cards.map((card, index) => card.kind === 'proposal'
       ? <ProposalCard key={index} card={card} physician={physician} doctor={doctor} />
       : <ActionCard key={index} card={card} navigate={navigate} compact={compact} />)}</div>}
-    {compact && about && <a className="calm-open-link" href={pilotPaths.referral(about.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(about.id)) }}>
+    {compact && about && (typeof window === 'undefined' || window.location.pathname !== pilotPaths.referral(about.id)) && <a className="calm-open-link" href={pilotPaths.referral(about.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(about.id)) }}>
       Open {about.patient_name.split(/[\s,]+/)[0]}’s referral →</a>}
   </div>
 }

@@ -395,6 +395,56 @@ def new_unverified_referral() -> None:
     print("step new-unverified-referral: done")
 
 
+# A synthetic referral packet (fictional patient, fictional values) for the referral page screens.
+PACKET_TEXT = (
+    "Referral to Endocrinology (SYNTHETIC E2E)\n"
+    "Patient: Abbott Packet-E2E  DOB: 1952-09-09\n"
+    "Reason for referral: Please evaluate for osteoporosis treatment. DXA hip T-score -2.8.\n"
+    "Allergies: None listed\n"
+    "\f"
+    "Relevant history:\n"
+    "- Right hip fracture after a fall, Aug 2026\n"
+    "- Early menopause at 44\n"
+    "\n"
+    "Medications: Calcium 600 mg with vitamin D, daily; Lisinopril 10 mg, daily\n"
+    "\f"
+    "Vitamin D 2026-09-14: 22 ng/mL\n"
+    "\f"
+    "DXA 2026-10-02: hip T-score -2.8, spine -2.1\n"
+)
+
+
+def referral_page_scenarios() -> None:
+    """Screens only (ux-referral): a referral with a readable four-page packet (Clinical summary,
+    Why), and one with a partial reply from the referring office (staff: Mark complete / Ask
+    again / Open the reply). Idempotent; ids are added to seed.json."""
+    guard()
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    if state["referrals"].get("packet"):
+        print("step referral-page-scenarios: already done")
+        return
+    s = Seeder(_accounts())
+    detail = s.call("POST", "/api/me/practice/referrals", "staff", {
+        "sender": SENDER, "patient": {"name": "Abbott Packet-E2E", "date_of_birth": "1952-09-09", "sex": "female",
+                                      "phone": "(555) 010-0142", "insurance": "Synthetic Health PPO (E2E)"},
+        "referral_type": "Osteoporosis", "reason": "Low bone density after hip fracture.", "sender_priority": "routine",
+        "submitted_items": []})
+    packet = detail["referral"]["id"]
+    upload = s.client.post(f"/api/me/practice/referrals/{packet}/documents", content=PACKET_TEXT.encode(),
+                           headers={"Authorization": "Bearer seed-staff", "Content-Type": "text/plain", "X-Filename": "referral-fax-e2e.txt"})
+    if upload.status_code != 201:
+        sys.exit(f"Seed step failed: packet upload -> {upload.status_code}")
+    partial = s.referral("staff", "Delacroix Partial-E2E", "Thyroid nodule", "1.5 cm thyroid nodule found on neck imaging; please evaluate.")
+    token = s.send_request("staff", partial)
+    s.call("POST", f"/api/public/r/{token}/response", None,
+           {"items": [{"key": "tsh", "value": "TSH 1.8 mIU/L (E2E)", "observed_date": RECENT}]})
+    s.call("POST", f"/api/me/practice/referrals/{partial}/items/tsh/verify", "staff", {})
+    state["referrals"]["packet"] = packet
+    state["referrals"]["partial"] = partial
+    STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+    print("step referral-page-scenarios: done")
+
+
 def flag_auto_draft_three_times() -> None:
     """Screens only: three non-serious "this was wrong" flags (by staff) on the agent's drafted
     request return drafting to shadow; each must then be resolved with a note."""
@@ -547,6 +597,7 @@ SEEDER_STEPS = {
     "new-unverified-referral": lambda: new_unverified_referral(),
     "flag-auto-draft-three-times": lambda: flag_auto_draft_three_times(),
     "resolve-auto-draft-flags": lambda: resolve_auto_draft_flags(),
+    "referral-page-scenarios": lambda: referral_page_scenarios(),
 }
 
 

@@ -8,6 +8,11 @@ export function dayIn(date: Date, zone: string | undefined = practiceZone): stri
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 }
 
+/** The hour (0–23) of a moment in the practice's zone (the greeting matches the page's times). */
+export function hourIn(date: Date, zone: string | undefined = practiceZone): number {
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(date)) % 24
+}
+
 /** "3:05 PM" today, "Yesterday", "Tue" this week, else "Nov 20" -- in the practice's day. */
 export function timeLabel(iso: string | null | undefined, now: Date = new Date(), zone: string | undefined = practiceZone): string {
   if (!iso) return ''

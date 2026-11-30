@@ -8,6 +8,7 @@ import { turnsForReferral } from '../src/pilotState.ts'
  * flows (empty practice, missing information, referral-scoped agent, dev outbox). */
 
 const pilot = readFileSync(new URL('../src/Pilot.tsx', import.meta.url), 'utf8')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')).join('\n')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 
 test('a referral dock shows only turns asked from that referral, never another patient', () => {
@@ -39,21 +40,22 @@ test('an empty practice is told plainly that rules come first', () => {
 })
 
 test('an open request changes the next-step heading and hides a second "Request information"', () => {
-  const detail = slice(pilot, 'function ReferralDetailPage', 'function ProfilePage')
+  const detail = referralSrc
   // The headings come from ONE server-side standing (backend/pilot/standing.py) shared with Home
   // and Patients, so heading, status and queue text can't disagree.
   const standing = readFileSync(new URL('../../backend/pilot/standing.py', import.meta.url), 'utf8')
   assert.match(standing, /"Review and send the information request"/)
   assert.match(standing, /"Waiting on the referring office"/)
   assert.match(detail, /const standing = detail\.standing/)
-  assert.match(detail, /canUse\(actions, 'request_information'\) && !hasDraft/)
-  assert.match(detail, /'Modality not specified'/)
+  // ux-referral: with a request prepared, the task is to send it; "Prepare a request" is offered only without one.
+  assert.match(detail, /if \(draft\) \{[\s\S]*?question: `Send the request to \$\{office\}`[\s\S]*?label: 'Prepare a request'/)
+  assert.match(detail, /unspecified: 'visit type not set'/)
 })
 
 test('the dev outbox never reads as if the referring office was emailed', () => {
-  const sentVia = slice(pilot, 'const sentViaText', 'function InformationRequestPanel')
+  const sentVia = slice(referralSrc, 'const sentViaText', 'function InformationRequestPanel')
   assert.match(sentVia, /local test outbox, not delivered to anyone/)
-  assert.doesNotMatch(slice(pilot, 'function InformationRequestPanel', 'type Panel'), /via \$\{request\.sent_via\}/)
+  assert.doesNotMatch(slice(referralSrc, 'export function InformationRequestPanel'), /via \$\{request\.sent_via\}/)
 })
 
 test('pilot pages are titled Lamina, not the demo product name', () => {

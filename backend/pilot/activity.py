@@ -73,12 +73,14 @@ NOT_COUNTED_ROLES = {"channel", "referring_office", "system"}
 WEEK = 7
 MAX_ENTRIES = 400
 
-_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-          "eleven", "twelve"]
+
+def _actions(count: int) -> str:
+    return f"{count} action{'' if count == 1 else 's'}"
 
 
-def _things(count: int) -> str:
-    return f"{_WORDS[count] if count < len(_WORDS) else count} thing{'' if count == 1 else 's'}"
+def _outside_line(count: int) -> str:
+    """What arrived from outside (faxes, emails, the referring office), in correct number."""
+    return f"{count} document or message came in from outside." if count == 1         else f"{count} documents and messages came in from outside."
 
 
 def day_summary(entries: list[dict], events: list[dict], *, zone, reader: str,
@@ -107,12 +109,13 @@ def day_summary(entries: list[dict], events: list[dict], *, zone, reader: str,
     # Lamina first (it's the agent's log), then people by how much they did, "you" last.
     people = sorted((who for who in order if who not in {"Lamina", "you"}), key=lambda who: -counts[who])
     ranked = (["Lamina"] if "Lamina" in counts else []) + people + (["you"] if "you" in counts else [])
-    phrases = [f"{who} did {_things(counts[who])}" for who in ranked]
+    # "Lamina took 28 actions, Front desk took 35 and you took 12": the noun once, numerals throughout.
+    phrases = [f"{who} took {_actions(counts[who]) if index == 0 else counts[who]}" for index, who in enumerate(ranked)]
     if not phrases and not outside:
         sentence = "Nothing has been recorded yet today."
     else:
         joined = (phrases[0] if len(phrases) == 1 else ", ".join(phrases[:-1]) + " and " + phrases[-1]) if phrases else "nothing was done here yet"
-        arrived = f" {_WORDS[outside].capitalize() if outside < len(_WORDS) else outside} more came in from outside (faxes, emails, the referring office)." if outside else ""
+        arrived = f" {_outside_line(outside)}" if outside else ""
         sentence = f"Today {joined}.{arrived}"
     numbers = []
     todays_events = [event for event in events if clock.local_date(event["created_at"], zone) == today]

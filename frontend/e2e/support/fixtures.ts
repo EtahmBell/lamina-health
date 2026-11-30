@@ -82,8 +82,10 @@ export function inspect<T = unknown>(what: 'signoff' | 'resolutions', referralId
 
 export const referralPath = (id: string) => `/me/referrals/${encodeURIComponent(id)}`
 
-/** The referral's next-step card (status, heading, notes, actions). */
-export const nextStep = (page: Page) => page.locator('.next-step-card')
+/** ux-referral: the referral page's Next step (left column; stage, question, actions). */
+export const nextStep = (page: Page) => page.locator('aside.ref-next')
+/** The referral page's History rows (plain sentences; three, then "Show all"). */
+export const historyRow = (page: Page, text: string | RegExp) => page.locator('.ref-history-row', { hasText: text })
 
 /** Calm pass: Home shows three rows; "See all N" lists everything waiting on the reader, grouped. */
 export async function seeAll(page: Page) {

@@ -60,7 +60,7 @@ CREATE INDEX IF NOT EXISTS agent_messages_owner ON agent_messages(practice_id, u
 INTENTS = (
     "greeting", "conversation", "practice_question", "setup", "referral_query", "explain_recommendation", "summarize_history",
     "teach", "prepare_referral", "prepare_information_request", "prepare_physician_review",
-    "action_request", "unavailable", "clarify",
+    "action_request", "unavailable", "clarify", "packet_question",
 )
 CLOSED = {"accepted", "redirected", "declined"}
 # How the assistant names each kind of statement it relies on. It never calls a proposed or
@@ -146,6 +146,7 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
     Tool("representation", "read", "How the agent represents this physician: each statement's kind (requirement, scope, preference, exception, judgment), status (confirmed / proposed), version, and what is still unknown."),
     Tool("pending_work", "read", "What needs the team, what the agent prepared, and what is waiting on others."),
     Tool("referral_timeline", "read", "One referral's recorded history (who did what, when), oldest first.", needs_referral=True),
+    Tool("packet_facts", "read", "What one referral's packet states (history, medications, results, allergies), each line with its page.", needs_referral=True),
     Tool("propose_preference", "prepare", "Draft a practice preference from an explicit instruction, for the physician to confirm. From staff it becomes a pending suggestion for the physician."),
     Tool("prepare_information_request", "prepare", "Preview a missing-information request for a referral. Creating the draft needs a click; sending needs approval.", needs_referral=True),
     Tool("prepare_physician_review", "prepare", "Preview flagging a referral for physician review. Flagging needs a click.", needs_referral=True),
@@ -236,6 +237,10 @@ def deterministic_plan(text: str, referral_names: list[str]) -> Plan:
         return Plan("unavailable", referral_refs=mentioned, unavailable=kind)
     if _ACTION.search(lower) and mentioned and not lower.startswith(_QUESTION_OPENERS):
         return Plan("action_request", referral_refs=mentioned)
+    if packet_terms(lower) and _asks(lower) and not _MANY.search(lower) and not _MISSING.search(lower):
+        # A value from the chart ("what is her blood pressure?"): answered from the packet, or
+        # said plainly to be absent (the EHR has the chart). Never a generic "not sure".
+        return Plan("packet_question", referral_refs=mentioned)
     if lower.startswith("why") or re.search(r"\b(explain|reason|rationale|how did you (decide|triage|recommend))\b", lower):
         return Plan("explain_recommendation", referral_refs=mentioned)
     if _SUMMARY.search(lower) and not _LISTY.search(lower):
@@ -292,6 +297,8 @@ Intents:
 - action_request: asks you to accept/decline/redirect/approve/send/contact/schedule something directly.
 - unavailable: needs a capability Lamina lacks (scheduling, contacting patients, outbound referrals, colleague network, literature research, clinical advice).
 - clarify: genuinely ambiguous; ask one short question in `reply`.
+- packet_question: asks for a clinical value or fact about one patient (a vital sign, a lab or imaging result, a medication,
+  an allergy, history). Lamina only has the referral packet, not the chart: the backend answers from the packet or says it isn't there.
 
 referral_refs: patient names or referral ids from the provided referral index that the message EXPLICITLY names.
 If `current_referral` is present, the user is looking at that referral: "this patient", "her", "this referral", and
@@ -371,6 +378,7 @@ class AssistantService:
             "practice_rules": self._practice_rules, "pending_work": self._pending_work,
             "representation": self._representation,
             "referral_timeline": self._referral_timeline,
+            "packet_facts": self._packet_facts,
             "propose_preference": self._propose_preference,
             "prepare_information_request": self._prepare_information_request,
             "prepare_physician_review": self._prepare_physician_review,
@@ -528,7 +536,8 @@ class AssistantService:
             )
             # Guardrail: the deterministic planner sees an explicit action/unavailable request the
             # model missed -> keep the safer reading. Teaching needs explicit instruction text.
-            if fallback.intent in {"action_request", "unavailable"} and plan.intent in {"teach", "conversation", "greeting"}:
+            if fallback.intent in {"action_request", "unavailable"} and plan.intent in {"teach", "conversation", "greeting"} \
+                    or fallback.intent == "packet_question" and plan.intent in {"conversation", "greeting", "referral_query", "clarify"}:
                 fallback.interpreter = "model+guardrail"
                 return fallback
             if plan.intent == "teach" and not plan.teach_text:
@@ -603,6 +612,10 @@ class AssistantService:
             return self.run_tool(context, name, args or {})
 
         intent = plan.intent
+        if intent == "conversation" and first and not (plan.reply and plan.interpreter.startswith("model")):
+            # Something Lamina has no answer for, asked about one referral: say what it CAN answer.
+            facts = run("packet_facts", {"referral_id": first["id"]})
+            return {**self._offer_reply(facts), "_focus": first["id"]}, tools
         if intent in {"greeting", "conversation"}:
             return self._chat_reply(context, plan, intent), tools
         if intent == "clarify":
@@ -660,6 +673,12 @@ class AssistantService:
             # backend record, whatever the model's phrasing included.
             reply["bullets"] = deterministic.get("bullets", [])
             reply["cards"] = [{"kind": "link", "label": f"{facts['patient_name']} — referral", "detail": "Evidence, rule versions, and history", "action": "Open", "path": f"/me/referrals/{first['id']}"}]
+            reply["_focus"] = first["id"]
+            return reply, None
+        if intent == "packet_question":
+            facts = run("packet_facts", {"referral_id": first["id"]})
+            reply = self._packet_answer(facts, text)
+            reply["cards"] = [{"kind": "link", "label": f"{facts['patient_name']} — referral", "detail": "Clinical summary, with the page each line came from", "action": "Open", "path": f"/me/referrals/{first['id']}"}]
             reply["_focus"] = first["id"]
             return reply, None
         if intent == "teach":
@@ -747,6 +766,25 @@ class AssistantService:
             "sender_replies": len(detail.get("sender_responses", [])),
             "decision": referral["disposition"] and referral["disposition"]["decision"],
             "allowed_actions": detail["allowed_actions"],
+        }
+
+    def _packet_facts(self, context: PracticeContext, args: dict) -> dict:
+        detail = self._detail(context, args["referral_id"])
+        referral = detail["referral"]
+        packet = detail.get("packet") or {"status": "no_documents", "facts": []}
+        name = referral["patient"]["name"].strip()
+        return {
+            "referral_id": referral["id"], "patient_name": name,
+            "first_name": re.split(r"[\s,]+", name)[0] or name,
+            "referral_type": referral["referral_type"], "reason": referral["reason"],
+            "packet_status": packet["status"],
+            # Quoted as extracted, each with its page: the only clinical lines Lamina can offer.
+            "facts": [{"category": fact["category"], "text": fact["text"], "page": fact["page"], "document": fact["filename"]}
+                      for fact in packet["facts"]],
+            # Values the team recorded with the referral (received/verified per the rules), by label.
+            "recorded": [{"label": item.get("label") or item["key"].replace("_", " "), "value": item["value"]}
+                         for item in referral.get("submitted_items") or []],
+            "documents": [{"filename": doc["filename"], "pages": doc.get("page_count")} for doc in referral["documents"]],
         }
 
     def _triage_explanation(self, context: PracticeContext, args: dict) -> dict:
@@ -894,7 +932,65 @@ class AssistantService:
             return {"paragraphs": [plan.reply[:600]], "cards": []}
         if intent == "greeting":
             return {"paragraphs": ["Hello. I can tell you what needs attention, explain how I triaged a referral, prepare an information request or referral draft, or learn a preference you confirm. What would you like to do?"], "cards": []}
-        return {"paragraphs": ["I’m not sure how to help with that. I can answer questions about your practice and its referrals, explain my recommendations, prepare drafts for your team, or learn preferences you confirm."], "cards": []}
+        return {"paragraphs": [("That isn’t something I can answer from your practice’s records. I can tell you what needs attention, "
+                                "explain how I triaged a referral, prepare an information request or a referral draft, or learn a "
+                                "preference you confirm. For anything in a patient’s chart, your EHR is the place to look.")], "cards": []}
+
+    @staticmethod
+    def _offer(facts: dict) -> str:
+        """What Lamina CAN answer from this referral, in plain words."""
+        present = [PACKET_OFFER[category] for category in PACKET_OFFER if any(f["category"] == category for f in facts["facts"])]
+        if not present:
+            return "the reason for referral, who sent it, and what’s still missing"
+        return present[0] if len(present) == 1 else ", ".join(present[:-1]) + " and " + present[-1]
+
+    @staticmethod
+    def _packet_sources(facts: dict, searched: list[str]) -> list[str]:
+        documents = facts["documents"]
+        pages = sum(doc["pages"] or 0 for doc in documents)
+        lines = [(f"Referral packet: {_plural(len(documents), 'document')}" + (f", {_plural(pages, 'page')}" if pages else ""))
+                 if documents else "Referral packet: no documents attached"]
+        if facts["packet_status"] == "not_extracted":
+            lines.append("The packet’s text couldn’t be read automatically (open the documents to check)")
+        if searched:
+            lines.append(f"Searched: {', '.join(searched)} · no match")
+        return lines
+
+    def _packet_answer(self, facts: dict, question: str) -> dict:
+        """A chart value asked about one referral: quote what the packet says (with its page), or
+        say plainly it isn't in the packet, that the EHR has the chart, and what Lamina can answer."""
+        asked = packet_terms(question.casefold())
+        keys = list(dict.fromkeys(key for term in asked for key in PACKET_TERMS[term]))
+
+        def hit(text: str) -> bool:
+            lower = text.casefold()
+            return any(re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", lower) for key in keys)
+
+        lines = [fact for fact in facts["facts"]
+                 if hit(fact["text"]) or any(PACKET_CATEGORY_TERMS.get(fact["category"]) == term for term in asked)]
+        recorded = [item for item in facts["recorded"] if hit(item["label"]) or hit(item["value"])]
+        name = facts["first_name"]
+        if lines or recorded:
+            bullets = [f"{fact['text']} (p.{fact['page']}, {fact['document']})" for fact in lines[:8]]
+            bullets += [f"{item['label']}: {item['value']} (recorded with the referral)" for item in recorded[:4]]
+            return {"paragraphs": [f"From {name}’s referral packet, as written:",
+                                   "Quoted as extracted, not verified. Check the chart in your EHR before acting."],
+                    "bullets": bullets, "cards": []}
+        names = list(dict.fromkeys(PACKET_NAMES.get(term, term.replace("_", " ")) for term in asked))
+        what = " or ".join(names) or "that"
+        article = "" if what == "that" or what.endswith("s") else "an " if what[0] in "aeiou" else "a "
+        lead = (f"{name}’s referral packet doesn’t include {article}{what}." if facts["documents"]
+                else f"No referral packet is attached for {name}, so Lamina has no {what}.")
+        return {"paragraphs": [f"{lead} {name}’s chart in your EHR will have it.",
+                               f"{'From the packet' if facts['facts'] else 'From the referral'} I can tell you {self._offer(facts)}."],
+                "bullets": self._packet_sources(facts, keys[:4]), "cards": []}
+
+    def _offer_reply(self, facts: dict) -> dict:
+        name = facts["first_name"]
+        return {"paragraphs": [(f"I can only answer from {name}’s referral and your practice’s records, and that isn’t in them. "
+                                f"{name}’s chart in your EHR has the rest."),
+                               f"From the referral I can tell you {self._offer(facts)}, explain my suggestion, or say what has happened so far."],
+                "bullets": self._packet_sources(facts, []), "cards": []}
 
     def _action_reply(self, first: dict | None, matches: list[dict]) -> dict:
         cards = [{"kind": "link", "label": f"{item['patient_name']} — referral", "detail": "The decision controls are on the referral", "action": "Open", "path": f"/me/referrals/{item['id']}"} for item in matches[:3]]
@@ -1099,7 +1195,7 @@ class AssistantService:
         if referral.get("whose_move") == "office":
             lines.append("Waiting on the referring office.")
         if referral.get("next"):
-            lines.append(f"Next: {referral['next']}.")
+            lines.append(f"Next: {referral['next']}.")  # verbatim: the Patients "Next:" line
         if referral["fit"]:
             who = "I" if voice.physician else f"{voice.doctor}’s agent"
             lines.append(f"{who} triaged it as {referral['fit']}, {referral['modality']}.")
@@ -1140,10 +1236,18 @@ class AssistantService:
             return {"paragraphs": [f"I haven’t triaged {facts['patient_name']}’s referral yet, so there’s no recommendation to explain."], "cards": []}
         rec = facts["recommended"]
         rules = ", ".join(f"{r['referral_type']} v{r['version']}" for r in facts["rules_used"]) or "no confirmed rule"
-        paragraphs = [f"For {facts['patient_name']} ({facts['referral_type']}) I recommended {rec['modality']}, {rec['priority']} priority, next step: {rec['next_step']}. I judged it {rec['fit']} using {rules}."]
-        for item in facts.get("corrections") or []:
-            paragraphs.append(f"{item['by']} changed {CORRECTION_FIELD_TEXT.get(item['field'], item['field'])} "
-                              f"from {item['from']} to {item['to']}.")
+        current = facts.get("current_after_human_edits") or {}
+        corrections = facts.get("corrections") or []
+        if corrections and current.get("modality"):
+            # Lead with what applies NOW (the referral page's words), then how it got there.
+            def who(name: str) -> str:
+                return "you" if voice.physician and name == voice.doctor else name
+            changes = "; ".join(f"{who(item['by'])} changed {CORRECTION_FIELD_TEXT.get(item['field'], item['field'])} "
+                                f"from {_value_text(item['from'])} to {_value_text(item['to'])}" for item in corrections)
+            paragraphs = [f"{facts['patient_name']}’s referral now stands as {current['modality']}, {rec['priority']} priority: {changes}.",
+                          f"I first suggested {rec['modality']}. I judged it {rec['fit']} using {rules}."]
+        else:
+            paragraphs = [f"For {facts['patient_name']} ({facts['referral_type']}) I recommended {rec['modality']}, {rec['priority']} priority, next step: {rec['next_step']}. I judged it {rec['fit']} using {rules}."]
         if facts.get("physician_decision"):
             decided = facts["physician_decision"]
             verb = {"accept": "accepted", "redirect": "redirected", "decline": "declined"}.get(decided["decision"], decided["decision"])
@@ -1180,6 +1284,12 @@ class AssistantService:
             return deterministic
 
 
+def _value_text(value: object) -> str:
+    """A stored triage value in words ("in_person" -> "in-person"), never the raw code."""
+    text = str(value or "")
+    return MODALITY_TEXT.get(text) or FIT_TEXT.get(text) or text.replace("_", " ")
+
+
 def _request_text(request: dict) -> str:
     """'Sent yesterday (Renal function)', 'Prepared · not sent (Thyroid ultrasound)'."""
     stage = request["stage"] + (f" {request['sent']}" if request.get("sent") and request["stage"] == "Sent" else "")
@@ -1188,7 +1298,7 @@ def _request_text(request: dict) -> str:
 
 CORRECTION_FIELD_TEXT = {"fit": "fit", "suggested_priority": "priority", "suggested_modality": "visit type"}
 
-TOOLS_NEED_REFERRAL = {"explain_recommendation": True, "summarize_history": True, "prepare_information_request": True, "prepare_physician_review": True}
+TOOLS_NEED_REFERRAL = {"packet_question": True, "explain_recommendation": True, "summarize_history": True, "prepare_information_request": True, "prepare_physician_review": True}
 
 # Pilot events -> plain words for timeline summaries (unknown types fall back to sentence case).
 EVENT_LABELS = {
@@ -1210,6 +1320,47 @@ EVENT_LABELS = {
     "referral_status_changed": "Status changed", "referral_accepted": "Referral accepted",
     "referral_redirected": "Referral redirected", "referral_declined": "Referral declined",
 }
+# Chart values a person may ask about one patient. Lamina holds the referral packet only: the answer
+# quotes the packet (with its page) or says plainly the value isn't there and the EHR has it.
+PACKET_TERMS: dict[str, tuple[str, ...]] = {
+    "blood_pressure": ("blood pressure", "bp"), "heart_rate": ("heart rate", "pulse"),
+    "weight": ("weight", "weighs"), "height": ("height",), "bmi": ("bmi", "body mass index"),
+    "temperature": ("temperature",), "oxygen": ("oxygen", "spo2", "o2 sat", "oxygen saturation"),
+    "vitals": ("vitals", "vital signs"),
+    "a1c": ("a1c", "hba1c", "hemoglobin a1c"), "tsh": ("tsh",), "t4": ("free t4", "t4"),
+    "creatinine": ("creatinine",), "egfr": ("egfr",), "calcium": ("calcium",), "vitamin_d": ("vitamin d", "25-oh"),
+    "pth": ("pth", "parathyroid hormone"), "cholesterol": ("cholesterol", "ldl", "hdl", "lipids"),
+    "glucose": ("glucose",), "potassium": ("potassium",), "sodium": ("sodium",), "hemoglobin": ("hemoglobin", "hgb"),
+    "dxa": ("dxa", "dexa", "t-score", "bone density"), "ultrasound": ("ultrasound",), "imaging": ("imaging", "mri", "x-ray"),
+    "medications": ("medication", "medications", "meds"), "allergies": ("allergy", "allergies", "allergic", "nkda"),
+    "smoking": ("smoker", "smoking", "smokes", "tobacco"), "family_history": ("family history",),
+    "history": ("medical history", "past history", "pmh"),
+}
+PACKET_NAMES = {"blood_pressure": "blood pressure", "heart_rate": "heart rate", "vitals": "vital signs", "a1c": "HbA1c",
+                "tsh": "TSH", "t4": "T4", "egfr": "eGFR", "vitamin_d": "vitamin D level", "pth": "PTH", "dxa": "DXA result",
+                "bmi": "BMI", "oxygen": "oxygen saturation", "medications": "medication list", "allergies": "allergy list",
+                "smoking": "smoking history", "family_history": "family history", "history": "medical history",
+                "imaging": "imaging report", "ultrasound": "ultrasound report"}
+# Asking for the medications, allergies or history matches the packet's own section, whatever its lines say.
+PACKET_CATEGORY_TERMS = {"medications": "medications", "allergies": "allergies", "history": "history"}
+PACKET_OFFER = {"history": "the relevant history", "medications": "the medications listed",
+                "results": "the recent results", "allergies": "the allergies noted"}
+_PACKET_ASK = re.compile(r"(?<![a-z0-9])(" + "|".join(sorted({re.escape(key) for keys in PACKET_TERMS.values() for key in keys},
+                                                              key=len, reverse=True)) + r")(?![a-z0-9])")
+
+
+def _asks(lower: str) -> bool:
+    """A question (not an instruction like "I usually prefer eConsult for medication questions")."""
+    return lower.rstrip().endswith("?") or lower.startswith((*_QUESTION_OPENERS, "any ", "tell me", "show me", "give me", "list "))
+
+
+def packet_terms(lower: str) -> list[str]:
+    """Which chart values the message asks about (none when it isn't a chart-value question)."""
+    found = {match.group(1) for match in _PACKET_ASK.finditer(lower)}
+    return [term for term, keys in PACKET_TERMS.items() if found & set(keys)]
+
+
+_MANY = re.compile(r"\b(which|all|list|every|referrals|patients|queue|anyone)\b")
 _LISTY = re.compile(r"\b(which|all|any|list|every|referrals|patients|today|queue|anyone|anything else)\b")
 _SUMMARY = re.compile(r"\b(summari[sz]e|summary|what happened|what has happened|timeline|history|so far|catch me up|recap)\b")
 _MISSING = re.compile(r"\b(missing|outstanding|still need|still needed|what do we need|what'?s needed)\b")

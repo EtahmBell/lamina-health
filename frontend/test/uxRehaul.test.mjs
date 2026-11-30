@@ -62,7 +62,7 @@ test('Ask Lamina: one small bar at the bottom of every page, in the layout flow;
   assert.match(calmCss, /\.calm-askbar input, \.calm-followup input \{[^}]*font-family: var\(--t-serif\)/, 'a serif placeholder')
   for (const page of [home, patients, activity]) assert.doesNotMatch(page, /<AskBox|quiet-chips|calm-chips/)
   assert.match(quiet('ConversationPanel.tsx'), /calm-chips/, 'chips only in the panel’s empty state')
-  assert.match(pilot, /<AskScopeFor page="referral"/)
+  assert.match(read('../src/quiet/ReferralPage.tsx'), /<AskScopeFor page="referral"/)
   assert.match(read('../src/PilotIntake.tsx'), /<AskScopeFor page="patient"/)
 })
 

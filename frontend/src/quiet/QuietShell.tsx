@@ -9,7 +9,7 @@ import { accountIdentity, physicianLabel, pilotPaths } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { SyntheticNotice, useHostedSyntheticNotice } from '../SyntheticDeploymentBanner.tsx'
 import { AskBar, useCurrentAskScope } from './AskLamina.tsx'
-import { PANEL_CLOSED, panelReducer, recentWaitingCount, registerPanelHost, subscribeWaitingCount, type AskSubject } from './askState.ts'
+import { PANEL_CLOSED, panelReducer, recentWaitingCount, registerPanelHost, setPanelOpen, subscribeWaitingCount, type AskSubject } from './askState.ts'
 import { ConversationPanel } from './ConversationPanel.tsx'
 
 type Navigate = (path: string) => void
@@ -69,6 +69,8 @@ export function QuietShell({ status, navigate, section, children }: { status: Pi
   const [panel, dispatch] = useReducer(panelReducer, PANEL_CLOSED)
   const barInput = useRef<HTMLInputElement>(null)
   useEffect(() => registerPanelHost((ask) => dispatch({ type: 'open', ask })), [])
+  useEffect(() => { setPanelOpen(panel.open) }, [panel.open])
+  useEffect(() => () => setPanelOpen(false), [])
   const closePanel = useCallback(() => { dispatch({ type: 'close' }); window.setTimeout(() => barInput.current?.focus({ preventScroll: true }), 40) }, [])
   const taken = useCallback(() => dispatch({ type: 'taken' }), [])
   const scope = useCurrentAskScope()

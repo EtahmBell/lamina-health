@@ -100,7 +100,7 @@ test('the sync module notifies subscribers and bumps the version', () => {
 test('Home, Patients, Activity, referral detail, Your Agent, Network and the top bar re-read on change', () => {
   for (const name of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) assert.match(quiet(name), /useOnPilotDataChange\(load\)/, name)
   assert.match(quiet('QuietShell.tsx'), /useOnPilotDataChange\(loadCounts\)/)
-  assert.match(slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile'), /useOnPilotDataChange\(\(\) => void load\(\)\)/)
+  assert.match(quiet('ReferralPage.tsx'), /useOnPilotDataChange\(\(\) => void load\(\)\)/)
   assert.match(source('PilotAgent.tsx'), /useOnPilotDataChange\(\(\) => \{ reload\(\);/)
   assert.match(source('PilotNetwork.tsx'), /useOnPilotDataChange\(load\)/)
 })
@@ -117,13 +117,13 @@ test('cards render the backend state; resolved cards offer no action and history
 })
 
 test('the referral page asks about this patient by default, through the one conversation', () => {
-  const detail = slice(pilot, 'function ReferralDetailPage', '/* -------------------------------------------------------------- profile')
+  const detail = quiet('ReferralPage.tsx')
   // Calm pass: the one ask bar (in the shell) asks about this patient while the page is open.
   assert.match(detail, /<AskScopeFor page="referral"/)
   assert.match(detail, /subject=\{\{ referralId: referral\.id, patientName: referral\.patient\.name, referralType: referral\.referral_type \}\}/)
   // Suggestions follow the referral's state: closed referrals don't offer "what's missing".
   assert.match(detail, /chips=\{closed \? \['Summarize what happened\.', 'Why this recommendation\?'\]/)
   // One conversation: only the conversation view sends; no page has its own chat.
-  assert.doesNotMatch(pilot, /sendAssistantMessage|<AgentDock /)
+  for (const text of [pilot, detail]) assert.doesNotMatch(text, /sendAssistantMessage|<AgentDock /)
   assert.equal((api.match(/\/api\/me\/practice\/assistant/g) ?? []).length, 4, 'history, messages, clear, recent')
 })

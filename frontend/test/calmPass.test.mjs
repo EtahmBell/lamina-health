@@ -74,7 +74,7 @@ test('page scope: a referral page makes the bar ask about its patient; leaving c
   assert.equal(getAskScope().subject.patientName, 'Jordan Lee')
   setAskScope(null)
   assert.equal(getAskScope(), null)
-  assert.match(read('../src/Pilot.tsx'), /<AskScopeFor page="referral"/)
+  assert.match(quiet('ReferralPage.tsx'), /<AskScopeFor page="referral"/)
   assert.match(read('../src/PilotIntake.tsx'), /<AskScopeFor page="patient"/)
   for (const page of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) assert.match(quiet(page), /useAskScope\('/)
 })

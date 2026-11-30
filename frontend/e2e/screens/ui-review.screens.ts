@@ -16,7 +16,7 @@ import { expect, referralPath, seedStep, test, totpCode, type Actor, type Invite
 const runName = (process.env.E2E_RUN_NAME || new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')).replace(/[^\w.-]/g, '-')
 
 const main = (page: Page) => expect(page.locator('main').first()).toBeVisible()
-const card = (page: Page) => expect(page.locator('.next-step-card')).toBeVisible()
+const card = (page: Page) => expect(page.locator('aside.ref-next')).toBeVisible()
 const text = (value: string | RegExp) => (page: Page) => expect(page.getByText(value).first()).toBeVisible({ timeout: 30_000 })
 
 /* Accounts and access shots drive two brand-new invitee accounts (dev-only test sign-in) and the
@@ -68,7 +68,7 @@ const SHOTS: Shot[] = [
   { name: 'state-loading-referral', actor: 'physician', mock: 'loading', to: (s) => referralPath(s.referrals.ready), ready: text('Opening referral…') },
   { name: 'state-error-referral', actor: 'physician', mock: 'error', to: (s) => referralPath(s.referrals.ready), ready: (p) => expect(p.getByRole('alert')).toBeVisible() },
   // Added in the follow-up round (appended so earlier numbering is unchanged).
-  { name: 'staff-referral-declined-notify', actor: 'staff', to: (s) => referralPath(s.referrals.declined_notify), ready: text('Not sent — notify the referring office') },
+  { name: 'staff-referral-declined-notify', actor: 'staff', to: (s) => referralPath(s.referrals.declined_notify), ready: text('Tell the referring office') },
   // Step 18 (appended): readiness review and activation.
   { name: 'physician-readiness-review', actor: 'physician', before: () => { seedStep('resolve-auto-draft-flags'); seedStep('shadow-auto-draft') }, to: () => '/me/agent?tab=readiness', ready: text('What your agent observed') },
   { name: 'physician-readiness-confirm', actor: 'physician', to: () => '/me/agent?tab=readiness', ready: text('Eligible to turn on.'),
@@ -79,7 +79,7 @@ const SHOTS: Shot[] = [
   { name: 'physician-agent-partly-active', actor: 'physician', to: () => '/me/agent', ready: text(/Partly active · drafting requests on/) },
   // Step 18 decisions (appended): "Ready" while a required item is missing needs a named confirmation.
   { name: 'staff-ready-missing-confirm', actor: 'staff', to: () => referralPath(seedState().referrals.auto_draft!), ready: text(/drafted by .*’s agent/),
-    act: async (p) => { await p.locator('.next-step-card').getByRole('button', { name: /^Ready for / }).click(); await expect(p.getByText('Still missing:')).toBeVisible() } },
+    act: async (p) => { await p.locator('aside.ref-next').getByRole('button', { name: /^Ready for / }).click(); await expect(p.getByText('Still missing:')).toBeVisible() } },
   // Accounts and access, run 1 (appended).
   { name: 'admin-team-and-invite', actor: 'physician', to: () => '/me/practice', ready: text('Invite someone') },
   { name: 'admin-invitation-created', actor: 'physician', to: () => '/me/practice', ready: text('Invite someone'), mask: MASK,
@@ -150,7 +150,7 @@ const SHOTS: Shot[] = [
   { name: 'readiness-flags-need-notes', actor: 'physician', before: () => seedStep('flag-auto-draft-three-times'), to: () => '/me/agent?tab=readiness', ready: text('needs resolving'),
     act: async (p) => { await p.getByRole('button', { name: 'Resolve…' }).first().click(); await expect(p.getByLabel('What did you find?')).toBeVisible() } },
   { name: 'staff-ready-received-not-verified', actor: 'staff', before: () => seedStep('new-unverified-referral'), to: () => referralPath(seedState().referrals.unverified!), ready: card,
-    act: async (p) => { await p.locator('.next-step-card').getByRole('button', { name: /^Ready for / }).click(); await expect(p.getByText('Received, not verified:')).toBeVisible() } },
+    act: async (p) => { await p.locator('aside.ref-next').getByRole('button', { name: /^Ready for / }).click(); await expect(p.getByText('Received, not verified:')).toBeVisible() } },
   // Run 2 (appended): the practice idle timeout an admin sets, and two physicians in one practice
   // (the second joins practice A as a non-admin; nothing after this depends on where they are).
   { name: 'security-idle-timeout-setting', actor: 'physician', to: () => '/me/practice#security', ready: (p) => expect(p.getByRole('form', { name: 'Idle sign-out for the practice' })).toBeVisible() },
@@ -229,7 +229,46 @@ const SHOTS: Shot[] = [
   { name: 'calm-staff-patients-closed', actor: 'staff', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Closed') },
   { name: 'calm-staff-activity-yesterday', actor: 'staff', before: () => seedStep('yesterday-activity'), to: () => '/me/activity', ready: text(/^Today /), act: openYesterday },
   { name: 'calm-empty-home', actor: 'second_physician', before: () => seedStep('shadow-second-physician'), to: () => '/me/home', ready: text('Nothing needs you right now.') },
+  // ux-referral (appended): design_references/referral_mockups. Physician and staff, chat closed and
+  // open, the three pop-ups (Settle it, Why, Show details), staff tasks and the patient record.
+  { name: 'calm-ref-physician-packet', actor: 'physician', before: () => seedStep('referral-page-scenarios'), to: () => referralPath(seedState().referrals.packet!), ready: refSettled },
+  { name: 'calm-ref-physician-why', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await refOpen(p, 'Why Lamina suggests this'); await expect(p.getByRole('dialog', { name: 'How Lamina triaged this' })).toBeVisible() } },
+  { name: 'calm-ref-physician-conflict', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled },
+  { name: 'calm-ref-physician-settle', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
+    act: async (p) => { await refOpen(p, 'Settle it'); await expect(p.getByRole('dialog', { name: /^Settle the / })).toBeVisible() } },
+  { name: 'calm-ref-physician-chat-open', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled, act: askFromBar('What is Cole’s blood pressure?') },
+  { name: 'calm-ref-physician-show-details', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
+    act: async (p) => { await askFromBar('Why this recommendation?')(p); if ((p.viewportSize()?.width ?? 1440) <= 760) { await p.getByRole('button', { name: 'Close conversation' }).click(); return }
+      await p.locator('aside.ref-next').getByRole('button', { name: 'Show details' }).click(); await expect(p.getByRole('dialog', { name: /^Next step for / })).toBeVisible() } },
+  { name: 'calm-ref-physician-history-all', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { const all = p.locator('#ref-history').getByRole('button', { name: /^Show all/ }); if (await all.count()) await all.click(); await p.locator('#ref-history').scrollIntoViewIfNeeded() } },
+  { name: 'calm-ref-staff-partial-reply', actor: 'staff', to: () => referralPath(seedState().referrals.partial!), ready: refSettled },
+  { name: 'calm-ref-staff-missing', actor: 'staff', before: () => seedStep('new-missing-referral'), to: () => referralPath(seedState().referrals.auto_draft!), ready: refSettled },
+  { name: 'calm-ref-staff-conflict', actor: 'staff', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled },
+  { name: 'calm-ref-staff-declined-notify', actor: 'staff', to: (s) => referralPath(s.referrals.declined_notify), ready: refSettled },
+  { name: 'calm-ref-staff-chat-open', actor: 'staff', to: () => referralPath(seedState().referrals.partial!), ready: refSettled, act: askFromBar('What’s missing for this referral?') },
+  { name: 'calm-ref-patient-record', actor: 'physician', to: () => `/me/patients/${seedState().intake?.duplicate_patient ?? ''}`, before: () => seedStep('intake-inbox'), ready: main },
+  { name: 'calm-ref-staff-patient-record', actor: 'staff', to: () => `/me/patients/${seedState().intake?.duplicate_patient ?? ''}`, ready: main },
+  { name: 'calm-agent', actor: 'physician', to: () => '/me/agent', ready: text(/Shadow|Partly active/) },
+  { name: 'calm-staff-agent', actor: 'staff', to: () => '/me/agent', ready: (p) => expect(p.locator('main').getByText(/’s agent/).first()).toBeVisible() },
+  { name: 'calm-settings', actor: 'physician', to: () => '/me/practice#security', ready: text('Sign-in & security') },
+  { name: 'calm-staff-settings', actor: 'staff', to: () => '/me/practice', ready: main },
+  { name: 'calm-setup-review', actor: 'physician', to: () => '/me/setup?stage=review', ready: text('This is how your agent will represent you') },
 ]
+
+/** The referral page has loaded and its first-load fade has finished. */
+async function refSettled(p: Page) {
+  await expect(p.locator('aside.ref-next')).toBeVisible({ timeout: 30_000 })
+  await p.waitForTimeout(900)
+}
+
+/** Click a Next step link (on phones it sits above the sections, so scroll to it first). */
+async function refOpen(p: Page, name: string) {
+  const button = p.locator('aside.ref-next').getByRole('button', { name })
+  await button.scrollIntoViewIfNeeded()
+  await button.click()
+}
 
 /** Home has answered and the first-load fade has finished. */
 async function calmSettled(p: Page) {
@@ -297,7 +336,7 @@ function intakeItem(key: string): string {
 const only = new Set((process.env.E2E_ONLY ?? '').split(',').map((name) => name.trim()).filter(Boolean))
 
 test('capture the UI-review screens', async ({ as, seed, invitee }, testInfo) => {
-  test.setTimeout(20 * 60_000)
+  test.setTimeout(45 * 60_000)
   const size = testInfo.project.use.viewport!
   const dir = path.join(ROOT_DIR, 'ui-review', runName, `${size.width}x${size.height}`)
   mkdirSync(dir, { recursive: true })
@@ -336,7 +375,7 @@ test('capture the UI-review screens', async ({ as, seed, invitee }, testInfo) =>
     if (!shot.mock) await page.waitForLoadState('networkidle').catch(() => undefined)
     await page.evaluate(() => document.fonts?.ready)
     const mask = (shot.mask ?? []).map((selector) => page.locator(selector))
-    if (shot.name.startsWith('calm-')) {
+    if (shot.name.startsWith('calm-') || await page.locator('.quiet.calm-shell').count()) {
       // What the window shows (the column scrolls inside the shell), then the whole column.
       await page.screenshot({ path: file, animations: 'disabled', mask })
       const unlock = await page.addStyleTag({ content: '.quiet.calm-shell{height:auto!important;overflow:visible!important}.calm-scroll{overflow:visible!important}' })

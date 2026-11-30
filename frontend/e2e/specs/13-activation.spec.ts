@@ -73,13 +73,17 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   seedStep('new-missing-referral')
   const rid = seedState().referrals.auto_draft!
   await openReferral(staff, rid)
+  // ux-referral: requests are one-line rows at their true stage; the row opens the letter.
+  await expect(staff.locator('.ref-request-row', { hasText: 'Prepared · not sent' })).toBeVisible()
+  await staff.locator('.ref-request-row', { hasText: 'Prepared · not sent' }).getByRole('button').first().click()
   const request = staff.locator('.pilot-request')
   await expect(request).toContainText(`drafted by ${doctor}’s agent`)
   await expect(request).toContainText('Draft — needs your approval')
   // The draft doesn't change the status until staff send it, and the history says who drafted it.
   // UX rehaul: the shared status names the staff's own move first (and the physician's fit question).
-  await expect(nextStep(staff).locator('.status-label')).toHaveText(/^Request to send/)
-  await expect(staff.locator('.timeline-event h4', { hasText: `Information request drafted by ${doctor}’s agent (not sent)` })).toHaveCount(1)
+  await expect(nextStep(staff).locator('.ref-stage')).toHaveText(/^Request to send/)
+  await expect(staff.locator('.ref-history-row', { hasText: /Request prepared for .* · not sent/ })).toHaveCount(1)
+  await expect(staff.locator('.ref-history-row', { hasText: /Request prepared for .* · not sent/ })).toContainText(`${doctor}’s agent`)
   // "Ready" while a required item is missing: only after confirming it by name.
   await nextStep(staff).getByRole('button', { name: `Ready for ${doctor}` }).click()
   const missing = staff.getByRole('group', { name: 'Required items not yet verified' })
@@ -87,7 +91,7 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await expect(staff.getByRole('button', { name: 'Mark ready' })).toBeDisabled()
   await missing.getByRole('checkbox').check()
   await expect(staff.getByRole('button', { name: 'Mark ready' })).toBeEnabled()
-  await nextStep(staff).getByRole('button', { name: 'Cancel' }).click()
+  await staff.getByRole('dialog', { name: `Ready for ${doctor}` }).getByRole('button', { name: 'Cancel' }).click()
   // Staff see what is on, read-only.
   await staff.goto(READINESS)
   await expect(staff.getByText(`Only ${doctor} can change this.`).first()).toBeVisible()
@@ -97,6 +101,7 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
 
   // A serious "this was wrong" returns drafting to shadow and says so on Home.
   await openReferral(physician, rid)
+  await physician.locator('.ref-request-row', { hasText: 'Prepared · not sent' }).getByRole('button').first().click()
   await physician.locator('.pilot-request').getByRole('button', { name: /Flag this draft as wrong/ }).click()
   await physician.getByLabel('What was wrong? (optional)').fill('Asked for the wrong study (E2E)')
   await physician.getByLabel(/Serious — return drafting to shadow now/).check()
