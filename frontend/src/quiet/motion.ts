@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 
 /** How long the first-load sequence may run before motion switches off for the rest of the visit. */
-export const SETTLE_MS = 1600
+export const SETTLE_MS = 900
 
 /**
  * Fade up on load (calm pass): the greeting, then the narrative, then rows ~100 ms apart, each

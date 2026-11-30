@@ -12,7 +12,7 @@
 .quiet { --q-divider: #eeeae3; }
 
 @keyframes calmIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.calm-in { animation: calmIn 500ms ease-out both; }
+.calm-in { animation: calmIn 360ms ease-out both; }
 
 /* ---------------------------------------------------------------- the shell */
 .quiet.calm-shell { display: flex; height: calc(100dvh - var(--synthetic-banner-h, 0px)); min-height: 0; overflow: hidden;
@@ -22,7 +22,7 @@
 .calm-bar-inner { max-width: 1120px; margin: 0 auto; padding: 18px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 44px; }
 .calm-home { display: inline-flex; align-items: center; min-height: 44px; color: var(--q-ink) !important; text-decoration: none; }
 .calm-brand { display: inline-flex; align-items: center; gap: 10px; }
-.calm-brand .brand-symbol { width: var(--t-mark-size); height: var(--t-mark-size); flex: 0 0 var(--t-mark-size); }
+.calm-brand .brand-symbol { width: var(--t-mark-size); height: var(--t-mark-size); flex: 0 0 var(--t-mark-size); background: var(--q-ground); isolation: isolate; }
 .calm-brand .brand-symbol img { width: 133px; transform: translate(-12.4px, -31.5px); }
 .calm-wordmark { font-family: var(--t-serif); font-size: var(--t-wordmark-size); font-weight: var(--t-wordmark-weight); letter-spacing: var(--t-wordmark-track); color: var(--q-ink); }
 .calm-nav { display: flex; flex-grow: 1; gap: 30px; }
@@ -136,7 +136,9 @@
 /* rows: two lines, hairline dividers, no card */
 .calm-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--q-border); }
 .calm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; border-bottom: 1px solid var(--q-border); padding: 18px 0; }
-.calm-row-text { flex: 1 1 300px; min-width: 0; }
+.calm-row-text { flex: 1 1 300px; min-width: 0; display: block; border: 0; background: transparent; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.calm-row-text > span { display: block; }
+.calm-row-text.open .calm-row-reason { white-space: normal; overflow: visible; }
 .calm-row-name { font-family: var(--t-serif); font-size: var(--t-name-size); font-weight: var(--t-name-weight); line-height: var(--t-name-line); color: var(--q-ink); }
 .calm-row-reason { margin-top: 4px; overflow: hidden; color: var(--q-muted); font-size: var(--t-detail-size); line-height: var(--t-detail-line); text-overflow: ellipsis; white-space: nowrap; }
 .calm-rows.small { border-top-color: var(--q-border); }

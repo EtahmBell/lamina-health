@@ -418,13 +418,24 @@ re-scored): a 12 px duplicate tag; status segments that don't split mid-phrase.
 - The referral page and patient record keep their structure (two cards, history order) — a later run has
   its own mockup; they fail the one-column budget until then.
 - Phone rows can still run to three lines when a compound status ("Fit question for you · request drafted
-  for staff") or a long action wraps; reasons on phone Home / See all are cut with an ellipsis (full text in
-  a title, not reachable by touch).
-- The panel's list answers count from the assistant's own query ("1 referral is waiting on information" =
-  requests out), while Home's "Moving without you" counts the Home projection ("two waiting on the referring
-  office"); the wording should make the difference plain, or share one source.
+  for staff") or a long Activity action wraps.
 - "Later" on phone Home rows is reachable only through See all (mockup 7 rows have no buttons).
-- The first-load fade runs ~1 s for three rows (budget was ~500 ms per element, 100 ms apart).
-- The phone logo crop shows a faint square on some displays; Activity repeats several same-minute events for
-  one patient (truthful, could be grouped).
+- Activity repeats several same-minute events for one patient (truthful, could be grouped).
 - Previously committed `*.log` files stay tracked; the new `.gitignore` lines only stop new ones.
+
+### Finishing fixes (after round 3, not re-scored)
+
+- **Counts say what they count.** The assistant's list answer is "N referrals are waiting on the referring
+  office" (referrals whose next move is the office's); Home's "Moving without you" says "N referrals are
+  with staff" and, separately, "N information requests are out with the referring office" (one per request).
+- **Logo:** the cropped mark blends against the page's own ground (no faint square on phones).
+- **Load fade:** 360 ms per element, starting at 0 / 60 / 120 / 160 + 60 per row; the whole sequence ends
+  near 700 ms; motion switches off after 900 ms.
+- **Row reasons:** one line with an ellipsis; the row's text is a button, so tapping (or Enter/Space) shows the
+  whole reason (`aria-expanded`) — never hover-only. Same in See all.
+
+### Gates (final)
+
+Backend on Postgres 939 passed · frontend tests 1178 passed · typecheck (app and e2e harness) clean · ruff 31
+(unchanged from the branch's baseline) · build and bundle check clean · lockfiles in sync · e2e 29/29 passed
+three runs in a row (1 worker: the specs share one seeded database and run in file order).

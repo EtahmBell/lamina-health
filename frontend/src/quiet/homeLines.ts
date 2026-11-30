@@ -18,17 +18,17 @@ export function movingLine(home: HomeProjection, voice: Voice, now: Date = new D
   const today = dayIn(now)
   const replies = home.done.filter((item) => item.kind === 'sender_response_received' && item.at && dayIn(new Date(item.at)) === today).length
   const packets = home.waiting.filter((item) => /request to send/i.test(item.title)).length
+  // Each figure names its unit: referrals with people in the practice, information requests out with the office.
   const parts: string[] = []
-  const total = staff + office + physician
-  if (total === 0) parts.push('Nothing is with anyone else right now.')
-  else {
-    const who = [
-      voice.physician ? (staff ? `${lower(staff)} with staff` : '') : (physician ? `${lower(physician)} waiting on ${voice.doctor}` : ''),
-      !voice.physician && staff ? `${lower(staff)} with other staff` : '',
-      office ? `${lower(office)} waiting on the referring office` : '',
-    ].filter(Boolean)
-    parts.push(`${word(total)} ${total === 1 ? 'referral is' : 'referrals are'} moving without you: ${joinPhrases(who)}.`)
+  const inside = voice.physician ? staff : physician + staff
+  if (inside + office === 0) parts.push('Nothing is with anyone else right now.')
+  if (inside) {
+    const where = voice.physician ? 'with staff'
+      : joinPhrases([physician ? `${lower(physician)} waiting on ${voice.doctor}` : '', staff ? `${lower(staff)} with other staff` : ''].filter(Boolean))
+    parts.push(voice.physician ? `${word(inside)} ${inside === 1 ? 'referral is' : 'referrals are'} ${where}.`
+      : `${word(inside)} ${inside === 1 ? 'referral is' : 'referrals are'} moving without you: ${where}.`)
   }
+  if (office) parts.push(`${word(office)} information ${office === 1 ? 'request is' : 'requests are'} out with the referring office.`)
   const news = [replies ? `${lower(replies)} ${replies === 1 ? 'reply' : 'replies'} came in today` : '', packets ? `${lower(packets)} ${packets === 1 ? 'request is' : 'requests are'} prepared for staff to send, not sent yet` : ''].filter(Boolean)
   if (news.length) parts.push(`${news.join(', and ').replace(/^./, (c) => c.toUpperCase())}.`)
   return parts.join(' ')

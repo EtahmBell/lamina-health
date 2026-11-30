@@ -133,7 +133,10 @@ test('Home rows: two lines (serif name, one short reason); the status is never r
   assert.equal(rowText(item('triage_review', { patient_name: 'Fox Flag' }), staff).reason, 'Check it and mark it ready for Dr. Avery Testwell')
   assert.match(rowText(item('possible_duplicate', { patient_name: 'A Person', title: 'Check whether A Person and B Person are the same patient' }), staff).reason, /^May be the same patient as B Person · nothing merged/)
   const home = quiet('HomePage.tsx')
-  assert.match(home, /<div className="calm-row-name">\{row\.name\}<\/div>\s*<div className="calm-row-reason"/)
+  assert.match(home, /<RowText name=\{row\.name\} reason=\{row\.reason\} \/>/)
+  const rowTextSource = quiet('RowText.tsx')
+  assert.match(rowTextSource, /<button type="button" className=\{`calm-row-text \$\{open \? 'open' : ''\}`\} aria-expanded=\{open\}/, 'the whole reason is reachable by tapping, not only on hover')
+  assert.match(quiet('calm.css'), /\.calm-row-text\.open \.calm-row-reason \{ white-space: normal;/)
   assert.doesNotMatch(home, /quiet-row-status|row\.item\.status\}/, 'no third status line')
   assert.equal((home.match(/className="calm-pill primary"/g) ?? []).length, 1, 'one filled button per row')
 })
@@ -180,7 +183,8 @@ test('Home sentences: moving without you, and the agent’s mode', () => {
     done: [{ kind: 'sender_response_received', title: 'Referring office replied: D', at: '2026-11-28T18:00:00Z', path: '/' }],
     needs_you: [], prepared: [], learned: [], since: '', role: 'physician', briefing: { lead: '', detail: '', tail: '', away: '' },
   }
-  assert.equal(movingLine(home, physician, now), 'Three referrals are moving without you: two with staff and one waiting on the referring office. One reply came in today, and one request is prepared for staff to send, not sent yet.')
+  assert.equal(movingLine(home, physician, now), 'Two referrals are with staff. One information request is out with the referring office. One reply came in today, and one request is prepared for staff to send, not sent yet.')
+  assert.equal(movingLine(home, staff, now), 'Two referrals are moving without you: two with other staff. One information request is out with the referring office. One reply came in today, and one request is prepared for staff to send, not sent yet.')
   assert.equal(movingLine({ ...home, waiting: [], done: [] }, physician, now), 'Nothing is with anyone else right now.')
   assert.equal(agentModeLine({ lifecycle: { state: 'shadow', label: 'Shadow', stages: [] } }, physician), 'Your agent is in shadow mode: it recommends, you decide.')
   assert.equal(agentModeLine({ lifecycle: { state: 'shadow', label: 'Shadow', stages: [] } }, staff), 'Dr. Avery Testwell’s agent is in shadow mode: it recommends, Dr. Avery Testwell decides.')
@@ -238,12 +242,14 @@ test('fade-up: greeting, narrative, rows ~100 ms apart; first render only; off u
   const settled = motionClasses(true)
   assert.equal(settled('calm-row'), 'calm-row', 'after the first load: no animation on refetch')
   assert.equal(settled.delay(480), undefined)
-  assert.ok(SETTLE_MS >= 1200 && SETTLE_MS <= 2000)
+  assert.ok(SETTLE_MS >= 700 && SETTLE_MS <= 1000, 'the whole sequence ends near 700 ms')
   const home = quiet('HomePage.tsx')
-  assert.match(home, /const rowDelay = \(index: number\) => 380 \+ index \* 100/)
-  assert.match(home, /motion\.delay\(0\)[\s\S]*motion\.delay\(140\)/, 'the greeting, then the narrative')
+  assert.match(home, /const rowDelay = \(index: number\) => 160 \+ index \* 60/)
+  assert.match(home, /motion\.delay\(0\)[\s\S]*motion\.delay\(60\)/, 'the greeting, then the narrative')
   const css = quiet('calm.css')
-  assert.match(css, /\.calm-in \{ animation: calmIn 500ms ease-out both; \}/)
+  assert.match(css, /\.calm-in \{ animation: calmIn 360ms ease-out both; \}/)
+  // Last element: footer at 160 + 3*60 + 40 = 380 ms, plus 360 ms = ~740 ms.
+  assert.ok(160 + 3 * 60 + 40 + 360 <= 760)
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.calm-in, \.calm-dialog \{ animation: none; \}/)
 })
 

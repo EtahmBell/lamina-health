@@ -13,6 +13,7 @@ import { useAskScope } from './AskLamina.tsx'
 import { publishWaitingCount } from './askState.ts'
 import { FitQuestions } from './FitQuestions.tsx'
 import { calmHome, itemKey, narrativeOf, waitingItems, type GroupId, type Voice } from './needs.ts'
+import { RowText } from './RowText.tsx'
 import { SeeAll } from './SeeAll.tsx'
 import { QuietLink, SectionState } from './parts.tsx'
 import { useFirstLoadMotion } from './motion.ts'
@@ -78,12 +79,13 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
   const openFit = (start = 0) => { loadReferrals(); setModal({ kind: 'fit', start, items: calm.fit }) }
   const go = (item: HomeItem | null) => { if (item) navigate(item.path); else openFit(0) }
   const greeting = me.firstName ? timeAwareGreeting(me.firstName) : `${greetingPrefix(new Date().getHours())}.`
-  const rowDelay = (index: number) => 380 + index * 100
+  // The whole sequence ends near 700 ms: greeting 0, narrative 60, heading 120, rows 160 + 60 each.
+  const rowDelay = (index: number) => 160 + index * 60
 
   return <div className="calm-page calm-home-page">
     <main className="calm-main" aria-label="Home">
       <h1 className={motion('calm-h1')} style={motion.delay(0)}>{greeting}</h1>
-      <p className={motion('calm-narrative')} style={motion.delay(140)}>
+      <p className={motion('calm-narrative')} style={motion.delay(60)}>
         {!home && !error ? <span className="calm-quiet">Reviewing what’s come in for your practice…</span>
           : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="calm-quiet">Try again below.</span></>
           : <>{story.lead}{story.start && <> Start with {story.start.item
@@ -94,17 +96,14 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
       </p>
 
       <section className="calm-section calm-needs" aria-labelledby="home-needs">
-        <div className={motion('calm-section-head')} style={motion.delay(260)}>
+        <div className={motion('calm-section-head')} style={motion.delay(120)}>
           <h2 id="home-needs" className="calm-label">Needs you</h2>
           {home && calm.total > 0 && <button type="button" className="calm-text-button" onClick={() => setModal({ kind: 'all' })}>See all {calm.total}</button>}
         </div>
         <SectionState error={error} onRetry={load}
           empty={home && calm.total === 0 && (physician ? 'Nothing is waiting. I’ll say when something comes back to you.' : 'Nothing is waiting on you.')} />
         {calm.rows.length > 0 && <ul className="calm-rows">{calm.rows.map((row, index) => <li key={row.key} className={motion('calm-row')} style={motion.delay(rowDelay(index))}>
-          <div className="calm-row-text">
-            <div className="calm-row-name">{row.name}</div>
-            <div className="calm-row-reason" title={row.reason}>{row.reason}</div>
-          </div>
+          <RowText name={row.name} reason={row.reason} />
           {row.item && <button type="button" className="calm-pill" onClick={() => toggleLater(row.key)} aria-label={`Later: ${row.name}`}>Later</button>}
           <button type="button" className="calm-pill primary" onClick={() => go(row.item)} aria-label={`${row.action}: ${row.name}`}>{row.action}</button>
         </li>)}</ul>}
@@ -118,13 +117,13 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
         </p>}
       </section>
 
-      <section className={`calm-section ${motion('')}`} style={motion.delay(rowDelay(calm.rows.length) + 100)} aria-labelledby="home-moving">
+      <section className={`calm-section ${motion('')}`} style={motion.delay(rowDelay(calm.rows.length) + 20)} aria-labelledby="home-moving">
         <h2 id="home-moving" className="calm-label">Moving without you</h2>
         <p className="calm-moving">{home ? movingLine(home, voice) : error ? 'Not available right now.' : 'Looking…'}{' '}
           <QuietLink to={pilotPaths.activity} navigate={navigate}>See activity</QuietLink></p>
       </section>
 
-      <p className={motion('calm-footer')} style={motion.delay(rowDelay(calm.rows.length) + 180)}>
+      <p className={motion('calm-footer')} style={motion.delay(rowDelay(calm.rows.length) + 40)}>
         {agentModeLine(summary, voice)}{' '}
         <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How it represents you' : `How it represents ${doctor}`}</QuietLink>
       </p>

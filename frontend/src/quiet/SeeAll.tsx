@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HomeItem } from '../pilotApi.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
+import { RowText } from './RowText.tsx'
 import { countWord, type CalmHome, type GroupId, type Voice } from './needs.ts'
 
 const GROUP_ROWS = 5
@@ -23,18 +24,14 @@ export function SeeAll({ calm, voice, later, focus, onClose, onLater, onOpen, on
     {calm.groups.map((group) => <section key={group.id} className="calm-dialog-group" aria-labelledby={`all-${group.id}`}>
       <h3 id={`all-${group.id}`} ref={group.id === focus ? target : undefined} className="calm-label">{group.title} · {group.items.length}</h3>
       {group.id === 'fit' ? <ul className="calm-rows small"><li className="calm-row">
-        <div className="calm-row-text"><div className="calm-row-name">{countWord(group.items.length)} {group.items.length === 1 ? 'fit question' : 'fit questions'}</div>
-          <div className="calm-row-reason" title={group.items.map((entry) => entry.name).join(', ')}>{group.items.map((entry) => entry.name).join(', ')}</div></div>
+        <RowText name={`${countWord(group.items.length)} ${group.items.length === 1 ? 'fit question' : 'fit questions'}`} reason={group.items.map((entry) => entry.name).join(', ')} />
         <button type="button" className="calm-pill primary" onClick={() => onAnswer(group.items[0].item)} aria-label={`Answer: ${group.items.length} fit questions`}>Answer</button>
       </li></ul>
       : <ul className="calm-rows small">{group.items.filter((_, index) => index < GROUP_ROWS || expanded.includes(group.id)).map((entry) => {
         const aside = later.includes(entry.key)
         const fit = group.id === 'fit'
         return <li key={entry.key} className="calm-row">
-          <div className="calm-row-text">
-            <div className="calm-row-name">{entry.name}{aside && <span className="calm-tag">Set aside</span>}</div>
-            <div className="calm-row-reason" title={entry.reason}>{entry.reason}</div>
-          </div>
+          <RowText name={entry.name} reason={entry.reason} tag={aside ? 'Set aside' : undefined} />
           {!fit && <button type="button" className="calm-pill" aria-pressed={aside} onClick={() => onLater(entry.key)}
             aria-label={`${aside ? 'Bring back' : 'Later'}: ${entry.name}`}>{aside ? 'Bring back' : 'Later'}</button>}
           <button type="button" className="calm-pill primary" onClick={() => fit ? onAnswer(entry.item) : onOpen(entry.item)}

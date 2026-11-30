@@ -1084,10 +1084,10 @@ class AssistantService:
         rows = facts["referrals"]["referrals"]
         one = len(rows) == 1
         label = {"attention": "needs attention" if one else "need attention",
-                 "waiting": f"{'is' if one else 'are'} waiting on information", "closed": f"{'is' if one else 'are'} closed",
+                 "waiting": f"{'is' if one else 'are'} waiting on the referring office", "closed": f"{'is' if one else 'are'} closed",
                  "all": f"{'is' if one else 'are'} in your practice"}[wanted]
         if not rows:
-            label = {"attention": "need attention", "waiting": "are waiting on information", "closed": "are closed", "all": "are in your practice"}[wanted]
+            label = {"attention": "need attention", "waiting": "are waiting on the referring office", "closed": "are closed", "all": "are in your practice"}[wanted]
             return {"paragraphs": [f"No referrals {label} right now."], "cards": []}
         bullets = [f"{r['patient_name']} — {r['referral_type']}: {r['status']}" + (f"; missing {', '.join(r['missing'])}" if r["missing"] and r["group"] != "closed" else "")
                    + (" (urgent)" if r["priority"] == "urgent" else "") for r in rows[:8]]
