@@ -47,3 +47,35 @@ class Voice:
 
 
 PHYSICIAN = Voice(physician=True, doctor="the physician")
+
+
+def short_doctor(name: str | None) -> str | None:
+    """ "Dr. Avery Testwell" -> "Dr. Testwell" (title + family name). Test markers ("(E2E)", "Synthetic")
+    and credentials are never the family name; a name without "Dr." is left as it is."""
+    import re
+
+    if not name:
+        return name
+    words = re.sub(r"\([^)]*\)", " ", name).split()
+    family = next((word for word in reversed(words) if re.fullmatch(r"[A-Za-z][A-Za-z'’-]+", word)
+                   and not re.fullmatch(r"(?i)md|do|np|pa|phd|dr\.?|e2e|synthetic", word)), None)
+    if not family or len(words) < 2 or not re.fullmatch(r"(?i)dr\.?", words[0]):
+        return name
+    return f"Dr. {family}"
+
+
+def short_after_first(texts: list[str], full: str | None) -> list[str]:
+    """The full name at its first mention across `texts`, the short one after (ux-agent, staff)."""
+    short = short_doctor(full)
+    if not full or not short or short == full:
+        return texts
+    seen = False
+    out = []
+    for text in texts:
+        parts = text.split(full)
+        rebuilt = parts[0]
+        for part in parts[1:]:
+            rebuilt += (short if seen else full) + part
+            seen = True
+        out.append(rebuilt)
+    return out

@@ -1,0 +1,19 @@
+
+> lamina-consult-network-ui@0.1.0 e2e
+> node e2e/support/run.ts e2e specs/13-activation
+
+[WebServer] INFO:     Started server process [18548]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on http://127.0.0.1:8011 (Press CTRL+C to quit)
+
+Running 6 tests using 1 worker
+
+  ✓  1 [sessions] › e2e\sessions.setup.ts:9:3 › session for the physician (practice admin) is signed in and fresh (3.6s)
+  ✓  2 [sessions] › e2e\sessions.setup.ts:9:3 › session for the second physician (not an admin) is signed in and fresh (1.7s)
+  ✓  3 [sessions] › e2e\sessions.setup.ts:9:3 › session for the staff is signed in and fresh (2.4s)
+  ✓  4 [e2e] › e2e\specs\13-activation.spec.ts:9:1 › a physician without enough shadow history sees why, and no way to turn it on (8.8s)
+  ✓  5 [e2e] › e2e\specs\13-activation.spec.ts:23:1 › the review compares recommendations with the physician’s decisions, with raw counts (17.5s)
+  ✓  6 [e2e] › e2e\specs\13-activation.spec.ts:55:1 › turning drafting on: confirmation, agent draft in the staff queue, staff read-only, serious flag, pause (1.1m)
+
+  6 passed (3.6m)

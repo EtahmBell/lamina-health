@@ -55,7 +55,7 @@ export function SetupPage({ status, navigate, stage }: { status: PilotStatus; na
     <section className="agent-hero pilot-setup-hero"><div className="agent-hero-mark"><AgentAvatar tone="copper" /></div><div>
       <p className="eyebrow">Set up your agent</p>
       <h1>How your agent will represent you</h1>
-      <p>About 5–10 minutes for a first useful version. Skip anything and finish it later under Your Agent → Train; “Unknown” is always a fine answer. Nothing is used for triage until you confirm it.</p>
+      <p>About 5–10 minutes for a first useful version. Skip anything and finish it later under Your agent → Rules; “Unknown” is always a fine answer. Nothing is used for triage until you confirm it.</p>
     </div></section>
     <nav className="pilot-setup-stages" aria-label="Setup stages">
       <p className="pilot-setup-progress">{setupProgressLine(setup.lifecycle)}</p>

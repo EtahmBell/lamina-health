@@ -1,0 +1,67 @@
+
+> lamina-consult-network-ui@0.1.0 e2e
+> node e2e/support/run.ts e2e specs/08-teaching --trace on
+
+[WebServer] INFO:     Started server process [47200]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on http://127.0.0.1:8011 (Press CTRL+C to quit)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [sessions] › e2e\sessions.setup.ts:9:3 › session for the physician (practice admin) is signed in and fresh (3.7s)
+  ✓  2 [sessions] › e2e\sessions.setup.ts:9:3 › session for the second physician (not an admin) is signed in and fresh (2.8s)
+  ✓  3 [sessions] › e2e\sessions.setup.ts:9:3 › session for the staff is signed in and fresh (2.8s)
+  ✘  4 [e2e] › e2e\specs\08-teaching.spec.ts:4:1 › a staff suggestion is pending for the physician (17.3s)
+
+
+  1) [e2e] › e2e\specs\08-teaching.spec.ts:4:1 › a staff suggestion is pending for the physician ───
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('main')
+    Expected pattern: /(One thing needs|\w+ things need) you today\./
+    Received string:  "Good evening, Avery.Reviewing what’s come in for your practice…Ask Lamina or give it a task↑What needs my attention today?Which referrals are waiting on information?Ask Lamina or give it a task…↑Needs youGathering what needs you…While you were awaySee all activity →"
+    Timeout: 10000ms
+
+    Call log:
+      - Expect "toContainText" locator('main') with timeout 10000ms
+      - waiting for locator('main')
+        - locator resolved to <main class="claim-main page-shell">…</main>
+        - unexpected value "Checking your session…"
+        5 × locator resolved to <main class="claim-main page-shell">…</main>
+          - unexpected value "Opening your workspace…"
+        17 × locator resolved to <main aria-label="Home" class="quiet-main">…</main>
+           - unexpected value "Good evening, Avery.Reviewing what’s come in for your practice…Ask Lamina or give it a task↑What needs my attention today?Which referrals are waiting on information?Ask Lamina or give it a task…↑Needs youGathering what needs you…While you were awaySee all activity →"
+
+
+      18 |   await physician.goto('/me/home')
+      19 |   // UX rehaul: the narrative counts the Home list; the suggestion is one of its Needs-you rows.
+    > 20 |   await expect(physician.locator('main')).toContainText(/(One thing needs|\w+ things need) you today\./)
+         |                                           ^
+      21 |   await expect(physician.getByRole('region', { name: 'Needs you' }).getByText(`${staffLabel} suggested something for your agent`)).toBeVisible()
+      22 |   await physician.goto('/me/agent?tab=teach')
+      23 |   const physicianCard = physician.locator('[id^="proposal-"]', { hasText: 'vitamin D' })
+        at C:\lamina-world\lamina\frontend\e2e\specs\08-teaching.spec.ts:20:43
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\e2e\specs-08-teaching-a-staff--26841-s-pending-for-the-physician-e2e\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [e2e] › e2e\specs\08-teaching.spec.ts:4:1 › a staff suggestion is pending for the physician ────
+  3 passed (2.3m)

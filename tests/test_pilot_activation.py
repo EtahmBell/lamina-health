@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -204,7 +205,14 @@ def test_registry_holds_only_capabilities_that_exist() -> None:
 
 
 def _missing_referral(pilot: Pilot, user: str = "user-c") -> str:
-    return pilot.referral(user, submitted_items=[COMPLETE[0]])["referral"]["id"]  # renal function missing
+    # A different patient each time: same-name, same-birth-date records would be (correctly) flagged
+    # as possible duplicates on Home, which these tests aren't about.
+    number = next(_PATIENT_NUMBERS)
+    patient = {"name": f"Patient{number} Activation", "date_of_birth": f"{1940 + number % 50}-01-{1 + number % 28:02d}"}
+    return pilot.referral(user, patient=patient, submitted_items=[COMPLETE[0]])["referral"]["id"]  # renal function missing
+
+
+_PATIENT_NUMBERS = itertools.count(1)
 
 
 def _prepared(pilot: Pilot, rid: str) -> list[dict]:

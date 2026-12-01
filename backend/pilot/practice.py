@@ -245,7 +245,7 @@ class PracticeService:
             key: practice.get(key)
             for key in (
                 "id", "name", "specialty", "website", "address", "phone", "contact_email",
-                "status", "created_at", "idle_timeout_minutes",
+                "status", "created_at", "idle_timeout_minutes", "time_zone",
             )
         }
 
@@ -327,6 +327,22 @@ class PracticeService:
                   (minutes, datetime.now(UTC).isoformat(timespec="seconds"), context.practice_id))],
                 [{"event_type": "practice_idle_timeout_changed", "actor": context.actor, "practice_id": context.practice_id,
                   "metadata": {"from": before, "to": minutes}}])
+        return self._practice_view(self.store.practice(context.practice_id))
+
+    def set_time_zone(self, context: PracticeContext, time_zone: str) -> dict:
+        """Admin: the practice's time zone (an IANA name). Dates and "today" are shown in it."""
+        from .clock import DEFAULT_TIME_ZONE, valid_time_zone
+
+        context.require_admin("change the practice's time zone")
+        if not valid_time_zone(time_zone):
+            raise PilotError("invalid_time_zone", "Choose a time zone such as America/Los_Angeles", 422)
+        before = context.practice.get("time_zone") or DEFAULT_TIME_ZONE
+        if time_zone != before:
+            self.store.execute(
+                [("UPDATE practices SET time_zone = ?, updated_at = ? WHERE id = ?",
+                  (time_zone, datetime.now(UTC).isoformat(timespec="seconds"), context.practice_id))],
+                [{"event_type": "practice_time_zone_changed", "actor": context.actor, "practice_id": context.practice_id,
+                  "metadata": {"from": before, "to": time_zone}}])
         return self._practice_view(self.store.practice(context.practice_id))
 
     # ---------------------------------------------------------------- members

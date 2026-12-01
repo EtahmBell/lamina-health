@@ -18,6 +18,7 @@ from backend.auth import AuthenticatedUser, require_authenticated_user
 
 from .accounts import AccountService
 from .activation import ActivationService
+from .activity import ActivityService
 from .assistant import AssistantService, history_days
 from .documents import MAX_DOCUMENT_BYTES
 from .home import HomeService
@@ -43,9 +44,11 @@ from .models import (
 from .network import NetworkService
 from .patients import PatientService
 from .practice import PilotError, PracticeContext, PracticeService
+from .public_agent import answer_question
 from .publication import PublicationService
 from .representation import RepresentationService
 from .rules import PracticeRules, RuleConflictError, RuleNotFoundError
+from .statements import StatementService
 from .store import PilotStore, pilot_store_for
 from .teaching import TeachingService, is_practice_admin, require_can_edit
 
@@ -75,6 +78,8 @@ class PilotServices:
     inbox: IntakeInboxService | None = None
     patients: PatientService | None = None
     network: NetworkService | None = None
+    activity: ActivityService | None = None
+    statements: StatementService | None = None
 
     @classmethod
     def build(
@@ -113,9 +118,20 @@ class PilotServices:
         # Run 3: the intake pipeline (every channel) and basic patient identity.
         inbox = IntakeInboxService(store, intake, missing)
         home.inbox = inbox
+        patients = PatientService(store)
+        # The referral page's staff task "Check the records": the same possible-duplicate
+        # suggestion Patients and the patient record show (a suggestion; never merged automatically).
+        intake.detail_extensions.append(lambda context, referral_id: {
+            "possible_duplicate": _referral_duplicate(store, patients, context.practice_id, referral_id)})
         return cls(store, PracticeService(store), rules, intake, missing, sender, teaching, learning,
                    publication, home, assistant, representation, activation, AccountService(store),
-                   inbox, PatientService(store), NetworkService(store))
+                   inbox, patients, NetworkService(store), ActivityService(store), StatementService(store, rules))
+
+
+def _referral_duplicate(store: PilotStore, patients: PatientService, practice_id: str, referral_id: str) -> dict | None:
+    row = store.fetch_one("SELECT patient_id FROM intake_referrals WHERE id = ? AND practice_id = ?", (referral_id, practice_id))
+    patient_id = (row or {}).get("patient_id")
+    return patients.possible_duplicates(practice_id).get(patient_id) if patient_id else None
 
 
 _default: dict[str, PilotServices] = {}
@@ -213,7 +229,10 @@ def practice_status(user: PilotSession, services: Services) -> dict:
     )
     status = _run(lambda: services.practice.status(
         user.id, onboarding, mfa_verified=verified, recovery=services.accounts.recovery_view(user.id)))
-    return {**status, "account": {"email": user.email, "mfa_verified": verified}}
+    # ux-agent: pilot metrics are operator data. Only a Lamina operator (allow-listed account) is told
+    # the page exists; practice users never see it in the menu or anywhere else.
+    return {**status, "account": {"email": user.email, "mfa_verified": verified},
+            "is_operator": user.id in physician_onboarding.pilot_admin_user_ids()}
 
 
 class SessionSettingsInput(_Strict):
@@ -224,6 +243,16 @@ class SessionSettingsInput(_Strict):
 def update_security_settings(update: SessionSettingsInput, context: Practice, services: Services) -> dict:
     """Admin: idle sign-out for everyone in the practice (15-60 minutes; audited)."""
     return _run(lambda: services.practice.set_idle_timeout(context, update.idle_timeout_minutes))
+
+
+class TimeZoneInput(_Strict):
+    time_zone: str = Field(min_length=3, max_length=64)
+
+
+@router.put("/time-zone")
+def update_time_zone(update: TimeZoneInput, context: Practice, services: Services) -> dict:
+    """Admin: the practice's time zone (dates and "today" are shown in it; audited)."""
+    return _run(lambda: services.practice.set_time_zone(context, update.time_zone))
 
 
 @router.post("/sessions/revoke-all")
@@ -364,6 +393,68 @@ def retire_rule(rule_id: str, context: Practice, services: Services) -> dict:
     _run(lambda: _editable_rule(context, services, rule_id))
     return _run(lambda: services.rules.retire(
         context.practice_id, rule_id, actor=context.actor
+    ).model_dump(mode="json"))
+
+
+# ux-agent: Your agent → Rules. Statements grouped by referral type and section; one statement is
+# edited or retired at a time, each change a new version of its rule (audited; new triage only).
+
+
+class StatementRef(_Strict):
+    field: str = Field(min_length=1, max_length=40)
+    index: int | None = Field(default=None, ge=0, le=100)
+
+
+class StatementRefines(_Strict):
+    field: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=600)
+
+
+class StatementEditInput(StatementRef):
+    text: str | None = Field(default=None, max_length=600)
+    value: str | None = Field(default=None, max_length=40)
+    freshness_days: int | None = None
+    # None: leave "More specific" as it is; {} clears it; {field, text}: it narrows that statement.
+    refines: StatementRefines | dict | None = None
+
+
+def _can_edit(context: PracticeContext):
+    def check(rule) -> bool:
+        try:
+            require_can_edit(context, rule)
+            return True
+        except PilotError:
+            return False
+    return check
+
+
+@router.get("/agent/rules")
+def agent_rules(context: Practice, services: Services) -> dict:
+    return _run(lambda: services.statements.view(context, _can_edit(context), services.intake.physician_name(context.practice_id)))
+
+
+@router.get("/rules/{rule_id}/usage")
+def rule_usage(rule_id: str, context: Practice, services: Services) -> dict:
+    return _run(lambda: services.statements.usage(context, rule_id))
+
+
+@router.post("/rules/{rule_id}/statements/edit")
+def edit_statement(rule_id: str, update: StatementEditInput, context: Practice, services: Services) -> dict:
+    _run(lambda: context.require_physician("change practice rules"))
+    rule = _run(lambda: _editable_rule(context, services, rule_id))
+    refines = update.refines.model_dump() if isinstance(update.refines, StatementRefines) else update.refines
+    return _run(lambda: services.statements.edit(
+        context, rule, field=update.field, index=update.index, text=update.text, value=update.value,
+        freshness_days=update.freshness_days, refines=refines, physician_key=_physician_key(context, services),
+    ).model_dump(mode="json"))
+
+
+@router.post("/rules/{rule_id}/statements/retire")
+def retire_statement(rule_id: str, update: StatementRef, context: Practice, services: Services) -> dict:
+    _run(lambda: context.require_physician("change practice rules"))
+    rule = _run(lambda: _editable_rule(context, services, rule_id))
+    return _run(lambda: services.statements.retire(
+        context, rule, field=update.field, index=update.index, physician_key=_physician_key(context, services),
     ).model_dump(mode="json"))
 
 
@@ -620,8 +711,21 @@ def resolve_information_request(request_id: str, context: Practice, services: Se
 
 
 @router.get("/home")
-def home(context: Practice, services: Services) -> dict:
-    return services.home.projection(context)
+def home(context: Practice, services: Services, record_view: bool = True) -> dict:
+    """record_view=false: the same lists for Activity, without recording a Home visit (which moves
+    "while you were away") or marking today's learning question as shown."""
+    return services.home.projection(context, record_view=record_view)
+
+
+@router.get("/home/counts")
+def home_counts(context: Practice, services: Services) -> dict:
+    """The top bar's numbers, read-only: it neither records a Home view nor marks today's learning
+    question as shown. `inbox` = items waiting on the reader in the Activity inbox (communications
+    and drafts); `needs_you` = the Home list."""
+    projection = services.home.projection(context, record_view=False)
+    needs = projection["needs_you"]
+    return {"inbox": sum(1 for item in needs if item.get("place") == "inbox") + len(projection["prepared"]),
+            "needs_you": sum(1 for item in needs if item.get("place") == "home")}
 
 
 # --------------------------------------------------------------- assistant
@@ -632,6 +736,9 @@ class AssistantInput(_Strict):
     # Optional page context ("this patient"). Resolved only against the caller's own
     # practice; an id from another practice is simply ignored.
     referral_id: str | None = Field(default=None, max_length=80)
+    # UX rehaul: which page the question was asked from ("Looking at: Patients"). A fixed set,
+    # validated here; no free text. The patient is never stored -- it comes from the referral.
+    page: Literal["home", "patients", "activity", "agent", "network", "patient", "referral", "conversation"] | None = None
 
 
 @router.get("/assistant")
@@ -643,7 +750,20 @@ def assistant_history(context: Practice, services: Services) -> dict:
 
 @router.post("/assistant/messages", status_code=201)
 def assistant_message(update: AssistantInput, context: Practice, services: Services) -> dict:
-    return _run(lambda: services.assistant.respond(context, update.text, update.referral_id))
+    return _run(lambda: services.assistant.respond(context, update.text, update.referral_id, page=update.page))
+
+
+@router.get("/assistant/recent")
+def assistant_recent(context: Practice, services: Services) -> dict:
+    """Recent conversation subjects for the Home "Continue" rail: the signed-in user's own thread only."""
+    return {"recent": services.assistant.recent_subjects(context)}
+
+
+@router.get("/activity")
+def activity_log(context: Practice, services: Services) -> dict:
+    """"What I did": recent practice events with who did them and a truthful stage, plus today's
+    summary (who did how much; four completed-action counts) in the practice's time zone."""
+    return services.activity.page(context)
 
 
 @router.delete("/assistant/history", status_code=204)
@@ -943,6 +1063,25 @@ def public_profile_settings(update: PublicSettingsInput, context: Practice, serv
     return _run(lambda: services.publication.update_settings(context, update.slug, settings))
 
 
+class PreviewAskInput(_Strict):
+    question: str = Field(min_length=2, max_length=500)
+
+
+@router.post("/public-profile/ask")
+def public_profile_ask(update: PreviewAskInput, context: Practice, services: Services) -> dict:
+    """Your agent → Public agent: "Talk to it as a referring office". The SAME answer function the
+    public page uses, over the snapshot Publish would make right now (the strict allow-list of
+    published fields: never urgency signals, "always comes to you" rules, unconfirmed statements,
+    or anything about patients). Nothing is stored; the question is not logged."""
+    def ask() -> dict:
+        snapshot = services.publication.build_snapshot(context)
+        answer = answer_question(snapshot, update.question)
+        return {"answer": answer["answer"], "category": answer["category"], "in_scope": answer["in_scope"],
+                "suggest_referral": bool(answer.get("suggest_referral")), "fit": answer.get("fit"),
+                "disclaimer": "Answers come only from this practice’s published referral information. Not medical advice."}
+    return _run(ask)
+
+
 @router.post("/public-profile/publish")
 def public_profile_publish(context: Practice, services: Services) -> dict:
     return _run(lambda: services.publication.publish(context))
@@ -965,6 +1104,12 @@ def rule_publishable(rule_id: str, update: PublishableInput, context: Practice, 
 
 @router.get("/metrics")
 def metrics(context: Practice, services: Services) -> dict:
+    """Operator data (ux-agent): a Lamina operator who is also signed in to this practice. Everyone
+    else gets the same non-disclosing 404 as the internal operator routes."""
+    from backend.api.physician_onboarding import pilot_admin_user_ids
+
+    if context.user_id not in pilot_admin_user_ids():
+        raise HTTPException(404, "Not Found")
     _run(lambda: context.require_physician("view pilot metrics"))
     return {"all_time": practice_metrics(services.store, context.practice_id),
             "weekly": weekly_summary(services.store, context.practice_id)}
@@ -1190,7 +1335,16 @@ def intake_add_address(update: IntakeAddressInput, context: Practice, services: 
 
 @router.get("/patients/{patient_id}")
 def patient_detail(patient_id: str, context: Practice, services: Services) -> dict:
-    return _run(lambda: services.patients.detail(context, patient_id))
+    def read() -> dict:
+        detail = services.patients.detail(context, patient_id)
+        # One status vocabulary: each referral carries the label and next step Patients shows this reader.
+        summaries = {item["id"]: item for item in services.intake.list(context)}
+        for referral in detail["referrals"]:
+            summary = summaries.get(referral["id"]) or {}
+            referral["phase"] = summary.get("phase")
+            referral["next_step_now"] = (summary.get("standing") or {}).get("next_step_now")
+        return detail
+    return _run(read)
 
 
 class PatientMergeInput(_Strict):

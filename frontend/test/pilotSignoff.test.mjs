@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import { actorText, changeText, correctionText, displayTemplate, eventLabel, historyHighlights, physicianLabel } from '../src/pilotState.ts'
 
 /* Sign-off model and staff walkthrough fixes: the physician's decision is the sign-off, staff do
@@ -8,7 +9,8 @@ import { actorText, changeText, correctionText, displayTemplate, eventLabel, his
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const pilot = source('Pilot.tsx')
-const agent = source('PilotAgent.tsx')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx', 'quiet/NextStep.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
+const agent = source('PilotAgent.tsx') + String.fromCharCode(10) + source('quiet/AgentPages.tsx')  // ux-agent
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 
 test('attribution names the actor, never "your team"', () => {
@@ -52,18 +54,22 @@ test('staff read the physician’s agent in the third person', () => {
   // Rationale is rendered for each reader by the server from structured parts (no display-time
   // rewriting of stored sentences): the page shows `text`, flagging older physician wording.
   assert.doesNotMatch(source('pilotState.ts'), /export function thirdPerson/)
-  assert.match(pilot, /\{item\.text \?\? item\.statement\}\{item\.worded_for_physician &&/)
-  assert.match(pilot, /placeholder=\{physician \? 'Ask or teach your agent…' : `Ask about a referral, or suggest something for \$\{doctor\} to confirm…`\}/)
-  assert.match(agent, /`Suggest how \$\{doctor\}’s agent should handle referrals\./)
+  // ux-referral: the Why pop-up writes plain sentences from the structured reasons; anything else shows the server's text.
+  assert.match(referralSrc, /const text = \(item\.text \?\? item\.statement \?\? ''\)\.trim\(\)/)
+  // ux-agent: one assistant name for staff too ("Ask Lamina…", matching the panel's title); the physician is named in its answers.
+  assert.match(quiet('HomePage.tsx'), /useAskScope\('home', null, physician \? 'Ask Lamina or give it a task…' : 'Ask Lamina…'/)
+  assert.match(quiet('conversation.tsx'), /Waiting for \{doctor\} to confirm\. It changes nothing until then\./)
+  assert.match(agent, /`Suggest a change to \$\{doctor\}`/)  // ux-agent: Overview's teach box, for staff
   assert.doesNotMatch(agent, /Only the physician can teach the agent or confirm what it learned/, 'no contradictory Train intro')
 })
 
 test('a referral with received values lands on Verify as the primary action', () => {
-  const detail = slice(pilot, 'function ReferralDetailPage', 'function ProfilePage')
   // The standing (heading, still open, readiness) comes from the server: one source of truth
   // shared with Home and Patients (backend/pilot/standing.py; tests/test_pilot_followup.py).
-  assert.match(detail, /const standing = detail\.standing \?\?/)
-  assert.match(detail, /className="button-primary" disabled=\{busy\} onClick=\{\(\) => void act\(\(\) => verifyReferralItem\(referral\.id, item\.key\)\)\}>Verify \{item\.label\}/)
+  assert.match(referralSrc, /const standing = detail\.standing/)
+  // ux-referral: received values make "Check the reply" the task; the first Verify is the one filled button.
+  assert.match(referralSrc, /id: `verify:\$\{item\.key\}`, label: `Verify \$\{item\.label\}`, primary: index === 0/)
+  assert.match(referralSrc, /void act\(\(\) => verifyReferralItem\(referral\.id, action\.slice\('verify:'\.length\)\)\)/)
 })
 
 test('layout fixes: join header, sender notice spacing, setup button spacing', () => {
@@ -82,9 +88,9 @@ test('one statement of where a referral stands, from the server', () => {
   // Heading, "Still open" and readiness wording are computed once on the server and shared by
   // the referral page, Home and Patients (backend/pilot/standing.py, tested in
   // tests/test_pilot_followup.py); the page renders them and never recomputes them.
-  assert.match(pilot, /const nextStepHeading = standing\.heading/)
-  assert.match(pilot, /\{!closed && standing\.still_open && <p className="pilot-still-open">\{standing\.still_open\}<\/p>\}/)
-  assert.match(pilot, /const readiness = recommendation \? standing\.readiness_text : null/)
+  // ux-referral: the page renders the server's words (phase label, still open, readiness) and never recomputes them.
+  assert.match(referralSrc, /if \(!closed && detail\.standing\?\.still_open && [^)]*\)\) notes\.push\(<p key="open" className="pilot-still-open ref-note">\{detail\.standing\.still_open\}<\/p>\)/)
+  assert.match(referralSrc, /standing\?\.readiness_text/)
   assert.doesNotMatch(source('pilotState.ts'), /export function referralStanding/)
 })
 
@@ -98,7 +104,8 @@ test('history keeps request, reply and decision events with what they were about
   const shown = historyHighlights(history).map((event) => event.event_type)
   assert.ok(shown.includes('missing_information_request_sent') && shown.includes('sender_response_received'))
   assert.equal(shown.length, 8)
-  assert.match(pilot, /\{event\.summary && <p className="timeline-summary">\{event\.summary\}<\/p>\}/)
+  // ux-referral: History says each event as a plain sentence that carries the server's summary.
+  assert.match(referralSrc, /const summary = event\.summary \?/)
 })
 
 test('a correction that a newer rule disagrees with is shown with keep / apply choices', async () => {
@@ -109,9 +116,12 @@ test('a correction that a newer rule disagrees with is shown with keep / apply c
   assert.equal(conflictText({ ...conflict, corrected_by_you: false, rule_by_you: false }),
     'Visit type: Dr. Avery Testwell’s earlier correction (eConsult) differs from Dr. Avery Testwell’s updated rule (in-person, Thyroid nodule v5)')
   assert.match(conflictText({ ...conflict, rule_by_you: false, rule_by_name: null }), /the updated rule \(author not recorded\)/)
-  assert.match(pilot, /resolveCorrectionConflict\(referral\.id, conflict\.field, 'keep_correction'\)\)\}>\{conflictWording\(conflict, physician, doctor\)\.keep\}/, 'the keep label names whose correction it is')
-  assert.match(pilot, /resolveCorrectionConflict\(referral\.id, conflict\.field, 'apply_rule'\)\)\}>Apply the rule/)
+  // ux-referral: "Settle it" opens a pop-up with the two choices side by side (same endpoint).
+  assert.match(referralSrc, /onClick=\{\(\) => onChoose\(conflict, 'keep_correction'\)\}>Keep \{valueWord\(conflict\.corrected_value\)\}/)
+  assert.match(referralSrc, /onClick=\{\(\) => onChoose\(conflict, 'apply_rule'\)\}>Follow the rule/)
+  assert.match(referralSrc, /resolveCorrectionConflict\(detail\.referral\.id, conflict\.field, choice\)/)
   // Run 3: only the correction's author or an admin physician (server-decided `can_resolve`) chooses.
-  assert.match(pilot, /\{physician && conflict\.can_resolve !== false && <div className="pilot-actions">\s*<button className="button-secondary" disabled=\{busy\} onClick=\{\(\) => void act\(\(\) => resolveCorrectionConflict/, 'only the author or an admin physician chooses')
-  assert.match(pilot, /\{physician && conflict\.can_resolve === false && <p className="muted-note">\{conflictDecider\(conflict\)\}<\/p>\}/)
+  assert.match(referralSrc, /const canChoose = reader\.physician && conflict\.can_resolve !== false/, 'only the author or an admin physician chooses')
+  assert.match(referralSrc, /\{!canChoose && <p className="ref-sub">\{reader\.physician \? conflictDecider\(conflict\)/)
+  assert.match(referralSrc, /This only changes \{first\}’s referral\./)
 })

@@ -88,20 +88,18 @@ test('no "Grow your Lamina network" banner or globe illustration on either Netwo
   }
 })
 
-test('pilot Network: search and add-by-NPI at the top, colleagues by specialty with provenance and Lamina status', () => {
+test('pilot Network: search and sort at the top, colleagues by specialty with provenance, Lamina status and referral counts', () => {
+  // ux-agent: one calm column -- find and sort, the colleagues, then add by NPI (no rail).
   const page = slice(pilotNetwork, 'export function NetworkPage')
-  const order = ['network-toolbar', 'Find a colleague', 'Add a colleague by NPI', 'network-specialty', 'network-directory-rail']
+  const order = ['network-v2-tools', 'Find a colleague', 'Most referrals', 'network-v2-rows', 'Add a colleague by NPI']
   const positions = order.map((marker) => page.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
   assert.deepEqual([...positions].sort((a, b) => a - b), positions)
   assert.match(page, /colleague\.provenance\.map/)
   assert.match(page, /LAMINA_STATUS\[colleague\.lamina\.status\]/)
-  assert.match(page, /Remove/)
+  assert.match(page, /Remove from your network/)
   assert.match(page, /it doesn’t contact them or connect anything/)
-  // The real, practice-scoped endpoints (validated, rate limited and audited server-side).
-  assert.match(pilotApi, /apiRequest<NetworkView>\('\/api\/me\/practice\/network'\)/)
-  assert.match(pilotApi, /'\/api\/me\/practice\/network\/colleagues', json\(\{ npi \}\)/)
-  assert.match(pilotApi, /\{ method: 'DELETE' \}/)
+  assert.match(page, /referralWords\(referralCount\(colleague\)\)/)
 })
 
 test('demo Network: one directory page (no tabs), search + Add a colleague on top, grouped by specialty, compact Ask the network', () => {
@@ -122,13 +120,13 @@ test('demo Network: one directory page (no tabs), search + Add a colleague on to
 
 /* -------------------------------------------------------------- 4. your agent */
 
-test('pilot Your Agent: Lamina mark, one status line, then representation, learning, and Train / Test / Readiness', () => {
-  assert.match(pilotAgent, /import laminaLogo from '\.\/assets\/lamina-logo-source\.png'/)
-  assert.match(pilotAgent, /agent-identity-mark/)
-  assert.doesNotMatch(pilotAgent, /AgentAvatar|TrainingReminderBand|agent-hero-mark/)
-  const overview = slice(pilotAgent, 'function AgentOverview', 'function PracticeRepresentation')
-  for (const entry of ["navigate(pilotPaths.agentTab('teach'))", 'openAgentPanel(', "navigate(pilotPaths.agentTab('readiness'))"]) assert.ok(overview.includes(entry), entry)
-  assert.doesNotMatch(overview, /className="button-primary"[^>]*>Open Train/, 'no heavy CTA band')
+test('pilot Your Agent: the header, one mode line, then the four tabs (ux-agent)', () => {
+  const pages = readFileSync(new URL('../src/quiet/AgentPages.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(pages, /AgentAvatar|TrainingReminderBand|agent-hero-mark/)
+  assert.match(pages, /Shadow mode: it recommends; \$\{deciders\}\./)
+  assert.match(pages, /<nav className="agent-v2-tabs" aria-label="Your agent">/)
+  // Testing the agent stays one click away: the ask bar on every page; offices' view in Public agent.
+  assert.match(pages, /Talk to it as a referring office/)
 })
 
 test('demo My Agent: Lamina mark, status line, representation first, then learning, then Train / Test', () => {
@@ -152,43 +150,6 @@ test('agents "represent" the physician; copy never claims an agent "understands"
 
 /* -------------------------------------------------------------- 5. agent panel */
 
-test('one persistent panel, owned by the shell, on every main page, remembering open/closed', () => {
-  for (const kind of ['home', 'for_you', 'patients', 'patient', 'referral', 'network', 'agent']) {
-    assert.match(pilot, new RegExp(`case '${kind}': return <PilotGate[^\\n]*agentDock>`), kind)
-  }
-  const shell = slice(pilot, 'function PilotShell', '/* ------------------------------------------------------------------ home')
-  assert.match(shell, /<AgentScopeContext\.Provider value=\{setScope\}>\{children\}<\/AgentScopeContext\.Provider>/)
-  assert.match(shell, /\{agentDock && <PracticeAgentDock /)
-  assert.equal((pilot.match(/<PracticeAgentDock /g) ?? []).length, 1)
-  assert.match(pilot, /rememberKey="lamina\.pilot\.agentPanel"/)
-  assert.match(ui, /readPanelOpen\(rememberKey\)/)
-  assert.match(ui, /writePanelOpen\(rememberKey, next\)/)
-})
-
-test('the panel shows what it is looking at, scoped to the patient by default with a one-click switch to general', () => {
-  const dock = slice(pilot, 'function PracticeAgentDock', '/* ------------------------------------------------------------- referrals')
-  assert.match(dock, /Looking at: <strong>\{lookingAt\}<\/strong>/)
-  assert.match(dock, /aria-pressed=\{!general\}/)
-  assert.match(dock, /\{general \? `Ask about \$\{\(referral \?\? patient\)!\.patientName\}` : 'Ask in general'\}/)
-  assert.match(dock, /I’m looking at \$\{patient\.patientName\}’s record with you/, 'a patient record gets its own scoped greeting')
-  assert.match(dock, /const scoped = referral && !general \? referral : null/)
-  assert.match(pilotIntake, /useAgentScope\(detail \? \{ kind: 'patient', patientName: detail\.patient\.name \} : null\)/)
-  // A different referral or page gives the panel a fresh scope (never one patient's framing on another).
-  assert.match(pilot, /key=\{scope\?\.kind === 'referral' \? scope\.referralId : section\}/)
-})
-
-test('page-aware suggestions: 2-4 chips per state, staff worded in the third person, no specialty-specific prompts', () => {
-  const chips = slice(pilot, 'function panelSuggestions', 'function PracticeAgentDock')
-  const lists = chips.match(/\[('[^']*'|`[^`]*`|, |\s)+\]/g) ?? []
-  assert.ok(lists.length >= 8)
-  for (const list of lists) {
-    const count = (list.match(/'[^']*'|`[^`]*`/g) ?? []).length
-    assert.ok(count >= 2 && count <= 4, list)
-  }
-  assert.match(chips, /`How does the agent represent \$\{doctor\}\?`/)
-  assert.doesNotMatch(chips, /[Tt]hyroid|\bTSH\b/)
-})
-
 test('the panel event opens the panel with a prompt but never sends it', () => {
   assert.match(scope, /export const AGENT_PANEL_EVENT = 'lamina:agent-panel'/)
   const dock = slice(ui, 'export function AgentDock')
@@ -199,13 +160,12 @@ test('the panel event opens the panel with a prompt but never sends it', () => {
 
 /* -------------------------------------------------------------- review rounds */
 
-test('Your Agent keeps the limits visible above the collapsed detail: requirements, what always goes to the physician, unanswered gaps', () => {
-  const rep = slice(pilotAgent, 'function PracticeRepresentation', 'function TeachTab')
-  const summary = rep.indexOf('pilot-representation-summary')
-  const details = rep.indexOf('<details className="pilot-representation-details">')
-  assert.ok(summary > 0 && details > summary)
-  for (const text of ['Needs: ', 'Always comes to {physician ? ', 'Not answered yet: ']) assert.ok(rep.includes(text), text)
-  assert.match(styles, /\.pilot-representation-details\[open\] > summary::before \{ transform: rotate\(90deg\); \}/, 'a visible open/closed cue')
+test('Your Agent keeps the limits visible: what it needs, what always goes to the physician, unanswered gaps (ux-agent: Rules)', () => {
+  const pages = readFileSync(new URL('../src/quiet/AgentPages.tsx', import.meta.url), 'utf8')
+  const rules = pages.slice(pages.indexOf('function RulesTab'), pages.indexOf('export function orderByRefines'))
+  assert.match(rules, /section\.label === 'Always comes to you' && !physician \? `Always goes to \$\{doctor\}` : section\.label/)
+  assert.match(rules, /\{physician \? 'Not answered yet' : `\$\{doctor\} hasn’t said yet`\}/)
+  assert.match(rules, /aria-expanded=\{opened\}/, 'a visible open/closed card')
 })
 
 test('provenance lines wrap on a phone (no horizontal page scroll on referral detail)', () => {

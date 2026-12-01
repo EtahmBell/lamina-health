@@ -195,22 +195,31 @@ def test_home_shows_needs_waiting_prepared_and_done_from_real_state_only(pilot: 
     home = pilot.get("/api/me/practice/home", "user-a").json()
     kinds = {item["kind"]: item for item in home["needs_you"]}
     assert kinds["ready_for_review"]["path"] == f"/me/referrals/{ready}"
-    # With staff, checking a triaged referral is staff work: the physician sees it as waiting.
-    assert "triage_uncertain" not in kinds
+    # UX rehaul: a fit question is clinical judgment -- the physician's, even with staff (one owner).
+    assert kinds["triage_uncertain"]["referral_id"] == unsure
     with_staff = {item["referral_id"]: item for item in home["waiting"] if item["kind"] == "waiting_staff"}
-    assert unsure in with_staff and "fit question for you" in with_staff[unsure]["detail"]
+    assert unsure not in with_staff
     assert [item["referral_id"] for item in home["waiting"] if item["kind"] == "waiting_sender"] == [waiting_id]
     assert "with staff for checking" in home["briefing"]["tail"]
-    assert [item["referral_id"] for item in home["prepared"]] == [drafted]
+    # UX rehaul: a drafted request is staff paperwork -- the physician isn't asked to approve it
+    # (no added approvals); they see the referral once, as with staff, request drafted.
+    assert home["prepared"] == []
+    with_staff = {item["referral_id"]: item for item in home["waiting"] if item["kind"] == "waiting_staff"}
+    assert "draft request ready for staff" in with_staff[drafted]["detail"]
+    assert next(item for item in home["waiting"] if item.get("referral_id") == drafted)["status"] == "With staff · request to send"
     assert home["briefing"]["lead"].endswith("you today.")
     assert "ready for review" in home["briefing"]["detail"]
     assert "waiting on missing records for one referral" in home["briefing"]["tail"]
-    assert any(item["kind"] == "missing_information_request_sent" for item in home["done"])
+    # UX rehaul: "while you were away" is what OTHERS did -- the physician sent this request themselves.
+    assert not any(item["kind"] == "missing_information_request_sent" for item in home["done"])
     staff = pilot.get("/api/me/practice/home", "user-c").json()
+    assert [item["referral_id"] for item in staff["prepared"]] == [drafted]  # staff send it
+    assert any(item["kind"] == "missing_information_request_sent" and "by " in item["title"] for item in staff["done"])
     assert "ready_for_review" not in {item["kind"] for item in staff["needs_you"]}
     assert any(item["kind"] == "waiting_physician" for item in staff["waiting"])
-    staff_check = next(item for item in staff["needs_you"] if item.get("referral_id") == unsure)
-    assert staff_check["kind"] == "triage_review" and "fit needs" in staff_check["detail"]
+    # Staff see it once, as waiting on the physician's fit decision -- not as their own check.
+    assert unsure not in {item.get("referral_id") for item in staff["needs_you"]}
+    assert next(item for item in staff["waiting"] if item.get("referral_id") == unsure)["kind"] == "waiting_physician"
 
 
 # ----------------------------------------------------------------- step 7
@@ -469,7 +478,7 @@ def test_public_page_closes_when_the_practice_loses_approval(pilot: Pilot) -> No
 # ----------------------------------------------------------------- step 12
 
 
-def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot) -> None:
+def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot, monkeypatch: pytest.MonkeyPatch) -> None:
     _ready(pilot)
     slug = _publish(pilot)
     pilot.client.get(f"/api/public/p/{slug}")
@@ -483,6 +492,9 @@ def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot) -> N
         pilot.post(f"/api/me/practice/referrals/{rid}/items/{key}/verify", "user-a", {})
     decided = pilot.referral()["referral"]["id"]
     pilot.post(f"/api/me/practice/referrals/{decided}/disposition", "user-a", {"decision": "accept"})
+    # ux-agent: pilot metrics are operator data -- a practice physician gets a non-disclosing 404.
+    assert pilot.get("/api/me/practice/metrics", "user-a").status_code == 404
+    monkeypatch.setenv("LAMINA_PILOT_ADMIN_USER_IDS", "admin,user-a")
     data = pilot.get("/api/me/practice/metrics", "user-a").json()
     all_time = data["all_time"]
     assert all_time["usage"]["referrals_received"] == 3
@@ -497,7 +509,8 @@ def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot) -> N
     assert "time_saved" not in json.dumps(all_time)
     assert data["weekly"]["text"].startswith("This week Lamina processed 3 referrals.")
     pilot.add_staff()
-    assert pilot.get("/api/me/practice/metrics", "user-c").status_code == 403
+    assert pilot.get("/api/me/practice/metrics", "user-c").status_code == 404
+    monkeypatch.setenv("LAMINA_PILOT_ADMIN_USER_IDS", "admin")
     internal = pilot.get("/api/internal/pilot-metrics", "admin")
     assert internal.status_code == 200 and internal.json()[0]["all_time"]["usage"]["referrals_received"] == 3
     assert pilot.get("/api/internal/pilot-metrics", "user-a").status_code == 404

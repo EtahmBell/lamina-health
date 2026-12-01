@@ -18,7 +18,8 @@ for (const role of ROLES) {
     // Signed in: the workspace shell appears. Expired: the app sends the user to sign-in. A stale
     // access token the API rejects before the client refreshes it: reload once, then decide.
     const settle = () => Promise.race([
-      page.getByRole('navigation').getByRole('button', { name: 'Home' }).waitFor({ timeout: 30_000 }).then(() => 'signed-in'),
+      // UX rehaul: the top bar's Home link (the navigation items are links, not buttons).
+      page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Home' }).waitFor({ timeout: 30_000 }).then(() => 'signed-in'),
       page.waitForURL(/\/claim\/sign-in/, { timeout: 30_000 }).then(() => 'expired'),
       page.getByText('Invalid access token').waitFor({ timeout: 30_000 }).then(() => 'stale-token'),
     ])

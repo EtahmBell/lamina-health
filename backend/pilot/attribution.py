@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .reading import remembered
 from .store import PilotStore
 
 
@@ -31,15 +32,18 @@ class ActorDirectory:
     def __init__(self, store: PilotStore, practice_id: str) -> None:
         self.store = store
         self.practice_id = practice_id
-        self._users: dict[str, dict[str, str]] = {}
-        for member in store.fetch_all(
+        # Names are read once per page projection (reference scope), not per row that names someone.
+        users = remembered(("directory", store.key, practice_id), self._load_users)
+        self._users: dict[str, dict[str, str]] = {user_id: dict(entry) for user_id, entry in users.items()}
+
+    def _load_users(self) -> dict[str, dict[str, str]]:
+        users: dict[str, dict[str, str]] = {}
+        for member in self.store.fetch_all(
             "SELECT user_id, role, label, status, physician_owner_scope_id FROM practice_members "
-            "WHERE practice_id = ? ORDER BY created_at", (practice_id,),
+            "WHERE practice_id = ? ORDER BY created_at", (self.practice_id,),
         ):
-            self._users[member["user_id"]] = {
-                "name": self._member_name(member),
-                "role": member["role"],
-            }
+            users[member["user_id"]] = {"name": self._member_name(member), "role": member["role"]}
+        return users
 
     def _member_name(self, member: dict) -> str:
         if member["role"] == "physician":
@@ -53,8 +57,11 @@ class ActorDirectory:
     def physician_name(self, owner_scope_id: str | None) -> str | None:
         if not owner_scope_id:
             return None
-        scope = self.store.workflow.physician_owner_scope(owner_scope_id) or {}
-        return physician_display_name(scope.get("provider_identity"))
+        def load() -> str | None:
+            scope = self.store.workflow.physician_owner_scope(owner_scope_id) or {}
+            return physician_display_name(scope.get("provider_identity"))
+
+        return remembered(("physician_name", self.store.key, owner_scope_id), load)
 
     def describe(self, actor: str, sender: dict[str, Any] | None = None) -> dict[str, str]:
         """{"name", "role"}; role is physician | staff | referring_office | lamina | system."""

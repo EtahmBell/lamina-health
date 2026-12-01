@@ -11,7 +11,10 @@ test('second physician: invited, accepts, sets up MFA, confirms their own NPI, t
   const admin = await as('physician')
   const newcomer = await invitee('physician')
   const path = await invite(admin, newcomer.email, 'Physician', 'Dr. Newcomb (E2E)')
-  await expect(admin.locator('.pilot-invitation', { hasText: newcomer.email })).toContainText('Invited as a physician')
+  // ux-agent: pending invitations are listed in Settings → Team.
+  await admin.goto('/me/practice#team')
+  await expect(admin.locator('.settings-list > li', { hasText: newcomer.email })).toContainText('Invited as a physician')
+  await admin.keyboard.press('Escape')
 
   await createAccountFromInvitation(newcomer, path)
   const page = newcomer.page
@@ -34,21 +37,32 @@ test('second physician: invited, accepts, sets up MFA, confirms their own NPI, t
   await page.getByRole('button', { name: 'Check status again' }).click()
 
   // First sign-in: their own agent (still to be set up), as a physician who is not an admin.
-  await expect(page.getByRole('navigation').getByRole('button', { name: 'Your Agent' })).toBeVisible()
-  await expect(page.getByText('Pilot · Physician')).toBeVisible()
+  // UX rehaul: their own agent is in the avatar menu ("Your agent"), not a sidebar item.
+  await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Home' })).toBeVisible()
+  await page.getByRole('button', { name: /your agent, network and settings$/ }).click()
+  await expect(page.getByRole('menuitem', { name: 'Your agent' })).toBeVisible()
+  // ux-agent: the menu holds the name · practice; the role is in Settings → You.
+  await page.getByRole('menuitem', { name: 'Settings' }).click()
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await settings.getByRole('button', { name: 'You' }).click()
+  await expect(settings).toContainText('Physician')
+  await expect(settings).not.toContainText('practice admin')
+  // Not an admin: Practice is read-only and Team has no invitations.
+  await settings.getByRole('button', { name: 'Practice' }).click()
+  await expect(settings).toContainText('A practice admin changes these.')
+  await settings.getByRole('button', { name: 'Team' }).click()
+  await expect(settings.getByRole('form', { name: 'Invite someone' })).toHaveCount(0)
+  await expect(settings.locator('.settings-list > li', { hasText: '· you' })).toContainText('Physician')
+  await expect(settings.locator('.settings-list > li', { hasText: '· you' })).not.toContainText('admin')
+  await page.keyboard.press('Escape')
   // Their own agent and lifecycle: not the admin's agent (which is already in shadow mode).
   await page.goto('/me/agent')
-  const own = page.getByRole('region', { name: 'Agent setup' })
-  await expect(own.getByRole('heading', { name: 'Finish telling your agent how you practise' })).toBeVisible()
-  await page.goto('/me/practice')
-  await expect(page.getByRole('region', { name: 'Invite someone' })).toHaveCount(0)
-  await expect(page.getByText('A practice admin manages the team and practice details. You still confirm clinical statements and decide referrals.')).toBeVisible()
-  await expect(page.locator('.pilot-member', { hasText: '· you' })).toContainText('Physician')
-  await expect(page.locator('.pilot-member', { hasText: '· you' })).not.toContainText('admin')
+  await expect(page.locator('main')).toContainText('Finish telling your agent how you practise.')
+  await expect(page.getByRole('link', { name: 'Continue setup →' })).toBeVisible()
 
   // The admin sees the new physician on the team; the audit trail has every step.
-  await admin.goto('/me/practice')
-  await expect(admin.locator('.pilot-member', { hasText: 'Dr. Newcomb (E2E)' })).toContainText('Physician')
+  await admin.goto('/me/practice#team')
+  await expect(admin.locator('.settings-list > li', { hasText: 'Dr. Newcomb (E2E)' })).toContainText('Physician')
   const types = accountEvents().map((event) => event.type)
   for (const type of ['physician_invited', 'physician_invitation_accepted', 'physician_joined']) expect(types).toContain(type)
 })

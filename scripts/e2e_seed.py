@@ -207,6 +207,9 @@ def reset() -> None:
                     {"label": "Front desk (E2E)", "email": "seed-staff@example.test"})
     s.call("POST", "/api/me/practice/invitations/accept", "staff", {"token": invite["token"]})
     s.call("POST", "/api/me/practice/representation/confirm", "physician")  # agent enters shadow
+    # ux-agent: a (fictional) practice phone, which the public agent gives when something isn't published.
+    s.call("PUT", "/api/me/practice", "physician", {"name": "Northfield Endocrinology (E2E)", "specialty": "Endocrinology",
+                                                    "phone": "(555) 010-0100"})
     slug = "northfield-endocrinology-e2e"
     s.call("PUT", "/api/me/practice/public-profile", "physician", {
         "slug": slug, "intro": "Fictional endocrinology practice used for automated tests (E2E).",
@@ -323,6 +326,33 @@ def step(name: str) -> None:
             # the screenshot run, which captures both states, once per viewport).
             db.execute("UPDATE agent_lifecycle SET state = 'initializing', setup_json = ?, shadow_at = NULL "
                        "WHERE practice_id = ?", (json.dumps({"stages": {}}), state["practice_b"]["id"]))
+        elif name == "yesterday-activity":
+            # Screens only (calm pass): Activity's "Yesterday" and "Earlier this week" need events
+            # from earlier days, and every seeded event is created "now". Appends a few dated copies
+            # of real event types for seeded practice A referrals (append-only: INSERT, never UPDATE).
+            from datetime import UTC, datetime, timedelta
+            a = state["practice_a"]["id"]
+            refs = state["referrals"]
+            staff = f"user:{users['staff']}"
+            from backend.pilot import clock
+            zone = clock.practice_zone({"time_zone": "America/Los_Angeles"})  # the seeded practices' zone
+            day = datetime.now(zone).replace(hour=9, minute=0, second=0, microsecond=0)  # 9 am, the practice's day
+            rows = [
+                (1, 0, "referral_triaged", refs["verify"], "agent:triage", "automatic"),
+                (1, 2, "missing_information_request_sent", refs["verify"], staff, "human"),
+                (1, 4, "sender_response_received", refs["still_open"], "sender:e2e", "automatic"),
+                (1, 5, "referral_triaged", refs["ready"], "agent:triage", "automatic"),
+                (3, 1, "referral_triaged", refs["flag"], "agent:triage", "automatic"),
+                (3, 3, "referral_marked_ready", refs["flag"], staff, "human"),
+            ]
+            if db.execute("SELECT 1 FROM pilot_events WHERE practice_id = ? AND metadata_json LIKE ? LIMIT 1",
+                          (a, '%e2e_backdated%')).fetchone():
+                rows = []  # already added (the screenshot run replays this step once per viewport)
+            for days, hours, event_type, referral_id, actor, autonomy in rows:
+                at = (day - timedelta(days=days) + timedelta(hours=hours)).astimezone(UTC).isoformat(timespec="seconds")
+                db.execute("INSERT INTO pilot_events (event_type, practice_id, owner_scope_id, referral_id, actor, autonomy, "
+                           "metadata_json, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
+                           (event_type, a, referral_id, actor, autonomy, json.dumps({"e2e_backdated": True}), at))
         else:
             sys.exit(f"Unknown step: {name}")
     print(f"step {name}: done")
@@ -366,6 +396,56 @@ def new_unverified_referral() -> None:
     state["referrals"]["unverified"] = rid
     STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
     print("step new-unverified-referral: done")
+
+
+# A synthetic referral packet (fictional patient, fictional values) for the referral page screens.
+PACKET_TEXT = (
+    "Referral to Endocrinology (SYNTHETIC E2E)\n"
+    "Patient: Abbott Packet-E2E  DOB: 1952-09-09\n"
+    "Reason for referral: Please evaluate for osteoporosis treatment. DXA hip T-score -2.8.\n"
+    "Allergies: None listed\n"
+    "\f"
+    "Relevant history:\n"
+    "- Right hip fracture after a fall, Aug 2026\n"
+    "- Early menopause at 44\n"
+    "\n"
+    "Medications: Calcium 600 mg with vitamin D, daily; Lisinopril 10 mg, daily\n"
+    "\f"
+    "Vitamin D 2026-09-14: 22 ng/mL\n"
+    "\f"
+    "DXA 2026-10-02: hip T-score -2.8, spine -2.1\n"
+)
+
+
+def referral_page_scenarios() -> None:
+    """Screens only (ux-referral): a referral with a readable four-page packet (Clinical summary,
+    Why), and one with a partial reply from the referring office (staff: Mark complete / Ask
+    again / Open the reply). Idempotent; ids are added to seed.json."""
+    guard()
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    if state["referrals"].get("packet"):
+        print("step referral-page-scenarios: already done")
+        return
+    s = Seeder(_accounts())
+    detail = s.call("POST", "/api/me/practice/referrals", "staff", {
+        "sender": SENDER, "patient": {"name": "Abbott Packet-E2E", "date_of_birth": "1952-09-09", "sex": "female",
+                                      "phone": "(555) 010-0142", "insurance": "Synthetic Health PPO (E2E)"},
+        "referral_type": "Osteoporosis", "reason": "Low bone density after hip fracture.", "sender_priority": "routine",
+        "submitted_items": []})
+    packet = detail["referral"]["id"]
+    upload = s.client.post(f"/api/me/practice/referrals/{packet}/documents", content=PACKET_TEXT.encode(),
+                           headers={"Authorization": "Bearer seed-staff", "Content-Type": "text/plain", "X-Filename": "referral-fax-e2e.txt"})
+    if upload.status_code != 201:
+        sys.exit(f"Seed step failed: packet upload -> {upload.status_code}")
+    partial = s.referral("staff", "Delacroix Partial-E2E", "Thyroid nodule", "1.5 cm thyroid nodule found on neck imaging; please evaluate.")
+    token = s.send_request("staff", partial)
+    s.call("POST", f"/api/public/r/{token}/response", None,
+           {"items": [{"key": "tsh", "value": "TSH 1.8 mIU/L (E2E)", "observed_date": RECENT}]})
+    s.call("POST", f"/api/me/practice/referrals/{partial}/items/tsh/verify", "staff", {})
+    state["referrals"]["packet"] = packet
+    state["referrals"]["partial"] = partial
+    STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+    print("step referral-page-scenarios: done")
 
 
 def flag_auto_draft_three_times() -> None:
@@ -509,7 +589,34 @@ def intake_inbox() -> None:
     print("step intake-inbox: done")
 
 
+def rule_refines() -> None:
+    """Screens only (ux-agent): the Thyroid nodule rule gains a statement the physician confirmed as
+    narrowing another ("More specific"), through the real statement-edit API (a new rule version).
+    Idempotent."""
+    guard()
+    s = Seeder(_accounts())
+    rules = s.call("GET", "/api/me/practice/rules", "physician")
+    thyroid = next(rule for rule in rules if rule["referral_type"] == "Thyroid nodule")
+    if thyroid.get("refines"):
+        print("step rule-refines: already done")
+        return
+    judgment = list(thyroid["content"].get("judgment") or [])
+    narrower = "Even when everything else is complete (E2E)"
+    if narrower not in judgment:
+        content = thyroid["content"]
+        update = {"referral_type": "Thyroid nodule", "good_fit": content["good_fit"], "outside_scope": content["redirect"],
+                  "required": content["required"], "helpful": content["helpful"], "urgent_signals": content["urgent_signals"],
+                  "judgment": [*content["judgment"], narrower], "modality": content["modality"], "aliases": content.get("aliases", [])}
+        thyroid = s.call("PUT", f"/api/me/practice/rules/{thyroid['id']}", "physician", update)
+    index = thyroid["content"]["judgment"].index(narrower)
+    s.call("POST", f"/api/me/practice/rules/{thyroid['id']}/statements/edit", "physician",
+           {"field": "judgment", "index": index, "text": narrower,
+            "refines": {"field": "judgment", "text": thyroid["content"]["judgment"][0]}})
+    print("step rule-refines: done")
+
+
 SEEDER_STEPS = {
+    "rule-refines": lambda: rule_refines(),
     "intake-scenarios": lambda: intake_scenarios(),
     "intake-inbox": lambda: intake_inbox(),
     "shadow-second-physician": lambda: shadow_second(),
@@ -520,6 +627,7 @@ SEEDER_STEPS = {
     "new-unverified-referral": lambda: new_unverified_referral(),
     "flag-auto-draft-three-times": lambda: flag_auto_draft_three_times(),
     "resolve-auto-draft-flags": lambda: resolve_auto_draft_flags(),
+    "referral-page-scenarios": lambda: referral_page_scenarios(),
 }
 
 

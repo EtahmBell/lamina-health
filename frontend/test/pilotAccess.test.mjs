@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import { formatSetupKey, idleState, invitationCopy, invitationLink, normalizeTotpInput, pilotErrorCopy, resolvePilotRoute } from '../src/pilotState.ts'
 
 /* Accounts and access (go-live prep, run 1): invite-only sign-up, invitations by email, two-step
@@ -78,21 +79,24 @@ test('joining by invitation is bound to the invited email', () => {
 })
 
 test('the team: invite by email and role, revoke, deactivate with a confirmation', () => {
-  const profile = slice(pilot, 'function ProfilePage')
+  // ux-agent: the Team section of the Settings pop-up (Profile & practice and Team pages are gone).
+  const settings = quiet('Settings.tsx')
+  const profile = settings.slice(settings.indexOf('function TeamSection'))
   assert.match(profile, /inviteMember\(role, email\.trim\(\), label\.trim\(\)\)/)
-  assert.match(profile, /<legend>Invite as<\/legend>/)
+  assert.match(profile, /<legend className="sr-only">Invite as<\/legend>/)
   assert.match(profile, /Only that email address can use it, once, until/)
   assert.match(profile, /It won’t be shown again/)
   assert.match(profile, /Deactivate \{member\.label \?\? 'this member'\}\?<\/strong> Their access ends now, on every device\. Their past work stays in the history under their name\./)
   assert.match(profile, /Invited as \{item\.role === 'physician' \? 'a physician' : 'staff'\}/)
-  assert.match(profile, /<SecuritySection status=\{status\} navigate=\{navigate\} onSettingsChanged=\{reload\} \/>/)
+  assert.match(settings, /\{section === 'security' && <SecurityPane status=\{status\} navigate=\{navigate\} onChanged=\{onChanged\} \/>\}/)
   // The link lives only in component state: never stored, never logged.
   assert.doesNotMatch(profile, /localStorage|sessionStorage|console\./)
 })
 
 test('session safety: idle sign-out with a warning, and sign out everywhere', () => {
-  assert.match(pilot, /const idle = useIdleSignOut\(onIdle, idleMinutes\)/)
-  assert.match(pilot, /\{idle\.warning && <IdleWarning onStay=\{idle\.stay\} \/>\}/)
+  const shell = quiet('QuietShell.tsx')
+  assert.match(shell, /const idle = useIdleSignOut\(onIdle, idleMinutes\)/)
+  assert.match(shell, /\{idle\.warning && <IdleWarning onStay=\{idle\.stay\} \/>\}/)
   const security = slice(access, 'export function SecuritySection')
   assert.match(security, /await revokeAllSessions\(\)/)
   assert.match(security, /await signOutEverywhere\(\)/)
@@ -119,8 +123,9 @@ test('the idle timeout is the practice setting, chosen by an admin from 15 to 60
   assert.equal(idleState(0, 42 * 60_000, 45), 'active')
   assert.equal(idleState(0, 43 * 60_000 + 1, 45), 'warning')
   assert.equal(idleState(0, 45 * 60_000, 45), 'expired')
-  assert.match(pilot, /const idleMinutes = status\.practice\?\.idle_timeout_minutes \?\? 30/)
-  assert.match(pilot, /useIdleSignOut\(onIdle, idleMinutes\)/)
+  const shell = quiet('QuietShell.tsx')
+  assert.match(shell, /const idleMinutes = status\.practice\?\.idle_timeout_minutes \?\? 30/)
+  assert.match(shell, /useIdleSignOut\(onIdle, idleMinutes\)/)
   const security = slice(access, 'export function SecuritySection')
   assert.match(security, /\{status\.is_admin && <form className="pilot-idle-setting"/)
   assert.match(security, /IDLE_TIMEOUT_CHOICES\.map/)
@@ -129,15 +134,15 @@ test('the idle timeout is the practice setting, chosen by an admin from 15 to 60
 
 test('the pilot header never shows the demo-only identities link; read-only learnings say why', () => {
   assert.match(source('Claim.tsx'), /\{physicianLinks && productMode !== 'pilot' && <button.*>My physician identities/)
-  const agent = source('PilotAgent.tsx')
-  assert.match(agent, /physician && proposal\.can_confirm !== false\n\s+\? <ProposalCard/)
+  const agent = source('quiet/AgentPages.tsx')
+  assert.match(agent, /physician && openProposal\.can_confirm !== false\n\s+\? <ProposalCard/)
   assert.match(agent, /an admin physician confirms practice-wide statements/)
 })
 
 test('run 2: a non-admin physician sees practice-wide learnings read-only on Train, not counted as their own', () => {
-  const agent = readFileSync(new URL('../src/PilotAgent.tsx', import.meta.url), 'utf8')
-  assert.match(agent, /readOnlyPracticeWide = \(proposal: Proposal\) => physician && proposal\.can_confirm === false && proposal\.layer !== 'physician'/)
-  assert.match(agent, /pendingIds\.has\(proposal\.id\) \|\| readOnlyPracticeWide\(proposal\)/)
+  // ux-agent: Train is Overview's "Waiting for you" (quiet/AgentPages.tsx).
+  const agent = readFileSync(new URL('../src/quiet/AgentPages.tsx', import.meta.url), 'utf8')
+  assert.match(agent, /pendingIds\.has\(proposal\.id\) \|\| \(physician && proposal\.can_confirm === false && proposal\.layer !== 'physician' && !proposal\.setup_stage\)/)
   assert.match(agent, /an admin physician confirms practice-wide statements/)
 })
 

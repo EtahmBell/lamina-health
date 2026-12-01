@@ -83,6 +83,8 @@ class NetworkService:
                               + ([(f"Sent {referred['count']} referral{'s' if referred['count'] != 1 else ''} to your practice"
                                   f" · most recent {referred['last_at'][:10]}")] if referred else []),
                 "lamina": {"status": "public_page" if slug else "none", "slug": slug}, "removable": True,
+                # ux-agent: how many referrals this colleague sent the practice (for "Most referrals").
+                "referrals": referred["count"] if referred else 0, "last_referral_at": referred["last_at"] if referred else None,
             })
         for item in referrers.values():
             colleagues.append({
@@ -91,6 +93,7 @@ class NetworkService:
                 "provenance": [(f"Sent {item['count']} referral{'s' if item['count'] != 1 else ''} to your practice"
                                f" · most recent {item['last_at'][:10]} (as the referring office entered it)")],
                 "lamina": {"status": "unknown", "slug": None}, "removable": False,
+                "referrals": item["count"], "last_referral_at": item["last_at"],
             })
         groups: dict[str, list[dict]] = {}
         for colleague in colleagues:

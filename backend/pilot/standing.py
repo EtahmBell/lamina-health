@@ -21,6 +21,10 @@ NEXT_STEP_LABELS = {
 _OPEN_REQUEST = {"draft", "approved", "sent", "partially_resolved"}
 _CLOSED = {"accepted", "redirected", "declined"}
 
+# ux-agent: the ONE phrase for a referral staff are still checking that the physician will decide
+# (Home, Patients, the patient record, the referral page and the assistant all read this label).
+STAFF_CHECKING = "Staff still checking"
+
 
 def referral_standing(*, status: str, recommendation: dict | None, next_step: str | None,
                       requests: list[dict], voice: Voice) -> dict:
@@ -79,14 +83,19 @@ def referral_standing(*, status: str, recommendation: dict | None, next_step: st
     # on (a request went out, the referral was decided or closed). None when nothing is next.
     if status in _CLOSED:
         next_step_now = None
+    elif status == "ready_for_review":
+        # Marked ready: the decision is next, even with a request still out (said in still_open).
+        next_step_now = f"{voice.doctor}’s decision" if not voice.physician else "Your decision"
     elif unverified:
         next_step_now = "Verify what the referring office sent"
     elif has_draft:
         next_step_now = "Review and send the information request"
     elif waiting_on_office:
         next_step_now = "Wait for the referring office (request sent)"
-    elif status == "ready_for_review":
-        next_step_now = "Physician decision" if not voice.physician else "Your decision"
+    elif not voice.physician and next_step == "physician_review":
+        next_step_now = f"Check, then mark ready for {voice.doctor}"
+    elif voice.physician and next_step == "physician_review":
+        next_step_now = "Your decision"
     else:
         next_step_now = NEXT_STEP_LABELS.get(next_step or "")
     # A drafted request doesn't change the status until staff send it; say what's waiting.
@@ -115,3 +124,92 @@ def queue_detail(referral_type: str, standing: dict, voice: Voice, *, flagged: b
         parts.append(standing["readiness_text"][:1].lower() + standing["readiness_text"][1:]
                      if not standing["readiness_text"].startswith("Unknown") else "no rule for this type")
     return " · ".join(parts)
+
+
+# ---------------------------------------------------------------- one status vocabulary (UX rehaul)
+
+def referral_phase(*, status: str, standing: dict, voice: Voice, staff_paperwork: bool,
+                   handoff: str | None = None, escalated: bool = False, has_conflict: bool = False,
+                   fit_question: bool = False) -> dict:
+    """Where a referral is and WHOSE MOVE it is, as ONE label every surface uses for the same
+    viewer (Home, Patients, Activity). Exactly one phase per referral; the first that applies wins:
+
+    closed > a correction conflict to resolve > ready for the physician's decision > a reply to verify > a request to send >
+    waiting on the referring office > missing information not requested > to check.
+
+    A referral staff marked ready belongs to the physician even while a request is still out:
+    it is listed once, with one owner (the open request is said in its detail, not as a second row).
+
+    `owner` is relative to the viewer: "you" (the viewer's move), "staff", "physician", "office",
+    or "none" (nothing is next in Lamina). Paperwork belongs to staff when the practice has any;
+    a physician practising without staff does it all.
+    """
+    paperwork_owner = "staff" if staff_paperwork else "physician"
+    me = "physician" if voice.physician else "staff"
+
+    def phase(key: str, owner: str, label_for_owner: str, label_for_others: str) -> dict:
+        mine = owner == me
+        return {"key": key, "owner": "you" if mine else owner, "label": label_for_owner if mine else label_for_others,
+                "needs_you": mine}
+
+    if status == "accepted":
+        return {"key": "accepted", "owner": "none", "label": "Accepted · book in your scheduler", "needs_you": False}
+    if status == "redirected":
+        return {"key": "redirected", "owner": "none", "label": "Redirected", "needs_you": False}
+    if status == "declined":
+        return {"key": "declined", "owner": "none", "label": "Declined", "needs_you": False}
+    if has_conflict:
+        # A physician's correction a newer rule disagrees with: the physician answers it first.
+        return phase("conflict", "physician", "Correction to resolve", f"Correction for {voice.doctor} to resolve")
+    if status == "ready_for_review" or handoff == "ready":
+        still = len(standing.get("open_items") or [])
+        gaps = f" · {still} item{'s' if still != 1 else ''} still open" if still else ""
+        return phase("ready", "physician", "Ready for your decision" + gaps, f"Ready for {voice.doctor}’s decision" + gaps)
+    if escalated:
+        return phase("flagged", "physician", "Flagged for your review", f"Flagged for {voice.doctor}")
+    if fit_question and status in {"received", "triaged"}:
+        # Fit or routing is clinical judgment: the physician's, before any paperwork. When a request
+        # is also drafted, both steps are named and each reader sees their own move first.
+        if standing.get("has_draft") and staff_paperwork:
+            if voice.physician:
+                return {"key": "fit_question", "owner": "you", "label": "Fit question for you · request drafted for staff", "needs_you": True}
+            return {"key": "request_to_send", "owner": "you", "label": f"Request to send · fit question for {voice.doctor}", "needs_you": True}
+        return phase("fit_question", "physician", "Fit question for you", f"Fit question for {voice.doctor}")
+    with_staff = "With staff · "
+    if standing.get("unverified_items"):
+        return phase("verify_reply", paperwork_owner, "Reply to verify", with_staff + "reply to verify")
+    if standing.get("has_draft"):
+        return phase("request_to_send", paperwork_owner, "Request to send", with_staff + "request to send")
+    if standing.get("waiting_on_office"):
+        return {"key": "waiting_office", "owner": "office", "label": "Waiting on the referring office", "needs_you": False}
+    if status == "needs_information":
+        return phase("missing_info", paperwork_owner, "Missing information · not requested",
+                     with_staff + "missing information")
+    if standing.get("complete"):
+        # Everything required is in hand; what's left is staff marking it ready.
+        return phase("to_check", paperwork_owner, "Complete · mark ready" if not voice.physician else "Complete · your review",
+                     STAFF_CHECKING)
+    return phase("to_check", paperwork_owner, "To check" if not voice.physician else "Needs your review",
+                 STAFF_CHECKING)
+
+
+# ux-agent: the referral page's Checklist, computed ONCE here. The page and the assistant both read
+# these rows, so the assistant's partial-reply answer can never disagree with the Checklist.
+CHECKLIST_WORDS = {
+    "satisfied": "Received",
+    "sender_reported": "Partly received",
+    "proposed_from_document": "Partly received",
+    "optional_missing": "Not provided",
+}
+
+
+def checklist_rows(recommendation: dict | None) -> list[dict]:
+    """One row per item the rule asks for: {key, label, state, word, required}. Words as the page
+    shows them: Received / Partly received (sent by the office or seen in a document, not verified) /
+    Missing / Not provided (a helpful item)."""
+    rows = []
+    for item in (recommendation or {}).get("requirements") or []:
+        state = item.get("state") or "missing"
+        rows.append({"key": item.get("key"), "label": item.get("label"), "state": state, "required": bool(item.get("required")),
+                     "word": CHECKLIST_WORDS.get(state, "Missing")})
+    return rows

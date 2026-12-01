@@ -20,7 +20,8 @@ from .store import (
     now_iso,
 )
 
-_NOISE = re.compile(r"\b(synthetic|mr|mrs|ms|miss|dr|jr|sr|ii|iii)\b\.?", re.IGNORECASE)
+# Titles, suffixes and test-data markers ("SYNTHETIC", "E2E") are not part of a person's name.
+_NOISE = re.compile(r"\b(synthetic|e2e|mr|mrs|ms|miss|dr|jr|sr|ii|iii)\b\.?", re.IGNORECASE)
 
 
 def name_tokens(name: str) -> list[str]:
@@ -40,6 +41,31 @@ def name_key(name: str) -> str:
 def digits(value: str | None) -> str | None:
     found = re.sub(r"\D", "", value or "")
     return found[-10:] if len(found) >= 7 else None
+
+
+def _match(tokens: set[str], key: str, date_of_birth: str | None, phone_digits: str | None, mrn_value: str | None,
+           row: dict) -> tuple[str, list[str]] | None:
+    """Whether `row` is a possible duplicate of the patient described, how strongly, and why."""
+    reasons = []
+    other = set(row["name_key"].split())
+    same_name = bool(key) and row["name_key"] == key
+    shared = tokens & other
+    same_dob = bool(date_of_birth) and row["date_of_birth"] == date_of_birth
+    if same_name:
+        reasons.append("same name")
+    elif shared:
+        reasons.append("shares part of the name")
+    if same_dob:
+        reasons.append("same date of birth")
+    if phone_digits and row["phone_digits"] == phone_digits:
+        reasons.append("same phone")
+    if mrn_value and row["mrn"] == mrn_value:
+        reasons.append("same MRN")
+    if mrn_value and row["mrn"] == mrn_value or (same_name and same_dob):
+        return "strong", reasons
+    if same_dob and shared or ("same phone" in reasons and shared) or (same_name and not date_of_birth):
+        return "possible", reasons
+    return None
 
 
 class PatientService:
@@ -101,30 +127,39 @@ class PatientService:
             (practice_id, exclude or "", date_of_birth or "", key or "~no-name~", phone_digits or "~no-phone~", mrn_value or "~no-mrn~"))
         found = []
         for row in rows:
-            reasons = []
-            other = set(row["name_key"].split())
-            same_name = bool(key) and row["name_key"] == key
-            shared = tokens & other
-            same_dob = bool(date_of_birth) and row["date_of_birth"] == date_of_birth
-            if same_name:
-                reasons.append("same name")
-            elif shared:
-                reasons.append("shares part of the name")
-            if same_dob:
-                reasons.append("same date of birth")
-            if phone_digits and row["phone_digits"] == phone_digits:
-                reasons.append("same phone")
-            if mrn_value and row["mrn"] == mrn_value:
-                reasons.append("same MRN")
-            if mrn_value and row["mrn"] == mrn_value or (same_name and same_dob):
-                strength = "strong"
-            elif same_dob and shared or ("same phone" in reasons and shared) or (same_name and not date_of_birth):
-                strength = "possible"
-            else:
-                continue
-            found.append({"patient": self.view(row), "strength": strength, "reasons": reasons})
+            matched = _match(tokens, key, date_of_birth, phone_digits, mrn_value, row)
+            if matched:
+                found.append({"patient": self.view(row), "strength": matched[0], "reasons": matched[1]})
         found.sort(key=lambda item: (item["strength"] != "strong", -len(item["reasons"])))
         return found[:limit]
+
+    def possible_duplicates(self, practice_id: str) -> dict[str, dict]:
+        """For every patient record in the practice: the possible duplicates its record page would
+        suggest (same rules as `candidates`, same inputs as `detail`), in ONE read --
+        {patient_id: {"strength", "count", "reasons", "with": [matching patient ids]}}. Suggestions
+        only; nothing is merged."""
+        rows = self.store.fetch_all("SELECT * FROM patients WHERE practice_id = ? AND merged_into_id IS NULL", (practice_id,))
+        # The same pre-filter as `candidates`' query: same date of birth, name, phone or MRN.
+        buckets: dict[tuple, list[dict]] = {}
+        for row in rows:
+            for bucket in (("dob", row["date_of_birth"]), ("name", row["name_key"]), ("phone", row["phone_digits"]), ("mrn", row["mrn"])):
+                if bucket[1]:
+                    buckets.setdefault(bucket, []).append(row)
+        flags: dict[str, dict] = {}
+        for row in rows:
+            tokens = set(name_tokens(row["name"] or ""))
+            key = " ".join(sorted(tokens))
+            phone, mrn = digits(row["phone_digits"]), (row["mrn"] or "").strip().upper() or None
+            others = {other["id"]: other for bucket in (("dob", row["date_of_birth"]), ("name", key), ("phone", phone), ("mrn", mrn))
+                      if bucket[1] for other in buckets.get(bucket, []) if other["id"] != row["id"]}
+            matches = [(other["id"], found) for other in others.values()
+                       if (found := _match(tokens, key, row["date_of_birth"], phone, mrn, other))]
+            if matches:
+                strong = any(strength == "strong" for _, (strength, _) in matches)
+                flags[row["id"]] = {"strength": "strong" if strong else "possible", "count": len(matches),
+                                    "reasons": sorted({reason for _, (_, reasons) in matches for reason in reasons}),
+                                    "with": sorted(other_id for other_id, _ in matches)}
+        return flags
 
     def detail(self, context: PracticeContext, patient_id: str) -> dict:
         row = self._row(context.practice_id, patient_id)

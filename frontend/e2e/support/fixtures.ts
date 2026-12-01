@@ -82,8 +82,22 @@ export function inspect<T = unknown>(what: 'signoff' | 'resolutions', referralId
 
 export const referralPath = (id: string) => `/me/referrals/${encodeURIComponent(id)}`
 
-/** The referral's next-step card (status, heading, notes, actions). */
-export const nextStep = (page: Page) => page.locator('.next-step-card')
+/** ux-referral: the referral page's Next step (left column; stage, question, actions). */
+export const nextStep = (page: Page) => page.locator('aside.ref-next')
+/** The referral page's History rows (plain sentences; three, then "Show all"). */
+export const historyRow = (page: Page, text: string | RegExp) => page.locator('.ref-history-row', { hasText: text })
+
+/** Calm pass: Home shows three rows; "See all N" lists everything waiting on the reader, grouped. */
+export async function seeAll(page: Page) {
+  await page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^See all \d+/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Everything waiting for you' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+/** Calm pass: the one ask bar at the bottom of every page (it hides while the panel is open). */
+export const askBar = (page: Page) => page.getByRole('form', { name: 'Ask Lamina' })
+export const conversationPanel = (page: Page) => page.getByRole('complementary', { name: 'Conversation with Lamina' })
 
 /** Attribution must always name someone. */
 export async function expectNamedAttribution(page: Page): Promise<void> {
@@ -95,4 +109,11 @@ export async function expectNamedAttribution(page: Page): Promise<void> {
 export async function openReferral(page: Page, id: string): Promise<void> {
   await page.goto(referralPath(id))
   await expect(nextStep(page)).toBeVisible()
+}
+
+/** ux-agent: staff screens name the physician in full once, then "Dr. Testwell" (same rule as pilotState.shortDoctor). */
+export function shortDoctor(name: string): string {
+  const words = name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const family = [...words].reverse().find((word) => /^[A-Za-z][A-Za-z'’-]+$/.test(word) && !/^(md|do|np|pa|phd|dr\.?|e2e|synthetic)$/i.test(word))
+  return family && words.length >= 2 && /^dr\.?$/i.test(words[0]) ? `Dr. ${family}` : name
 }

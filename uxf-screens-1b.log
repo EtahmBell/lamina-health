@@ -1,0 +1,14 @@
+[WebServer] INFO:     Started server process [37852]
+[WebServer] INFO:     Waiting for application startup.
+[WebServer] INFO:     Application startup complete.
+[WebServer] INFO:     Uvicorn running on http://127.0.0.1:8011 (Press CTRL+C to quit)
+
+Running 5 tests using 1 worker
+
+  ✓  1 [sessions] › e2e\sessions.setup.ts:9:3 › session for the physician (practice admin) is signed in and fresh (3.9s)
+  ✓  2 [sessions] › e2e\sessions.setup.ts:9:3 › session for the second physician (not an admin) is signed in and fresh (1.4s)
+  ✓  3 [sessions] › e2e\sessions.setup.ts:9:3 › session for the staff is signed in and fresh (1.5s)
+  ✓  4 [screens-1440] › e2e\screens\ui-review.screens.ts:231:1 › capture the UI-review screens (31.6s)
+  ✓  5 [screens-390] › e2e\screens\ui-review.screens.ts:231:1 › capture the UI-review screens (25.9s)
+
+  5 passed (1.6m)

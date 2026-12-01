@@ -5,7 +5,11 @@ import type { Lifecycle, RepresentationItem, RepresentationType, ScopeChoice, Se
 
 export const pilotPaths = {
   home: '/me/home',
-  forYou: '/me/for-you',
+  /** UX rehaul: "For you" merged into Home (Needs you) and Activity (everything else). */
+  forYou: '/me/activity',
+  activity: '/me/activity',
+  /** The one conversation with the agent (opened from any ask box). */
+  ask: '/me/ask',
   onboarding: '/me/onboarding',
   join: '/me/join',
   /** Patients is the general clinical workspace (demo parity). `/me/referrals` stays a
@@ -33,7 +37,7 @@ export const pilotPaths = {
 } as const
 
 export type PilotRoute =
-  | { kind: 'home' } | { kind: 'for_you' } | { kind: 'onboarding' } | { kind: 'join' }
+  | { kind: 'home' } | { kind: 'activity' } | { kind: 'ask' } | { kind: 'onboarding' } | { kind: 'join' }
   | { kind: 'patients' } | { kind: 'network' } | { kind: 'new_referral' } | { kind: 'referral'; id: string }
   | { kind: 'intake' } | { kind: 'patient'; id: string }
   | { kind: 'practice' } | { kind: 'rules' } | { kind: 'agent' } | { kind: 'public_settings' } | { kind: 'metrics' } | { kind: 'setup' }
@@ -47,7 +51,10 @@ export type PilotRoute =
 export function resolvePilotRoute(path: string): PilotRoute {
   const clean = path.replace(/\/+$/, '') || '/'
   if (clean === '/me' || clean === '/me/home') return { kind: 'home' }
-  if (clean === '/me/for-you') return { kind: 'for_you' }
+  // UX rehaul: For you is gone as a page; its old links land on Activity.
+  if (clean === '/me/for-you') return { kind: 'redirect', to: pilotPaths.activity }
+  if (clean === '/me/activity') return { kind: 'activity' }
+  if (clean === '/me/ask') return { kind: 'ask' }
   if (clean === '/me/onboarding') return { kind: 'onboarding' }
   if (clean === '/me/join') return { kind: 'join' }
   if (clean === '/me/patients' || clean === '/me/referrals') return { kind: 'patients' }
@@ -84,6 +91,17 @@ export const IDLE_TIMEOUT_MINUTES = 30
 export const IDLE_WARNING_MINUTES = 2
 /** The choices an admin has for the practice's idle sign-out (server allows 15-60). */
 export const IDLE_TIMEOUT_CHOICES = [15, 20, 30, 45, 60]
+/** The practice's time zone (dates and "today" are shown in it); the default for a new practice. */
+export const DEFAULT_TIME_ZONE = 'America/Los_Angeles'
+export const TIME_ZONE_CHOICES: { zone: string; label: string }[] = [
+  { zone: 'America/Los_Angeles', label: 'Pacific (Los Angeles)' },
+  { zone: 'America/Denver', label: 'Mountain (Denver)' },
+  { zone: 'America/Phoenix', label: 'Arizona (Phoenix)' },
+  { zone: 'America/Chicago', label: 'Central (Chicago)' },
+  { zone: 'America/New_York', label: 'Eastern (New York)' },
+  { zone: 'America/Anchorage', label: 'Alaska (Anchorage)' },
+  { zone: 'Pacific/Honolulu', label: 'Hawaii (Honolulu)' },
+]
 
 /** Run 2: a correction/rule conflict worded for THIS reader. Two physicians can share a practice,
  * so "your" is used only for the reader's own correction or rule; otherwise the author is named.
@@ -386,12 +404,14 @@ export function itemLabel(key: string, detail: Pick<ReferralDetail, 'recommendat
 
 /* --------------------------------------------------- demo-parity presentation */
 
-/** My Agent sections, in the demo's tab order (Overview first). Rules live under the
- * agent because they ARE the agent's confirmed representation of the practice. */
-export const AGENT_TABS = ['overview', 'teach', 'rules', 'readiness'] as const
+/** Your agent's tabs (ux-agent, agent_mockups 05-09): Overview · Rules · Capabilities · Public agent.
+ * Rules live under the agent because they ARE the agent's confirmed representation of the practice. */
+export const AGENT_TABS = ['overview', 'rules', 'capabilities', 'public'] as const
 export type AgentTab = typeof AGENT_TABS[number]
+/** Old links keep working: Train/Suggest (teach) is Overview's "Teach your agent"; Readiness is Capabilities. */
+const LEGACY_AGENT_TABS: Record<string, AgentTab> = { teach: 'overview', train: 'overview', readiness: 'capabilities', profile: 'public' }
 export const resolveAgentTab = (value: string | null | undefined): AgentTab =>
-  value && (AGENT_TABS as readonly string[]).includes(value) ? (value as AgentTab) : 'overview'
+  value && (AGENT_TABS as readonly string[]).includes(value) ? (value as AgentTab) : (value && LEGACY_AGENT_TABS[value]) || 'overview'
 
 const titleCase = (value: string) => value.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, lead: string, char: string) => lead + char.toUpperCase())
 
@@ -673,6 +693,21 @@ export function historyHighlights<T extends { event_type: string; created_at: st
 }
 /** The physician staff hand work to, by name when Lamina knows it. */
 export const physicianLabel = (name: string | null | undefined) => name || 'the physician'
+/** ux-agent: staff screens name the physician in full once, then "Dr. Testwell" (title + family name).
+ * Test markers ("(E2E)", "Synthetic") and credentials are never read as the family name. */
+export function shortDoctor(name: string | null | undefined): string {
+  const full = physicianLabel(name)
+  const words = full.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const family = [...words].reverse().find((word) => /^[A-Za-z][A-Za-z'’-]+$/.test(word) && !/^(md|do|np|pa|phd|dr\.?|e2e|synthetic)$/i.test(word))
+  if (!family || words.length < 2 || !/^dr\.?$/i.test(words[0])) return full
+  return `Dr. ${family}`
+}
+/** Replace every mention of the full name in a server sentence with the short one. */
+export const withShortDoctor = (text: string, name: string | null | undefined): string => {
+  const full = physicianLabel(name)
+  const short = shortDoctor(name)
+  return full === short || !text ? text : text.split(full).join(short)
+}
 
 /** Network: the clinicians who have actually referred to this practice, derived only
  * from received referrals. These are real referral relationships — NOT Lamina network

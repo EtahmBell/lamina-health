@@ -37,6 +37,8 @@ export type Practice = {
   phone: string | null; contact_email: string | null; status: 'active' | 'archived'; created_at: string
   /** Run 2: idle sign-out for the practice, in minutes (15-60; an admin sets it). */
   idle_timeout_minutes?: number
+  /** The practice's time zone (IANA name): dates and "today" are shown in it. */
+  time_zone?: string
 }
 export type PracticeFields = Pick<Practice, 'name' | 'specialty' | 'website' | 'address' | 'phone' | 'contact_email'>
 export type PilotStatus = {
@@ -55,6 +57,8 @@ export type PilotStatus = {
   /** The latest lost-authenticator request, if any (only the Lamina team can complete it). */
   mfa_recovery?: { status: 'open' | 'completed' | 'declined'; created_at: string; decided_at: string | null } | null
   account?: { email: string | null; mfa_verified: boolean }
+  /** ux-agent: a Lamina operator (allow-listed). Only operators are told the pilot metrics page exists. */
+  is_operator?: boolean
 }
 export type PracticeMember = { id: string; role: PracticeRole; label: string | null; is_you: boolean; is_admin?: boolean; joined_at: string; can_deactivate?: boolean }
 export type PracticeInvitation = {
@@ -82,7 +86,12 @@ export const previewInvitation = (token: string) => apiRequest<InvitationPreview
 export const acceptInvitation = (token: string) => apiRequest<PilotStatus>('/api/me/practice/invitations/accept', json({ token }))
 /** Sign out everywhere: the server refuses every session issued up to now. */
 /** Admin: idle sign-out for everyone in the practice (15-60 minutes; audited). */
+export const updateTimeZone = (timeZone: string) => apiRequest<Practice>('/api/me/practice/time-zone', { ...json({ time_zone: timeZone }), method: 'PUT' })
 export const updateIdleTimeout = (minutes: number) => apiRequest<Practice>('/api/me/practice/security-settings', { ...json({ idle_timeout_minutes: minutes }), method: 'PUT' })
+/** The practice's received-document addresses: its referral fax number and intake email (admins add them). */
+export type IntakeAddress = { id: string; channel: 'fax' | 'email'; address: string; provider: string; created_at: string }
+export const getIntakeAddresses = () => apiRequest<IntakeAddress[]>('/api/me/practice/intake/addresses')
+export const addIntakeAddress = (channel: 'fax' | 'email', address?: string) => apiRequest<IntakeAddress[]>('/api/me/practice/intake/addresses', json({ channel, address: address ?? null }))
 export const revokeAllSessions = () => apiRequest<{ revoked_at: string }>('/api/me/practice/sessions/revoke-all', json({}))
 /** Lost authenticator: ask the Lamina team (never a practice admin) to reset two-step sign-in. */
 export const requestMfaRecovery = (reason: string) => apiRequest<{ status: string; created_at: string }>('/api/me/practice/mfa/recovery-request', json({ reason: reason || null }))
@@ -118,6 +127,28 @@ export type PracticeRule = {
 export const getPracticeRules = (includeHistory = false) => apiRequest<PracticeRule[]>(`/api/me/practice/rules${includeHistory ? '?include_history=true' : ''}`)
 export const createPracticeRule = (rule: PracticeRuleInput) => apiRequest<PracticeRule>('/api/me/practice/rules', json(rule))
 export const revisePracticeRule = (id: string, rule: PracticeRuleInput) => apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}`, { ...json(rule), method: 'PUT' })
+/* ux-agent: Your agent → Rules. Statements grouped by type and section; one edited or retired at a time. */
+export type StatementRef = { field: string; text: string }
+export type RuleStatement = {
+  section: 'sees' | 'needs' | 'urgent' | 'always' | 'preferences'; field: string; index: number | null; text: string
+  raw?: string; value?: string; freshness_days?: number | null; rule_id: string; version: number; layer: 'practice' | 'physician'
+  editable: boolean; refines?: StatementRef
+}
+export type RuleSection = { key: RuleStatement['section']; label: string; hint: string; rows: RuleStatement[] }
+export type AgentRuleType = {
+  referral_type: string; count: number; summary: string; sections: RuleSection[]
+  rules: Array<{ id: string; version: number; layer: 'practice' | 'physician'; editable: boolean; confirmed_at: string | null; publishable: boolean }>
+}
+export type AgentRulesView = { types: AgentRuleType[]; sections: Array<Omit<RuleSection, 'rows'>>; pending: number; total: number }
+export type RuleUsage = { rule_id: string; version: number; referrals: number; since: string | null; confirmed_at: string | null; confirmed_by: string | null
+  confirmed_by_name?: string | null; confirmed_by_you?: boolean
+  versions: Array<{ id: string; version: number; status: string }> }
+export const getAgentRules = () => apiRequest<AgentRulesView>('/api/me/practice/agent/rules')
+export const getRuleUsage = (id: string) => apiRequest<RuleUsage>(`/api/me/practice/rules/${encodeURIComponent(id)}/usage`)
+export const editRuleStatement = (id: string, change: { field: string; index: number | null; text?: string | null; value?: string | null; freshness_days?: number | null; refines?: StatementRef | Record<string, never> | null }) =>
+  apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/statements/edit`, json(change))
+export const retireRuleStatement = (id: string, ref: { field: string; index: number | null }) =>
+  apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/statements/retire`, json(ref))
 export const retirePracticeRule = (id: string) => apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/retire`, { method: 'POST' })
 
 /* ---------------------------------------------------------------- referrals */
@@ -228,14 +259,24 @@ export type ReferralDetail = {
   /** A physician's earlier correction that a newer rule version disagrees with. */
   correction_conflicts?: CorrectionConflict[]
   effective_triage: EffectiveTriage | null
-  history: Array<{ event_type: string; actor: string; actor_name?: string; actor_role?: ActorRole; autonomy: 'automatic' | 'human'; metadata: Record<string, unknown>; created_at: string; summary?: string }>
+  /** UX rehaul: the shared status words (same as Home, Patients, Activity). */
+  phase?: ReferralPhase
+  history: Array<{ event_type: string; actor: string; actor_name?: string; actor_role?: ActorRole; actor_is_you?: boolean; autonomy: 'automatic' | 'human'; metadata: Record<string, unknown>; created_at: string; summary?: string }>
   allowed_actions: ReferralAction[]
+  /** Referral page: what the packet itself states, each fact with its document and page (never a chart). */
+  packet?: { status: 'extracted' | 'not_extracted' | 'no_documents'; facts: Array<{ category: 'history' | 'medications' | 'results' | 'allergies' | 'question'; text: string; page: number; document_id: string; filename: string }> }
+  /** Whether paperwork (and booking) is staff's in this practice. */
+  has_staff?: boolean
+  /** The same possible-duplicate suggestion Patients and the patient record show (never merged automatically). */
+  possible_duplicate?: { strength: 'strong' | 'possible'; count: number; reasons: string[]; with: string[] } | null
   standing?: ReferralStanding
   office_notification?: OfficeNotification | null
   /** Information requests the physician's agent drafted (request id → the agent-prepared item). */
   agent_items?: Record<string, AgentItem>
   information_requests?: InformationRequest[]
   sender_responses?: SenderResponse[]
+  /** ux-agent: the Checklist rows, computed once on the server (the assistant reads the same rows). */
+  checklist?: Array<{ key: string; label: string; state: string; word: 'Received' | 'Partly received' | 'Missing' | 'Not provided'; required: boolean }>
 }
 export type ReferralSummary = {
   id: string; status: IntakeStatus; patient_name: string; referral_type: string
@@ -243,7 +284,15 @@ export type ReferralSummary = {
   fit: Fit | null; priority: Priority | null; next_step: NextStep | null; requires_physician: boolean | null
   missing_items: string[]; escalated: boolean; decided: boolean; handoff?: 'ready' | 'flag' | null
   standing?: ReferralStanding; has_conflict?: boolean; handoff_by_name?: string | null; office_notified?: boolean
+  /** UX rehaul: ONE status vocabulary (whose move it is), the same on Home, Patients and Activity. */
+  phase?: ReferralPhase
+  patient_id?: string | null; patient_age?: number | null; reason?: string; viewed_at?: string | null
+  /** When the referral last changed (Patients: Closed shows the last two weeks). */
+  updated_at?: string | null
+  /** The same possible-duplicate suggestion the patient record shows (never merged automatically). */
+  possible_duplicate?: { strength: 'strong' | 'possible'; count: number; reasons: string[]; with: string[] } | null
 }
+export type ReferralPhase = { key: string; owner: 'you' | 'staff' | 'physician' | 'office' | 'none'; label: string; needs_you: boolean }
 export type NewReferral = {
   source: 'manual' | 'upload'
   sender: { name: string; practice?: string | null; contact?: string | null; npi?: string | null }
@@ -302,7 +351,9 @@ export async function uploadReferralDocument(id: string, file: File): Promise<Re
 }
 
 /** Authenticated download into a short-lived object URL (no bearer token in a link). */
-export async function openReferralDocument(documentId: string): Promise<void> {
+/** Opens a referral document; `page` (1-based) opens a PDF at that page (`#page=N`, honoured by browser viewers). */
+export async function openReferralDocument(documentId: string, page?: number | null): Promise<void> {
+  const at = page && page > 0 ? `#page=${page}` : ''
   // S3 storage: a signed link that expires in 60 seconds (issued after the practice check). Local
   // storage can't sign (409): stream the bytes through the authenticated API instead.
   const linked = await fetch(`${apiBaseUrl}/api/me/practice/documents/${encodeURIComponent(documentId)}/link`, {
@@ -310,7 +361,7 @@ export async function openReferralDocument(documentId: string): Promise<void> {
   })
   if (linked.ok) {
     const { url } = await linked.json() as { url: string }
-    window.open(url, '_blank', 'noopener')
+    window.open(`${url}${at}`, '_blank', 'noopener')
     return
   }
   if (linked.status !== 409) return raise(linked)
@@ -319,7 +370,7 @@ export async function openReferralDocument(documentId: string): Promise<void> {
   })
   if (!response.ok) return raise(response)
   const url = URL.createObjectURL(await response.blob())
-  window.open(url, '_blank', 'noopener')
+  window.open(`${url}${at}`, '_blank', 'noopener')
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
@@ -352,14 +403,38 @@ export const resolveInformationRequest = (id: string) => apiRequest<InformationR
 export type HomeItem = {
   kind: string; title: string; detail?: string; path: string; action?: string
   referral_id?: string; question_id?: string; proposal_id?: string; at?: string; by_agent?: boolean
+  /** UX rehaul: where it is listed (exactly one place) and the shared status words. */
+  place?: 'home' | 'inbox'; status?: string; patient_name?: string | null
+  referral_type?: string | null
+}
+export type HomeNarrative = {
+  lead: string; tail: string; count: number
+  focus: { referral_id: string; patient_name: string; path: string; before: string; after: string } | null
 }
 export type HomeProjection = {
   briefing: { lead: string; detail: string; tail: string; away: string }
   needs_you: HomeItem[]; waiting: HomeItem[]; prepared: HomeItem[]; done: HomeItem[]
   learned: Array<{ referral_type: string; version: number; confirmed_at: string | null }>
-  since: string; role: PracticeRole
+  since: string; role: PracticeRole; narrative?: HomeNarrative
 }
-export const getHome = () => apiRequest<HomeProjection>('/api/me/practice/home')
+/** "What I did": recent events, who did them, and a truthful stage (null for a person's decision). */
+export type ActivityEntry = {
+  id: string; at: string; event_type: string; what: string
+  stage: 'Proposed' | 'Prepared' | 'Approved' | 'Sent' | 'Received' | 'Read' | 'Confirmed' | null
+  actor: string; by_agent: boolean; referral_id: string | null; path: string | null
+  /** Calm pass: the practice-local day (YYYY-MM-DD) and who acted (lamina | physician | staff | channel | referring_office). */
+  day?: string; actor_role?: string; by_reader?: boolean
+}
+/** Today in the practice's time zone: who did how much, and four completed-action counts. */
+export type ActivitySummary = {
+  today: string; yesterday: string; sentence: string
+  actors: Array<{ name: string; count: number }>
+  numbers: Array<{ key: 'triaged' | 'requests_sent' | 'replies_received' | 'handed_to_scheduling'; value: number; label: string }>
+}
+export const getActivity = () => apiRequest<{ entries: ActivityEntry[]; summary?: ActivitySummary }>('/api/me/practice/activity')
+export const getHome = (recordView = true) => apiRequest<HomeProjection>(recordView ? '/api/me/practice/home' : '/api/me/practice/home?record_view=false')
+/** The top bar's counts: read-only (records no Home view). */
+export const getHomeCounts = () => apiRequest<{ inbox: number; needs_you: number }>('/api/me/practice/home/counts')
 
 /* ----------------------------------------------------------------- teaching */
 
@@ -415,6 +490,9 @@ export const getPublicProfilePreview = () => apiRequest<PublicProfilePreview>('/
 export const savePublicProfileSettings = (changes: Partial<PublicSettings> & { slug?: string }) => apiRequest<PublicProfilePreview>('/api/me/practice/public-profile', { ...json(changes), method: 'PUT' })
 export const publishPublicProfile = () => apiRequest<PublicProfilePreview>('/api/me/practice/public-profile/publish', { method: 'POST' })
 export const unpublishPublicProfile = () => apiRequest<PublicProfilePreview>('/api/me/practice/public-profile/unpublish', { method: 'POST' })
+/** ux-agent: "Talk to it as a referring office" -- the public agent's own answer, over what Publish would share now. */
+// A read in a POST (nothing is stored): it doesn't tell the app its data changed.
+export const askPublicPreview = (question: string) => baseApiRequest<PublicAnswer>('/api/me/practice/public-profile/ask', json({ question }))
 export const setRulePublishable = (id: string, publishable: boolean) => apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/publishable`, { ...json({ publishable }), method: 'PUT' })
 
 /* ------------------------------------------------------------------ metrics */
@@ -440,10 +518,18 @@ export type AgentReplyBody = { paragraphs: string[]; bullets?: string[]; cards?:
 export type AgentMessage = {
   id: string; role: 'user' | 'agent'; text: string; intent: string | null; reply: AgentReplyBody | null
   interpreter: string | null; focus_referral_id: string | null; context_referral_id?: string | null; created_at: string
+  /** The page the question was asked from (user messages). */
+  page?: AskPage | null
 }
+export type AskPage = 'home' | 'patients' | 'activity' | 'agent' | 'network' | 'patient' | 'referral' | 'conversation'
+export type RecentSubject = {
+  key: string; referral_id: string | null; patient_name: string | null; referral_type: string | null
+  page: AskPage | null; question: string; answer: string; at: string
+}
+export const getAssistantRecent = () => apiRequest<{ recent: RecentSubject[] }>('/api/me/practice/assistant/recent')
 export const getAssistant = () => apiRequest<{ messages: AgentMessage[]; retention_days: number; model_available: boolean }>('/api/me/practice/assistant')
-export const sendAssistantMessage = (text: string, referralId?: string | null) =>
-  apiRequest<{ user_message: AgentMessage; reply: AgentMessage }>('/api/me/practice/assistant/messages', json({ text, referral_id: referralId ?? null }))
+export const sendAssistantMessage = (text: string, referralId?: string | null, page?: AskPage | null) =>
+  apiRequest<{ user_message: AgentMessage; reply: AgentMessage }>('/api/me/practice/assistant/messages', json({ text, referral_id: referralId ?? null, page: page ?? null }))
 export const clearAssistantHistory = () => apiRequest<void>('/api/me/practice/assistant/history', { method: 'DELETE' })
 
 /* ------------------------------------------------------- representation (Step 17) */
@@ -600,7 +686,8 @@ export type IntakeItemDetail = IntakeItemSummary & {
 }
 export type PatientDetail = {
   patient: PatientSummary
-  referrals: Array<{ id: string; referral_type: string; status: string; received_at: string }>
+  /** `phase` and `next_step_now`: the same status words and next step the Patients list shows this reader. */
+  referrals: Array<{ id: string; referral_type: string; status: string; received_at: string; phase?: ReferralPhase | null; next_step_now?: string | null }>
   possible_duplicates: PatientMatch[]
   merges: Array<{ id: string; action: 'merge' | 'unmerge'; survivor_id: string; merged_id: string; referral_ids: string[]; reverses_id: string | null; reason: string | null; actor: string; created_at: string; undone?: boolean }>
 }
@@ -650,6 +737,8 @@ export async function intakeDocumentUrl(documentId: string): Promise<string> {
 export type NetworkColleague = {
   id: string | null; kind: 'added' | 'referrer'; name: string; npi: string | null; specialty: string; location: string | null
   provenance: string[]; lamina: { status: 'public_page' | 'none' | 'unknown'; slug: string | null }; removable: boolean
+  /** ux-agent: referrals this colleague sent the practice (0 for an added colleague who hasn't). */
+  referrals?: number; last_referral_at?: string | null
 }
 export type NetworkView = { groups: Array<{ specialty: string; colleagues: NetworkColleague[] }>; count: number }
 export const getNetwork = () => apiRequest<NetworkView>('/api/me/practice/network')

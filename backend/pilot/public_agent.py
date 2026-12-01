@@ -39,6 +39,12 @@ _INTENTS = [
 ]
 
 
+def _call(snapshot: dict) -> str:
+    """When something isn't published: point the office at the practice's phone (never a guess)."""
+    phone = (snapshot.get("practice") or {}).get("phone")
+    return f" Please call the office at {phone} before referring." if phone else " Please contact the practice before referring."
+
+
 def _fmt_required(item: dict) -> str:
     return item["label"] + (f" (within {item['within_days']} days)" if item.get("within_days") else "")
 
@@ -87,14 +93,14 @@ def deterministic_answer(snapshot: dict, question: str, referral_context: str | 
             helpful = ", ".join(item.get("helpful", []))
             lines.append(f"{item['name']}: {required}" + (f". Helpful: {helpful}" if helpful else ""))
         answer = ("Published referral requirements — " + "; ".join(lines) + ".") if lines else \
-            f"{name} hasn’t published specific referral requirements. Contact the practice to confirm."
+            f"{name} hasn’t published specific referral requirements." + _call(snapshot)
         return {"answer": answer, "category": intent, "grounded_in": ["referral_types"], "in_scope": True}
     if intent == "modality":
         labels = {"in_person": "in-person visits", "econsult": "eConsults", "either": "in-person or eConsult"}
         offered = [labels.get(m, m) for m in snapshot.get("modalities", [])]
         per_type = [f"{t['name']}: {labels.get(t['modality'], 'not specified')}" for t in types if t.get("modality") != "unspecified"]
         answer = (f"{name} lists: {', '.join(offered)}." + (f" By referral type — {'; '.join(per_type)}." if per_type else "")) \
-            if offered else f"{name} hasn’t published modality options. Contact the practice to ask."
+            if offered else f"{name} hasn’t published modality options." + _call(snapshot)
         return {"answer": answer, "category": intent, "grounded_in": ["modalities", "referral_types"], "in_scope": True}
     if intent == "locations":
         locations = snapshot.get("locations", [])
@@ -105,7 +111,7 @@ def deterministic_answer(snapshot: dict, question: str, referral_context: str | 
     if intent == "insurance":
         insurance = snapshot.get("insurance")
         answer = f"Published insurance information: {insurance}" if insurance else \
-            f"{name} hasn’t published insurance information. Please confirm coverage with the practice."
+            f"{name} hasn’t published insurance information." + _call(snapshot)
         return {"answer": answer, "category": intent, "grounded_in": ["insurance"], "in_scope": True}
     if intent == "how_to_refer":
         how = snapshot.get("how_to_refer")
@@ -128,8 +134,9 @@ def deterministic_answer(snapshot: dict, question: str, referral_context: str | 
         elif check["result"] == "type_match":
             answer = f"{name} accepts {check['referral_type']} referrals. Their published criteria don’t settle this specific case — the practice will review it."
         else:
-            listed = ", ".join(t["name"] for t in types) or "no referral types yet"
-            answer = f"I can’t tell from the published information. {name} lists these referral types: {listed}."
+            listed = ", ".join(t["name"] for t in types)
+            answer = (f"This page doesn’t say whether {name} sees that.{_call(snapshot)}"
+                      + (f" Published referral types: {listed}." if listed else ""))
         return {"answer": answer + caveat, "category": "scope", "grounded_in": ["referral_types"], "in_scope": True,
                 "fit": check["result"], "suggest_referral": check["result"] in {"within_scope", "type_match"}}
     return {"answer": REFUSAL, "category": "out_of_scope", "grounded_in": [], "in_scope": False}

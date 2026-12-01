@@ -96,6 +96,9 @@ def fresh_database() -> Iterator[str]:
     try:
         yield _with_database(admin_url(), name)
     finally:
+        from backend.database import release_pool
+
+        release_pool()  # idle pooled connections to this test's database are closed first
         _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calm patients</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+input::placeholder{color:#737A85}
+@keyframes calmIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.calm-in{animation:calmIn 560ms ease-out both}
+@media (prefers-reduced-motion: reduce){.calm-in{animation:none}}
+</style>
+</helmet>
+<div style="height: 100vh; display: flex; overflow: hidden; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column">
+    <header>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 24px 40px; display: flex; align-items: center; gap: 44px; flex-wrap: wrap">
+      <a href="CalmHome.dc.html" aria-label="Lamina, home" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #1C2430">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 4.5v17M4.5 13h17" stroke="#34475B" stroke-width="1.3"/><circle cx="13" cy="3" r="2" fill="#A5553A"/><circle cx="13" cy="23" r="2" fill="#34475B"/><circle cx="3" cy="13" r="1.7" fill="#34475B"/><circle cx="23" cy="13" r="1.7" fill="#A5553A"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 20px; letter-spacing: 0.2em">LAMINA</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; gap: 30px; flex-grow: 1; font-size: 14px">
+        <a href="CalmHome.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Home</a><a href="CalmPatients.dc.html" aria-current="page" style="text-decoration: none; color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430; padding: 6px 0">Patients</a><a href="CalmActivity.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity</a>
+      </nav>
+      <button aria-label="Profile, your agent and settings" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 12px; font-weight: 600; letter-spacing: 0.04em">AT</button>
+    </div>
+  </header>
+    <div style="flex: 1 1 auto; overflow: auto">
+      <main style="max-width: 760px; margin: 0 auto; padding: 48px 40px 48px">
+        <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 38px">Patients</h1>
+        <p style="margin: 8px 0 0; font-size: 14px; color: #5A6270">14 in motion · 11 closed · charts stay in your EHR</p>
+        <div style="margin-top: 32px; display: flex; align-items: center; gap: 12px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 12px; padding: 4px 16px">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#5A6270" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <label for="find" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Find a patient</label>
+          <input id="find" placeholder="Find a patient by name or problem" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 17px; color: #1C2430; padding: 11px 0">
+        </div>
+        <div role="tablist" aria-label="Filter patients" style="margin-top: 28px; display: flex; gap: 28px; border-bottom: 1px solid #E4E0D8; flex-wrap: wrap">
+          <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+            <button role="tab" aria-selected="{{t.selected}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+          </sc-for>
+        </div>
+        <p style="margin: 18px 0 14px; font-size: 13px; color: #5A6270">{{hint}}</p>
+        <div style="background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 16px; overflow: hidden">
+          <sc-for list="{{rows}}" as="p" hint-placeholder-count="7">
+            <a href="#" class="calm-in" style="{{p.style}}">
+              <span aria-hidden="true" style="flex: none; width: 38px; height: 38px; border-radius: 50%; background: #EFEBE4; color: #5A6270; display: flex; align-items: center; justify-content: center; font-family: Newsreader, Georgia, serif; font-size: 14px">{{p.initials}}</span>
+              <span style="flex: 1 1 auto; min-width: 0">
+                <span style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+                  <span style="font-family: Newsreader, Georgia, serif; font-size: 19px; color: #1C2430">{{p.name}}</span>
+                  <span style="font-size: 13px; color: #5A6270">{{p.age}}</span>
+                  <sc-if value="{{p.dup}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: #5A6270; border: 1px solid #DAD5CB; border-radius: 999px; padding: 2px 9px">Possible duplicate</span></sc-if>
+                </span>
+                <span style="display: block; font-size: 14px; color: #5A6270; margin-top: 3px">{{p.problem}}</span>
+              </span>
+              <span style="flex: none; max-width: 240px; text-align: right; font-size: 13.5px; color: #34475B; line-height: 1.45">{{p.status}}</span>
+            </a>
+          </sc-for>
+        </div>
+        <sc-if value="{{hasMore}}" hint-placeholder-val="{{ false }}">
+          <button style="margin-top: 14px; border: none; background: transparent; padding: 10px 2px; font-size: 14px; color: #34475B">Show 6 more closed referrals</button>
+        </sc-if>
+        <a href="#" style="display: inline-block; margin-top: 28px; font-size: 14px">+ New referral</a>
+      </main>
+    </div>
+    <sc-if value="{{barShown}}" hint-placeholder-val="{{ true }}">
+      <div class="calm-in" style="flex: none; padding: 14px 32px 26px; display: flex; justify-content: center; animation-delay: 200ms">
+        <div style="width: 100%; max-width: 640px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 22px; box-shadow: 0 4px 18px rgba(28,36,48,0.07)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+          <label for="ask-lamina" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask Lamina</label>
+          <input id="ask-lamina" placeholder="Ask about your patients…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 17px; color: #1C2430; padding: 9px 0">
+          <button onClick="{{openPanel}}" aria-label="Send to Lamina" style="width: 40px; height: 40px; flex: none; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+  <aside aria-label="Conversation with Lamina" style="{{panelStyle}}">
+    <div style="width: 440px; height: 100%; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 22px 24px; border-bottom: 1px solid #EEEAE3">
+        <div style="flex: 1 1 auto">
+          <div style="font-family: Newsreader, Georgia, serif; font-size: 20px">Lamina</div>
+          <div style="font-size: 13px; color: #5A6270; margin-top: 2px">One conversation, picked up from any page</div>
+        </div>
+        <button onClick="{{closePanel}}" aria-label="Close conversation" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div style="flex: 1 1 auto; overflow: auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 22px">
+        <div style="align-self: flex-end; max-width: 80%; background: #E8ECF0; border-radius: 16px 16px 4px 16px; padding: 10px 14px; font-size: 15px; line-height: 1.5">Which referrals are waiting on information?</div>
+        <div>
+          <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6">Two are waiting on the referring office:</p>
+          <ul style="margin: 10px 0 0; padding-left: 20px; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6; color: #1C2430">
+            <li><a href="#" style="color: #1C2430">Hana Kobayashi</a>: labs requested yesterday</li>
+            <li><a href="#" style="color: #1C2430">Iris Delacroix</a>: thyroid ultrasound requested this morning</li>
+          </ul>
+          <p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6; color: #3E4652">Victor Alvarez’s reply came in partly complete. Front desk is checking it.</p>
+          <button onClick="{{toggleSrc}}" aria-expanded="{{srcExpanded}}" style="margin-top: 14px; display: inline-flex; border: none; background: transparent; padding: 8px 0; font-size: 13px; color: #34475B; cursor: pointer">{{srcLabel}}</button>
+          <sc-if value="{{src}}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style: none; margin: 4px 0 0; padding: 12px 14px; border: 1px solid #E4E0D8; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #3E4652">
+              <li>Request to Dr. Riley Sample · yesterday, 5:02 pm</li><li>Request to Dr. Casey Placeholder · today, 11:05 am</li><li>Reply for Victor Alvarez · today, 4:12 pm</li>
+            </ul>
+          </sc-if>
+        </div>
+      </div>
+      <div style="padding: 16px 20px 24px; border-top: 1px solid #EEEAE3">
+        <div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 999px; padding: 6px 6px 6px 18px">
+          <label for="followup" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask a follow-up</label>
+          <input id="followup" placeholder="Ask a follow-up…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 16px; color: #1C2430; padding: 8px 0">
+          <button aria-label="Send" style="width: 36px; height: 36px; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+  
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 1100}}'>
+class Component extends DCLogic {
+renderVals() {
+const panel = (this.state && this.state.panel !== undefined) ? this.state.panel : false;
+const srcOpen = Boolean(this.state && this.state.src);
+const shared = {
+barShown: !panel,
+panelStyle: 'flex: none; width: ' + (panel ? 440 : 0) + 'px; overflow: hidden; background: #FBFAF7; border-left: ' + (panel ? '1px solid #E4E0D8' : '0 solid transparent') + '; box-shadow: ' + (panel ? '-8px 0 30px rgba(28,36,48,0.06)' : 'none') + '; transition: width 380ms cubic-bezier(.2,.7,.2,1), box-shadow 380ms',
+openPanel: () => this.setState({ panel: true }),
+closePanel: () => this.setState({ panel: false }),
+src: srcOpen,
+srcExpanded: srcOpen ? 'true' : 'false',
+toggleSrc: () => this.setState({ src: !srcOpen }),
+srcLabel: srcOpen ? 'Hide sources' : 'Based on 3 sources ›'
+};
+const tab = (this.state && this.state.tab) || 'mine';
+const data = {
+mine: [
+['RA', 'Ruth Abernathy', '74', 'Osteoporosis · low bone density after hip fracture', 'Correction to resolve', false],
+['MR', 'Morgan Rivera', '46', 'Diabetes management · type 2 not at goal', 'Ready for your decision', true],
+['ID', 'Iris Delacroix', '57', 'Thyroid nodule · 1.5 cm, please evaluate', 'Ready for your decision · 1 item still open', false],
+['EM', 'Elena Marsh', '49', 'Thyroid nodule · 1.2 cm, benign features', 'Fit question for you', false],
+['DH', 'Daniel Hargrove', '63', 'Diabetes management · A1c 7.6%', 'Fit question for you', false],
+['TW', 'Tomas Whitfield', '38', 'Thyroid nodule · second opinion', 'Fit question for you', false],
+['GL', 'Grace Lindqvist', '55', 'Thyroid nodule · incidental on CT', 'Fit question for you', false]
+],
+others: [
+['PS', 'Priya Shah', '55', 'Uncontrolled diabetes', 'Sent · waiting on Dr. Riley Sample', false],
+['VA', 'Victor Alvarez', '58', 'Hypercalcaemia', 'Partial reply received · Front desk checking', false],
+['HK', 'Hana Kobayashi', '41', 'Hyperthyroidism', 'Labs requested · waiting on referring office', false],
+['LF', 'Lena Fischer', '33', 'PCOS', 'Prepared · not sent · with Front desk', false],
+['SO', 'Samuel Okoro', '66', 'Adrenal incidentaloma', 'Approved · Front desk scheduling', false],
+['NQ', 'Nora Quinn', '29', 'Subclinical hypothyroidism', 'Declined · Front desk telling the referring office', false],
+['TB', 'Theo Brandt', '70', 'Osteoporosis', 'To schedule · in your scheduler', false]
+],
+closed: [
+['JL', 'June Larkin', '61', 'Thyroid nodule', 'Seen · Nov 24', false],
+['OB', 'Omar Bakr', '52', 'Diabetes management', 'Seen · Nov 21', false],
+['CP', 'Clara Petit', '44', 'Hyperthyroidism', 'Declined · office told Nov 20', false],
+['RW', 'Reza Wahid', '68', 'Osteoporosis', 'Seen · Nov 18', false],
+['AM', 'Ada Moreau', '36', 'Thyroid nodule', 'Redirected to surgery · Nov 15', false]
+]
+};
+const labels = [['mine', 'Your move · 7'], ['others', 'Waiting on others · 7'], ['closed', 'Closed · 11']];
+const hints = { mine: 'Most urgent first.', others: 'Nothing for you to do. Shown so you know where each one stands.', closed: 'The last two weeks.' };
+const rows = data[tab];
+return Object.assign(shared, {
+tabs: labels.map(([id, label]) => ({
+label,
+selected: tab === id ? 'true' : 'false',
+pick: () => this.setState({ tab: id }),
+style: 'border: none; background: transparent; padding: 12px 0; margin-bottom: -1px; font-size: 14px; cursor: pointer; ' + (tab === id ? 'color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430;' : 'color: #5A6270; border-bottom: 1px solid transparent;')
+})),
+hint: hints[tab],
+hasMore: tab === 'closed',
+rows: rows.map((r, i) => ({
+initials: r[0], name: r[1], age: r[2], problem: r[3], status: r[4], dup: r[5],
+style: 'display: flex; align-items: center; gap: 16px; padding: 18px 24px; text-decoration: none; color: inherit;' + (i ? ' border-top: 1px solid #EEEAE3;' : '') + ' animation-delay: ' + (i * 50) + 'ms'
+}))
+});
+}
+}
+</script>
+</body>
+</html>

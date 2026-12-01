@@ -57,14 +57,17 @@ test('upload → extract → create referral → triage → Verify; physicians s
   await expect(staff).toHaveURL(/\/me\/referrals\/ref_/)
 
   // Triage proposes the dated results; an old one is flagged against the rule's window; nothing is verified yet.
-  const a1c = staff.locator('.pilot-requirement', { hasText: 'Recent HbA1c' })
+  // ux-referral: the Checklist row says it (Partly received, outside the window); "Confirm…" opens the form.
+  const a1c = staff.locator('.ref-check', { hasText: 'Recent HbA1c' })
+  await expect(a1c).toContainText('Partly received')
   await expect(a1c).toContainText('Outside the window.')
   await expect(a1c).toContainText('outside the rule’s 180-day window')
+  await staff.locator('.ref-check', { hasText: 'Renal function' }).getByRole('button', { name: 'Confirm…' }).click()
   const renal = staff.locator('.pilot-requirement', { hasText: 'Renal function' })
   await renal.getByRole('button', { name: 'Confirm from document: Renal function' }).click()
   await expect(renal.getByLabel('Date of result')).toHaveValue('2026-09-30')
   await renal.getByRole('button', { name: 'Save' }).click()
-  await expect(staff.locator('.pilot-requirement', { hasText: 'Renal function' })).toContainText('Satisfied')
+  await expect(staff.locator('.ref-check', { hasText: 'Renal function' }).locator('.ref-check-word')).toHaveText('Received')
 })
 
 test('a faxed reply is matched to its information request, attached, then verified', async ({ as }) => {
@@ -80,11 +83,15 @@ test('a faxed reply is matched to its information request, attached, then verifi
   await suggestion.getByRole('button', { name: 'Yes — attach as the reply' }).click()
   await expect(staff).toHaveURL(new RegExp(`/me/referrals/${referralId}`))
   // Verify: the faxed TSH is a proposal until a person confirms it.
+  const tshRow = staff.locator('.ref-check', { hasText: 'Recent TSH' })
+  await expect(tshRow).toContainText('Partly received')
+  await expect(tshRow).toContainText('to confirm')
+  await tshRow.getByRole('button', { name: 'Confirm…' }).click()
   const tsh = staff.locator('.pilot-requirement', { hasText: 'Recent TSH' })
   await expect(tsh).toContainText('Possibly in a document')
   await tsh.getByRole('button', { name: 'Confirm from document: Recent TSH' }).click()
   await tsh.getByRole('button', { name: 'Save' }).click()
-  await expect(staff.locator('.pilot-requirement', { hasText: 'Recent TSH' })).toContainText('Satisfied')
+  await expect(tshRow.locator('.ref-check-word')).toHaveText('Received')
   // The routed item records what happened.
   await staff.goto('/me/intake')
   await staff.getByRole('tab', { name: 'Routed' }).click()
@@ -105,7 +112,7 @@ test('a duplicate patient is suggested, merged only on confirmation, and the mer
   await expect(form.getByLabel('A new patient record')).toBeChecked()  // never matched automatically
   await form.getByRole('button', { name: 'Create referral and triage' }).click()
   await expect(staff).toHaveURL(/\/me\/referrals\/ref_/)
-  await staff.getByRole('button', { name: 'Patient record' }).click()
+  await staff.getByRole('link', { name: 'Patient record' }).click()
   const duplicates = staff.getByRole('region', { name: 'Possible duplicates' })
   await expect(duplicates).toContainText('Rivera-Synthetic, Morgan')
   await duplicates.getByRole('button', { name: 'Same patient — merge…' }).click()

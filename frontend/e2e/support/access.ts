@@ -5,19 +5,22 @@ import type { Page } from '@playwright/test'
 import { expect, totpCode, type Invitee } from './fixtures.ts'
 
 export async function invite(admin: Page, email: string, role: 'Staff' | 'Physician', label: string): Promise<string> {
-  await admin.goto('/me/practice')
-  const section = admin.getByRole('region', { name: 'Invite someone' })
+  // ux-agent: Team is a section of the Settings pop-up; /me/practice#team opens it there.
+  await admin.goto('/me/practice#team')
+  const settings = admin.getByRole('dialog', { name: 'Settings' })
+  const section = settings.getByRole('form', { name: 'Invite someone' })
   await section.getByLabel(role, { exact: true }).check()
   await section.getByLabel('Their email address').fill(email)
   await section.getByLabel(/Name or role/).fill(label)
   await section.getByRole('button', { name: 'Create invitation' }).click()
-  const created = section.locator('.pilot-invite-created')
+  const created = settings.getByRole('status').filter({ hasText: 'Send this link to' })
   await expect(created).toContainText(`Send this link to ${email}.`)
   await expect(created).toContainText('It won’t be shown again')
   const link = new URL(await created.getByRole('textbox', { name: 'Invitation link' }).inputValue())
   // Off the screen at once (as an admin would after copying it), so no later failure screenshot shows it.
-  await created.getByRole('button', { name: 'Done — hide the link' }).click()
-  await expect(section.locator('.pilot-invite-created')).toHaveCount(0)
+  await created.getByRole('button', { name: 'Done, hide the link' }).click()
+  await expect(settings.getByRole('status').filter({ hasText: 'Send this link to' })).toHaveCount(0)
+  await admin.keyboard.press('Escape')
   expect(link.pathname).toBe('/me/join')
   return `${link.pathname}${link.search}`
 }
@@ -41,5 +44,8 @@ export async function setUpTwoStep(page: Page): Promise<string> {
   const key = (await page.getByLabel('Setup key').innerText()).trim()
   await page.getByLabel('6-digit code').fill(totpCode(key))
   await page.getByRole('button', { name: 'Verify' }).click()
+  // Calm pass: after the first setup Lamina says where the code lives next time, then continues.
+  await expect(page.getByRole('heading', { name: 'You’re set up' })).toBeVisible()
+  await page.getByRole('button', { name: /^Continue to Lamina/ }).click()
   return key
 }

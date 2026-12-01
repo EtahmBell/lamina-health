@@ -10,7 +10,7 @@ import {
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const setup = source('PilotSetup.tsx')
-const agent = source('PilotAgent.tsx')
+const agent = source('PilotAgent.tsx') + String.fromCharCode(10) + source('quiet/AgentPages.tsx')  // ux-agent
 const pilot = source('Pilot.tsx')
 const api = source('pilotApi.ts')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
@@ -20,7 +20,7 @@ test('setup is a resumable, staged route', () => {
   assert.equal(pilotPaths.setup('scope'), '/me/setup?stage=scope')
   assert.equal(resolveSetupStage('delegation'), 'delegation')
   assert.equal(resolveSetupStage('nonsense'), 'identity')
-  assert.match(pilot, /case 'setup': return <PilotGate/)
+  assert.match(pilot, /case 'setup': return gate\(null/)
 })
 
 test('progress is by stage with honest time, never a score or percentage', () => {
@@ -82,16 +82,13 @@ test('edits never drop a statement kind', () => {
 })
 
 test('Your Agent: one source for learning counts, honest lifecycle, resume entry', () => {
-  const overview = slice(agent, 'function AgentOverview', 'function PracticeRepresentation')
-  assert.match(overview, /counts\.confirmed_this_week/)
-  assert.match(overview, /counts\.pending_learnings/)
-  assert.match(overview, /counts\.open_questions/)
+  // ux-agent: Overview's "Waiting for you" is built from the one learning summary (no client-side count).
+  const overview = slice(agent, 'function OverviewTab', '/* ================================================================== Rules */')
+  assert.match(overview, /const pendingIds = new Set\(\(summary\?\.pending_learnings \?\? \[\]\)\.map\(\(item\) => item\.id\)\)/)
+  assert.match(overview, /summary\?\.counts\.setup_pending/)
   assert.doesNotMatch(overview, /rules\.filter\(\(rule\) => rule\.confirmed_at/, 'no second, client-side count')
-  assert.match(overview, /lifecycle\.state === 'initializing'/)
+  assert.match(overview, /lifecycle\?\.state === 'initializing'/)
   assert.match(overview, /Continue setup/)
-  const page = slice(agent, 'export function AgentPage', 'function AgentOverview')
-  assert.match(page, /summary\.counts\.pending_learnings \+ summary\.counts\.open_questions/, 'Train badge reads the same summary')
-  assert.match(agent, /teach: physician \? 'Train' : 'Suggest'/)
   assert.match(api, /'\/summary'/)
 })
 
@@ -102,17 +99,17 @@ test('staff see an explanation, not the setup flow', () => {
 /* Step 17 follow-up. */
 
 test('only today\'s question is counted as actionable; the rest show as queued', () => {
-  const overview = slice(agent, 'function AgentOverview', 'function PracticeRepresentation')
-  assert.match(overview, /counts\.queued_questions > 0 && <li><strong>\{counts\.queued_questions\}<\/strong> queued/)
+  const overview = slice(agent, 'function OverviewTab', '/* ================================================================== Rules */')
+  assert.match(overview, /summary\?\.counts\.queued_questions \?\? 0\) > 0 && <p className="agent-v2-hint">/)
   assert.match(overview, /one question a day/)
   assert.match(api, /queued_questions: number/)
-  // The Train badge still reads only actionable items from the same summary.
-  assert.match(slice(agent, 'export function AgentPage', 'function AgentOverview'), /pending_learnings \+ summary\.counts\.open_questions/)
-  assert.doesNotMatch(slice(agent, 'export function AgentPage', 'function AgentOverview'), /queued_questions/)
+  // Only today's question is a row to answer; queued ones are a note, not rows.
+  assert.match(overview, /\{question && <li><button type="button" className="agent-v2-row"/)
 })
 
 test('team management is for practice admins; transfer is grant-then-step-down', () => {
-  const profile = slice(pilot, 'function ProfilePage')
+  // ux-agent: Settings → Team.
+  const profile = source('quiet/Settings.tsx').slice(source('quiet/Settings.tsx').indexOf('function TeamSection'))
   assert.match(profile, /Make admin/)
   assert.match(profile, /Step down as admin/)
   assert.match(profile, /item\.is_admin\)\.length > 1/, 'the last admin is never offered a step-down')
