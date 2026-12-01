@@ -513,6 +513,8 @@ export type AgentCardExecute =
 export type AgentCard = {
   kind: 'link' | 'proposal' | 'information_request' | 'physician_review' | 'referral_draft'
   label: string; detail: string; action: string; path?: string | null; proposal_id?: string; execute?: AgentCardExecute
+  /** A proposed rule (teaching): its type, section and text, read from the stored, unconfirmed proposal. */
+  rule?: { referral_type: string | null; section: string; text: string; structured?: boolean }
 }
 export type AgentReplyBody = { paragraphs: string[]; bullets?: string[]; cards?: AgentCard[] }
 export type AgentMessage = {
@@ -616,6 +618,8 @@ export type Disagreement = {
 }
 export type CapabilityView = {
   key: string; name: string; description: string; state: CapabilityState; will: string[]; never: string[]; updated_at?: string | null
+  /** One short sentence each, for Details ("Your agent will" / "Your agent won't"). */
+  will_sentence?: string; never_sentence?: string
   updated_by_name?: string | null
   // Physician view only:
   risk?: string; states?: CapabilityState[]; practice_limit?: CapabilityState; config?: { excluded_types?: string[]; frequency?: 'daily' | 'weekly' }
@@ -641,6 +645,19 @@ export type ActivationReview = {
 }
 export type AgentItem = { item_id: string; capability: string; flags: Array<{ id: string; serious: boolean; actor_role: string; created_at: string; resolved_at: string | null }> }
 export const getActivation = () => apiRequest<ActivationReview>('/api/me/practice/activation')
+/** Your agent → Overview: the last 20 decisions under the current rules and where the agent differed. */
+export type DifferenceDimension = AgreementDimension
+export type DifferenceGroup = {
+  signature: string; dimension: DifferenceDimension; referral_type: string; count: number; draft_rule: string; dismissed: boolean
+  rows: Array<{ referral_id: string; patient_name: string | null; agent_said: string | null; physician_did: string | null; decided_at: string }>
+}
+export type AgentDifferences = {
+  window: number; decided: number; matched: number; differed: number; uncounted: number; min_to_judge: number
+  recent: Array<{ referral_id: string; patient_name: string | null; referral_type: string; decided_at: string; matched: boolean }>
+  groups: DifferenceGroup[]
+}
+export const getAgentDifferences = () => apiRequest<AgentDifferences>('/api/me/practice/agent/differences')
+export const dismissAgentDifference = (signature: string) => apiRequest<AgentDifferences>('/api/me/practice/agent/differences/dismiss', json({ signature }))
 export const setCapabilityState = (key: string, body: { state: CapabilityState; confirm?: boolean; excluded_types?: string[]; frequency?: 'daily' | 'weekly' }) =>
   apiRequest<ActivationReview>(`/api/me/practice/activation/capabilities/${encodeURIComponent(key)}`, { ...json(body), method: 'PUT' })
 export const pauseAllCapabilities = () => apiRequest<ActivationReview>('/api/me/practice/activation/pause-all', json({}))

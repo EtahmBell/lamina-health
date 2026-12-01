@@ -186,6 +186,24 @@ _GREETING = re.compile(r"^\s*(hi|hello|hey|hiya|good (morning|afternoon|evening)
 _TEACH = re.compile(r"\b(i (also |really |still |)(usually|always|never|generally|typically|only|don'?t|do not|prefer|need|want|require|see|accept)|"
                     r"(is|are) outside (my|our) scope|we don'?t see|treat .* as urgent|from now on|remember that|"
                     r"please (always|require)|before (i|we) (review|see|accept))\b", re.IGNORECASE)
+# Your agent pages: a statement (not a question, not a request to act) about how referrals are handled.
+_RULE_WORDS = re.compile(r"\b(referrals?|refer(red|ring)?|nodules?|go(es)? back|sen[dt] back|redirect|require[ds]?|needs?|helpful|"
+                         r"urgent|urgency|in[- ]person|econsult|visit|priority|routine|soon|always|never|only|see|accept|decline|"
+                         r"before review|from the last|within|default)\b", re.IGNORECASE)
+_NEVER_TEACH = {"action_request", "unavailable", "prepare_referral", "prepare_information_request", "prepare_physician_review",
+                "packet_question", "greeting", "setup"}
+
+
+def rule_statement(text: str) -> bool:
+    value = text.strip()
+    lower = value.casefold()
+    if len(value.split()) < 4 or value.endswith("?") or lower.startswith(_QUESTION_OPENERS):
+        return False
+    if re.match(r"(show|list|tell|give|find|open|summari[sz]e|explain|can you|could you|please show)\b", lower):
+        return False
+    return bool(_RULE_WORDS.search(value))
+
+
 _ACTION = re.compile(r"\b(accept|decline|redirect|approve|send|fax|email|e-mail|call|text|message|schedule|book|reschedule|cancel|move)\b", re.IGNORECASE)
 
 
@@ -481,7 +499,7 @@ class AssistantService:
             current = next((item for item in index if item["id"] == focus_referral_id), None)
             if current is None:
                 raise PilotError("referral_not_found", "This referral isn’t available any more. Reopen it from Patients.", 404)
-        plan = self._plan(context, text, recent, index, current)
+        plan = self._plan(context, text, recent, index, current, page)
         focus = self._resolve(context, plan, index, recent, current, text)
         user_message = self._save(context, "user", text, payload={"context_referral_id": current and current["id"], "page": page})
         try:
@@ -512,8 +530,14 @@ class AssistantService:
         return [{"id": item["id"], "patient_name": item["patient_name"], "referral_type": item["referral_type"],
                  "status": item["status"]} for item in self.intake.list(context)]
 
-    def _plan(self, context: PracticeContext, text: str, recent: list[dict], index: list[dict], current: dict | None = None) -> Plan:
+    def _plan(self, context: PracticeContext, text: str, recent: list[dict], index: list[dict], current: dict | None = None,
+              page: str | None = None) -> Plan:
         fallback = deterministic_plan(text, [item["patient_name"] for item in index])
+        # Your agent pages: the ask bar says "Ask your agent, or teach it a rule…". A plain statement about
+        # how referrals are handled is teaching there (it only PROPOSES a rule); questions and actions aren't.
+        agent_rule = page == "agent" and rule_statement(text) and fallback.intent not in _NEVER_TEACH and not fallback.referral_refs
+        if agent_rule and fallback.intent != "teach":
+            fallback = Plan("teach", teach_text=text.strip(), interpreter=fallback.interpreter)
         client = self.model()
         if client is None:
             return fallback
@@ -548,6 +572,8 @@ class AssistantService:
                     or fallback.intent == "packet_question" and plan.intent in {"conversation", "greeting", "referral_query", "clarify"}:
                 fallback.interpreter = "model+guardrail"
                 return fallback
+            if agent_rule and plan.intent in {"conversation", "practice_question", "clarify", "greeting"}:
+                plan = Plan("teach", teach_text=text.strip(), interpreter="model+agent_page")
             if plan.intent == "teach" and not plan.teach_text:
                 plan.teach_text = text
             return plan
@@ -882,7 +908,25 @@ class AssistantService:
 
     def _propose_preference(self, context: PracticeContext, args: dict) -> dict:
         proposal = self.teaching.propose(context, args["text"])  # physician-only; stored INACTIVE ("inferred")
-        return {"proposal": proposal}
+        return {"proposal": proposal, "rule_line": self._rule_line(context, proposal)}
+
+    def _rule_line(self, context: PracticeContext, proposal: dict) -> dict | None:
+        """The proposed rule as one line (type · section · text), for the chat card. Read from the stored,
+        still-unconfirmed proposal; a draft note shows as a note."""
+        from .statements import SECTIONS, statement_rows
+
+        try:
+            rule = self.rules.get(context.practice_id, proposal["id"])
+        except Exception:  # noqa: BLE001 -- the card falls back to its plain label
+            return None
+        rows = statement_rows(rule)
+        row = next((item for item in rows if item["field"] != "scope_policy"), rows[0] if rows else None)
+        rtype = None if proposal.get("referral_type") in {None, "Unassigned"} else proposal["referral_type"]
+        if row is None or not proposal.get("structured", True):
+            # A note is never confirmed as a rule (it is edited into one first): the card offers Edit only.
+            return {"referral_type": rtype, "section": "Note", "text": proposal.get("source_text") or "", "structured": False}
+        label = next((section["label"] for section in SECTIONS if section["key"] == row["section"]), row["section"])
+        return {"referral_type": rtype, "section": label, "text": row["text"], "structured": True}
 
     def _prepare_information_request(self, context: PracticeContext, args: dict) -> dict:
         detail = self._detail(context, args["referral_id"])
@@ -1029,7 +1073,9 @@ class AssistantService:
                                "action": "View", "path": "/me/agent?tab=teach", "proposal_id": proposal["id"]}]}
         rtype = proposal["referral_type"]
         card = {"kind": "proposal", "label": f"{'New' if rtype == 'Unassigned' else rtype} — draft preference", "detail": "Not active until you confirm",
-                "action": "Review", "path": "/me/agent?tab=teach", "proposal_id": proposal["id"]}
+                "action": "Review", "path": f"/me/agent?proposal={proposal['id']}", "proposal_id": proposal["id"]}
+        if result.get("rule_line"):
+            card["rule"] = result["rule_line"]
         if not proposal["structured"]:
             return {"paragraphs": ["I couldn’t turn that into a structured preference, so I kept it as a draft note. You can edit it into a rule before confirming. Nothing changes until you do."], "cards": [card]}
         if proposal.get("clarification"):

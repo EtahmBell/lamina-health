@@ -913,6 +913,23 @@ def activation_review(context: Practice, services: Services) -> dict:
     return _run(lambda: services.activation.review(context))
 
 
+@router.get("/agent/differences")
+def agent_differences(context: Practice, services: Services) -> dict:
+    """Your agent → Overview (physician): the last 20 decisions under the current rules, matched or
+    differed, with the differences grouped by what differed."""
+    return _run(lambda: services.activation.differences(context))
+
+
+class DismissDifferenceInput(_Strict):
+    signature: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/agent/differences/dismiss")
+def dismiss_agent_difference(update: DismissDifferenceInput, context: Practice, services: Services) -> dict:
+    """"No, these were one-offs": recorded, so the same pattern isn't asked about again in this window."""
+    return _run(lambda: services.activation.dismiss_difference(context, update.signature))
+
+
 @router.put("/activation/capabilities/{capability}")
 def activation_set(capability: str, update: CapabilityStateInput, context: Practice, services: Services) -> dict:
     return _run(lambda: services.activation.set_state(

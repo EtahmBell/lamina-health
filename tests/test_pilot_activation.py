@@ -619,3 +619,98 @@ def test_ready_check_separates_received_but_unverified_from_missing(pilot: Pilot
     assert handoff["missing_items"] == ["Recent HbA1c"] and handoff["unverified_items"] == ["Renal function"]
     event = next(e for e in ok.json()["history"] if e["event_type"] == "referral_marked_ready")
     assert event["summary"] == "Marked ready while still missing Recent HbA1c; received, not verified: Renal function"
+
+
+# ------------------------------------------------------------------ Your agent polish: where it differed
+
+
+def _differences(pilot: Pilot, user: str = "user-a"):
+    return pilot.get("/api/me/practice/agent/differences", user)
+
+
+def test_the_differences_window_is_the_last_20_decisions_under_the_current_rules(pilot: Pilot) -> None:
+    rule = _ready(pilot)
+    pilot.post("/api/me/practice/representation/confirm", "user-a")
+    old = [_decide(pilot, "decline"), _decide(pilot, "decline")]  # differ, but under rules since replaced
+    pilot.client.put(f"/api/me/practice/rules/{rule['id']}", headers=_h("user-a"), json={**DIABETES_RULE, "modality": "either"})
+    pilot.post("/api/me/practice/representation/confirm", "user-a")
+    dropped = _decide(pilot, "decline")  # the oldest under the current rules: falls out of a 21-decision history
+    kept = _decide(pilot, "decline")
+    for _ in range(19):
+        _decide(pilot, "accept")
+    view = _differences(pilot).json()
+    assert view["window"] == 20 and view["decided"] == 20
+    assert view["matched"] == 19 and view["differed"] == 1
+    ids = {row["referral_id"] for row in view["recent"]}
+    assert kept in ids and dropped not in ids and not ids & set(old), "only the last 20, only under the current rules"
+    [group] = view["groups"]
+    assert group["dimension"] == "fit" and group["count"] == 1 and [row["referral_id"] for row in group["rows"]] == [kept]
+    assert group["rows"][0]["agent_said"] in {"strong", "possible"} and group["rows"][0]["physician_did"] == "decline"
+    assert group["dismissed"] is False
+    # Fewer than 20: the window is what there is.
+    assert view["recent"][0]["decided_at"] >= view["recent"][-1]["decided_at"], "newest first"
+    # Physician only; staff never see how the physician compares.
+    assert _differences(pilot, "user-c").status_code == 403
+
+
+def test_one_offs_are_recorded_and_the_pattern_is_asked_again_only_when_it_grows(pilot: Pilot) -> None:
+    _ready(pilot)
+    pilot.post("/api/me/practice/representation/confirm", "user-a")
+    first = _decide(pilot, "decline")
+    services = _services(pilot)
+    rules_before = len(pilot.get("/api/me/practice/rules", "user-a").json())
+    [group] = _differences(pilot).json()["groups"]
+    response = pilot.post("/api/me/practice/agent/differences/dismiss", "user-a", {"signature": group["signature"]})
+    assert response.status_code == 200, response.text
+    assert response.json()["groups"][0]["dismissed"] is True
+    events = services.store.events(event_type="difference_pattern_dismissed")
+    assert len(events) == 1 and events[0]["metadata"] == {"referral_ids": [first], "signature": group["signature"]}
+    assert len(pilot.get("/api/me/practice/rules", "user-a").json()) == rules_before, "a dismissal never changes a rule"
+    assert _differences(pilot).json()["groups"][0]["dismissed"] is True, "the same pattern isn't asked about again"
+    _decide(pilot, "decline")  # a new difference joins the pattern
+    regrown = _differences(pilot).json()["groups"][0]
+    assert regrown["count"] == 2 and regrown["dismissed"] is False
+    assert pilot.post("/api/me/practice/agent/differences/dismiss", "user-a", {"signature": "fit:no-such-type"}).status_code == 404
+    assert pilot.post("/api/me/practice/agent/differences/dismiss", "user-c", {"signature": group["signature"]}).status_code == 403
+
+
+def test_a_draft_rule_is_only_a_starting_point_to_edit() -> None:
+    from backend.pilot.activation import draft_rule
+
+    assert draft_rule("priority", "Diabetes management", "routine", "soon") == "Treat diabetes management referrals as soon priority when "
+    assert draft_rule("visit_type", "Osteoporosis", "either", "in_person") == "Default osteoporosis referrals to in-person visits."
+    assert draft_rule("readiness", "Diabetes management", "nothing missing", "asked for more: Lipid panel") == \
+        "Require Lipid panel before review for diabetes management referrals."
+    assert draft_rule("fit", "Diabetes management", "strong", "decline") == "Diabetes management referrals go elsewhere when "
+
+
+def test_teaching_on_your_agent_proposes_a_rule_and_never_saves_one_without_confirmation(pilot: Pilot) -> None:
+    _ready(pilot)
+    services = _services(pilot)
+    services.assistant._client = type("Off", (), {"available": False})()
+    confirmed_before = [rule["id"] for rule in pilot.get("/api/me/practice/rules", "user-a").json()]
+
+    def say(text: str, page: str = "agent", user: str = "user-a") -> dict:
+        response = pilot.post("/api/me/practice/assistant/messages", user, {"text": text, "page": page})
+        assert response.status_code in {200, 201}, response.text
+        return response.json()["reply"]["reply"]
+
+    reply = say("Diabetes management referrals under 18 go back to the referring office.")
+    [card] = [card for card in reply["cards"] if card["kind"] == "proposal"]
+    assert card["rule"]["referral_type"] == "Diabetes management" and card["rule"]["text"]
+    # Without a model this sentence stays a note, and a note is never offered for confirmation as a rule.
+    assert card["rule"]["structured"] is False and card["rule"]["section"] == "Note"
+    structured = next(card for card in say("For diabetes management referrals I require a lipid panel.")["cards"] if card["kind"] == "proposal")
+    assert structured["rule"]["structured"] is True and structured["rule"]["section"] == "Needs before review"
+    assert card["path"] == f"/me/agent?proposal={card['proposal_id']}"
+    assert any(item["id"] == card["proposal_id"] for item in pilot.get("/api/me/practice/teach", "user-a").json()["proposals"]), "a pending proposal"
+    stored = services.store.fetch_one("SELECT operational_status FROM physician_referral_preferences WHERE id = ?", (card["proposal_id"],))
+    assert stored["operational_status"] == "inferred", "proposed only, never confirmed by teaching"
+    assert [rule["id"] for rule in pilot.get("/api/me/practice/rules", "user-a").json()] == confirmed_before, "nothing saved as a rule"
+    # A question on Your agent is answered, not taught; outside Your agent the same sentence isn't read as a rule.
+    assert not [card for card in say("What rules do I have for diabetes management?")["cards"] if card["kind"] == "proposal"]
+    assert not [card for card in say("Diabetes management referrals under 18 go back to the referring office.", page="home")["cards"]
+                if card["kind"] == "proposal"]
+    # A sentence naming a patient is never read as a rule.
+    name = pilot.referral("user-c", submitted_items=COMPLETE)["referral"]["patient"]["name"]
+    assert not [card for card in say(f"{name} should go back to the referring office.")["cards"] if card["kind"] == "proposal"]

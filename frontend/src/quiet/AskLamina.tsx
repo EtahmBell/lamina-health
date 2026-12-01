@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react'
 import type { AskPage } from '../pilotApi.ts'
 import { pilotPaths } from '../pilotState.ts'
-import { getAskScope, openPanel, setAskScope, setPendingAsk, subscribeAskScope, type AskScope, type AskSubject } from './askState.ts'
+import { getAskScope, openPanel, setAskScope, setPendingAsk, subscribeAskDraft, subscribeAskScope, type AskScope, type AskSubject } from './askState.ts'
 import { SendIcon, SparkIcon } from './conversation.tsx'
 import { slotRef } from './slots.ts'
 
@@ -50,6 +50,11 @@ export function AskBar({ onAsk, placeholder, subject, onClearSubject, inputRef }
 }) {
   const id = useId()
   const [text, setText] = useState('')
+  // "+ Teach it a rule" / "Yes, teach it": the text lands here, focused, cursor at the end. Never sent for you.
+  useEffect(() => subscribeAskDraft((draft) => {
+    if (draft) setText(draft)
+    window.setTimeout(() => { const input = inputRef?.current; if (input) { input.focus(); const end = input.value.length; input.setSelectionRange(end, end) } }, 0)
+  }), [inputRef])
   const submit = (event: FormEvent) => { event.preventDefault(); const value = text.trim(); if (!value) return; setText(''); onAsk(value) }
   return <div className="calm-askbar-row">
     {/* ux-agent: phones put the referral page's "Next step" chip here, on the left of the bar. */}

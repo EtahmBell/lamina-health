@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getAssistantRecent, type RecentSubject } from '../pilotApi.ts'
 import type { AskPage } from '../pilotApi.ts'
 import { CloseIcon } from './Dialog.tsx'
-import { PAGE_LABELS, type AskSubject, type PanelState } from './askState.ts'
+import { PAGE_LABELS, subscribeAskDraft, type AskSubject, type PanelState } from './askState.ts'
 import { FollowUp, Turns, useThread } from './conversation.tsx'
 import { slotRef } from './slots.ts'
 
@@ -22,6 +22,14 @@ export function ConversationPanel({ state, onClose, onTaken, navigate, physician
   const thread = useThread(state.open)
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
+  // With the panel open (the ask bar is hidden), a teaching draft lands in this input instead; never sent for you.
+  useEffect(() => {
+    if (!state.open) return undefined
+    return subscribeAskDraft((draft) => {
+      if (draft) setText(draft)
+      window.setTimeout(() => { const field = input.current; if (field) { field.focus(); const end = field.value.length; field.setSelectionRange(end, end) } }, 0)
+    })
+  }, [state.open])
   const end = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLElement>(null)
   const [recent, setRecent] = useState<RecentSubject[] | null>(null)

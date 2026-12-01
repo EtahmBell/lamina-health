@@ -119,9 +119,10 @@ test('Capabilities: Off / Shadow / On per capability; On stays locked until earn
   await expect(triage).toContainText('On isn’t available in the pilot yet')
   await triage.getByRole('button', { name: /^Details/ }).click()
   const details = physician.getByRole('dialog', { name: 'Suggest a triage for each referral' })
-  await expect(details).toContainText('What it would have done')
-  await expect(details).toContainText('Where you disagreed')
-  await expect(details).toContainText('Not enough cases yet')
+  await expect(details).toContainText('Your agent will')
+  await expect(details).toContainText('Your agent won’t')
+  await expect(details.locator('ul, ol').filter({ has: physician.locator('li') })).toHaveCount(0)  // no bullet lists here
+  await expect(details).toContainText(/stays? in shadow until/)
   await physician.keyboard.press('Escape')
   // A physician without enough shadow history: On is locked, and the card says what's left.
   const second = await as('second_physician')

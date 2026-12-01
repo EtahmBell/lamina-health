@@ -3,18 +3,20 @@ import { ApiError } from '../api.ts'
 import { ProposalCard, ProposalSummary, QuestionCard, RuleEditor } from '../PilotAgent.tsx'
 import { PublicProfileView } from '../PublicPages.tsx'
 import {
-  acknowledgeCapabilityNotice, askPublicPreview, createPracticeRule, editRuleStatement, getActivation, getAgentRules, getLearningSummary,
+  acknowledgeCapabilityNotice, askPublicPreview, createPracticeRule, dismissAgentDifference, editRuleStatement, getActivation, getAgentDifferences, getAgentRules, getLearningSummary,
   getPracticeMembers, getPracticeRules, getPublicProfilePreview, getRepresentation, getRuleUsage, getTeaching, pauseAllCapabilities, publishPublicProfile,
   resolveAgentFlag, retirePracticeRule, retireRuleStatement, revisePracticeRule, savePublicProfileSettings, setCapabilityLimit, setCapabilityState,
   setRulePublishable, teachAgent, unpublishPublicProfile,
-  type ActivationReview, type AgentRulesView, type AgentRuleType, type AgreementDimension, type CapabilityState, type CapabilityView,
+  type ActivationReview, type AgentDifferences, type AgentRulesView, type AgentRuleType, type AgreementDimension, type CapabilityState, type CapabilityView,
   type LearningSummary, type PilotStatus, type PracticeRule, type Proposal, type PublicProfilePreview, type Representation, type RuleStatement, type RuleUsage,
 } from '../pilotApi.ts'
 import { AGENT_TABS, emptyRuleForm, physicianLabel, pilotErrorCopy, pilotPaths, ruleFormFrom, ruleInput, setupProgressLine, shortDoctor, TOPIC_LABELS, type AgentTab } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { useNewestAnswer } from '../newestAnswer.ts'
-import { fullDateLabel } from './dates.ts'
-import { orderByRefines } from './agentView.ts'
+import { dateLabel, fullDateLabel } from './dates.ts'
+import { differenceText, dotsLabel, groupLabel, learningSentence, learningSummary, orderByRefines, sentenceCase } from './agentView.ts'
+import { askLamina, useAskScope } from './AskLamina.tsx'
+import { setAskDraft } from './askState.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
 
 type Navigate = (path: string) => void
@@ -51,6 +53,8 @@ export function AgentPage({ status, navigate, tab }: { status: PilotStatus; navi
     }).catch(() => undefined)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useOnPilotDataChange(load)
+  // agent_mockups 14: on Your agent the one ask bar also takes rules ("teach it"); a rule is only proposed.
+  useAskScope('agent', null, physician ? 'Ask your agent, or teach it a rule…' : `Ask Lamina, or suggest a rule for ${doctor}…`)
   const voice: Voice = { physician, doctor, staffName, fullName }
   const lifecycle = summary?.lifecycle
   // The same facts for both roles: the physician decides; staff (if any) check.
@@ -81,30 +85,22 @@ export function AgentPage({ status, navigate, tab }: { status: PilotStatus; navi
 function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus; navigate: Navigate; voice: Voice; summary: LearningSummary | null }) {
   const { physician, doctor } = voice
   const [rules, setRules] = useState<AgentRulesView | null>(null)
-  const [review, setReview] = useState<ActivationReview | null>(null)
   const [teaching, setTeaching] = useState<Awaited<ReturnType<typeof getTeaching>> | null>(null)
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [differences, setDifferences] = useState<AgentDifferences | null>(null)
+  const [showWhere, setShowWhere] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('where') === '1')
   const [error, setError] = useState('')
-  const [open, setOpen] = useState<{ kind: 'proposal'; id: string } | { kind: 'question' } | null>(null)
+  // A proposal link (e.g. "Edit" on a rule proposed in the chat) opens that proposal here.
+  const [open, setOpen] = useState<{ kind: 'proposal'; id: string } | { kind: 'question' } | null>(() => {
+    const id = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('proposal')
+    return id ? { kind: 'proposal', id } : null
+  })
   const load = () => {
     getAgentRules().then(setRules).catch((err) => setError(errorText(err, 'Could not load your rules')))
-    getActivation().then(setReview).catch(() => setReview(null))
     getTeaching().then(setTeaching).catch(() => setTeaching(null))
+    if (physician) getAgentDifferences().then(setDifferences).catch(() => setDifferences(null))
   }
-  useEffect(load, [])
+  useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
   useOnPilotDataChange(load)
-  const teach = async (event: FormEvent) => {
-    event.preventDefault()
-    if (text.trim().length < 3) return
-    setBusy(true); setError('')
-    try {
-      // The existing natural-language path: the text becomes a PROPOSED rule; nothing is used until it's confirmed.
-      const proposal = await teachAgent(text.trim())
-      setText('')
-      if (physician) setOpen({ kind: 'proposal', id: proposal.id })
-    } catch (err) { setError(errorText(err, 'Could not read that.')) } finally { setBusy(false) }
-  }
   const lifecycle = summary?.lifecycle
   // What waits for the reader: today's learning question and the pending learnings (setup answers are reviewed in setup).
   const asked = teaching?.question?.proposal_id
@@ -112,54 +108,56 @@ function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus
   const pending = (teaching?.proposals ?? []).filter((proposal) => (pendingIds.has(proposal.id) || (physician && proposal.can_confirm === false && proposal.layer !== 'physician' && !proposal.setup_stage)) && proposal.id !== asked)
   const question = teaching?.question ?? null
   const setupPending = summary?.counts.setup_pending ?? 0
-  const current = review?.metrics?.current_rules
-  // One source with Details: the decisions under the current rules, and those with any difference.
-  const currentDifferences = (review?.metrics?.disagreements ?? []).filter((item) => item.current)
-  const differences = currentDifferences.length
-  const differing = new Set(currentDifferences.map((item) => item.referral_id)).size
-  const fit = current && current.decided > 0 ? { agreed: current.decided - differing, of: current.decided } : null
+  const queued = summary?.counts.queued_questions ?? 0
+  const waiting = (question ? 1 : 0) + pending.length
   const openProposal = open?.kind === 'proposal' ? (teaching?.proposals ?? []).find((item) => item.id === open.id) : null
+  const closeOpen = () => {
+    setOpen(null)
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('proposal')) window.history.replaceState(window.history.state, '', pilotPaths.agent)
+  }
+  // Teaching goes through the ask bar: the draft lands there, focused, and is only sent when the person sends it.
+  const teachDraft = (text: string) => { if (!setAskDraft(text) && text) askLamina(navigate, text, 'agent', null, false) }
+  const [context, ask] = question ? splitQuestion(question.question) : ['', '']
   return <div className="agent-v2-body">
     {physician && lifecycle?.state === 'initializing' && <p className="agent-v2-note">Finish telling your agent how you practise. {setupProgressLine(lifecycle)}.{' '}
       <a href={pilotPaths.setup(lifecycle.next_stage ?? 'review')} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup(lifecycle.next_stage ?? 'review')) }}>Continue setup →</a></p>}
-
-    <form className="agent-teach calm-in" onSubmit={(event) => void teach(event)} aria-busy={busy}>
-      <label htmlFor="agent-teach" className="calm-label">{physician ? 'Teach your agent' : `Suggest a change to ${doctor}`}</label>
-      <div className="agent-teach-row">
-        <textarea id="agent-teach" rows={2} value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} disabled={busy} aria-describedby="agent-teach-hint"
-          placeholder={physician ? 'e.g. Referrals for one mildly abnormal lab go back to the referring office for a repeat first.' : 'e.g. The office usually sends the A1c separately; could we ask for it up front?'} />
-        <button type="submit" className="calm-pill primary" disabled={busy || text.trim().length < 3}>{busy ? 'Adding…' : physician ? 'Add' : 'Send'}</button>
-      </div>
-      <p id="agent-teach-hint" className="agent-v2-hint">{physician ? 'Lamina writes it up as a rule and shows it to you before it’s used.' : `It goes to ${doctor} as a suggestion; nothing changes unless ${doctor} confirms it.`} Avoid patient names or identifiers.</p>
-    </form>
     {error && <p className="quiet-state error" role="alert">{error}</p>}
 
-    {(pending.length > 0 || question || setupPending > 0 || (summary?.counts.queued_questions ?? 0) > 0) && <section className="agent-v2-section" aria-labelledby="agent-waiting">
-      <h2 id="agent-waiting" className="calm-label">{physician ? 'Waiting for you' : `Waiting for ${doctor}`}</h2>
-      <ul className="agent-v2-rows">
-        {question && <li><button type="button" className="agent-v2-row" onClick={() => setOpen({ kind: 'question' })}>
-          <span className="agent-v2-row-text"><span className="agent-v2-row-name">{physician ? 'A question from your agent' : `A question for ${doctor}`}</span>
-            <span className="agent-v2-row-sub">{physician ? question.question : `${doctor} answers it; nothing changes until ${doctor} does.`}</span></span>
-          <span className="agent-v2-row-meta">{physician ? 'Answer ›' : 'View ›'}</span></button></li>}
-        {pending.map((proposal) => <li key={proposal.id} id={`proposal-${proposal.id}`}><button type="button" className="agent-v2-row" onClick={() => setOpen({ kind: 'proposal', id: proposal.id })}>
-          <span className="agent-v2-row-text"><span className="agent-v2-row-name">{proposal.referral_type === 'Unassigned' ? 'A suggested rule' : proposal.referral_type}</span>
-            <span className="agent-v2-row-sub">{proposal.source === 'correction_pattern' ? 'Learned from repeated corrections' : `“${proposal.source_text}”`} · not used until {physician ? 'you confirm' : `${doctor} confirms`}</span></span>
-          <span className="agent-v2-row-meta">{physician && proposal.can_confirm !== false ? 'Review ›' : 'View ›'}</span></button></li>)}
-      </ul>
+    {physician && differences && <section className="agent-learning calm-in" aria-label="How it’s learning">
+      <p className="agent-learning-sentence">{learningSentence(differences)}</p>
+      <div className="agent-learning-row">
+        {differences.decided > 0 && <div className="agent-dots" role="img" aria-label={dotsLabel(differences)}>
+          {[...differences.recent].reverse().map((row) => <span key={row.referral_id} className={row.matched ? 'matched' : 'differed'} aria-hidden="true" />)}</div>}
+        <span className="agent-learning-summary">{learningSummary(differences, differences.groups)}</span>
+        {differences.differed > 0 && <button type="button" className="agent-link" onClick={() => setShowWhere(true)}>See where</button>}
+      </div>
+    </section>}
+
+    {(waiting > 0 || queued > 0 || (physician && setupPending > 0)) && <section className="agent-waiting calm-in" aria-labelledby="agent-waiting">
+      <h2 id="agent-waiting" className="calm-label agent-waiting-label">{physician ? 'Waiting for you' : `Waiting for ${doctor}`} · {waiting}</h2>
+      {waiting > 0 && <ul className="agent-waiting-rows">
+        {question && <li className="agent-waiting-row">
+          <span className="calm-dot done" aria-hidden="true" />
+          <div className="agent-waiting-text"><p className="agent-waiting-q">{ask || context}</p>
+            <p className="agent-waiting-sub">{physician ? (ask ? context : 'A question from your agent.') : `${doctor} answers it; nothing changes until ${doctor} does.`}</p></div>
+          <button type="button" className="calm-pill primary" onClick={() => setOpen({ kind: 'question' })}>{physician ? 'Answer' : 'View'}</button></li>}
+        {pending.map((proposal) => <li key={proposal.id} id={`proposal-${proposal.id}`} className="agent-waiting-row">
+          <span className="calm-dot done" aria-hidden="true" />
+          <div className="agent-waiting-text"><p className="agent-waiting-q">{proposal.referral_type === 'Unassigned' ? 'A suggested rule' : `A suggested ${lowerFirst(proposal.referral_type)} rule`}</p>
+            <p className="agent-waiting-sub">{proposal.source === 'correction_pattern' ? 'Learned from repeated corrections' : `“${proposal.source_text}”`} · not used until {physician ? 'you confirm' : `${doctor} confirms`}</p></div>
+          <button type="button" className="calm-pill primary" onClick={() => setOpen({ kind: 'proposal', id: proposal.id })}>{physician && proposal.can_confirm !== false ? 'Review' : 'View'}</button></li>)}
+      </ul>}
       {/* Only today's question is actionable; the rest wait (one question a day). Counts come from the one summary. */}
-      {(summary?.counts.queued_questions ?? 0) > 0 && <p className="agent-v2-hint">{physician ? 'Your agent asks' : `The agent asks ${doctor}`} one question a day; {plural(summary?.counts.queued_questions ?? 0, 'more question waits', 'more questions wait')} for the coming days.</p>}
+      {queued > 0 && <p className="agent-v2-hint">{physician ? 'Your agent asks' : `The agent asks ${doctor}`} one question a day; {plural(queued, 'more question waits', 'more questions wait')} for the coming days.</p>}
       {physician && setupPending > 0 && <p className="agent-v2-hint">{plural(setupPending, 'setup answer is', 'setup answers are')} waiting in setup.{' '}
         <a href={pilotPaths.setup('review')} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup('review')) }}>Review them →</a></p>}
     </section>}
 
-    {physician && review?.metrics && <p className="agent-v2-sentence calm-in">{current && fit && fit.of > 0
-      ? <>Since your current rules, it matched you completely on {fit.agreed} of {fit.of} decisions.{differences > 0 && <> <a href={`${pilotPaths.agent}?tab=capabilities&details=triage`}
-        onClick={(event) => { event.preventDefault(); navigate(`${pilotPaths.agent}?tab=capabilities&details=triage`) }}>See the {differences === 1 ? 'difference' : `${differences} differences`}</a></>}</>
-      : review.metrics.all_time.decided > 0 ? <>No decisions under your current rules yet; {plural(review.metrics.all_time.decided, 'earlier decision is', 'earlier decisions are')} under Capabilities.</>
-      : <>It hasn’t been compared with your decisions yet. That starts once you accept, redirect or decline referrals.</>}</p>}
-
     <section className="agent-v2-section" aria-labelledby="agent-types">
-      <h2 id="agent-types" className="calm-label">{physician ? 'Referrals you take' : `Referrals ${doctor} takes`}</h2>
+      <div className="agent-types-head">
+        <h2 id="agent-types" className="calm-label">{physician ? 'Referrals you take' : `Referrals ${doctor} takes`}</h2>
+        <button type="button" className="agent-link quiet" onClick={() => teachDraft('')}>{physician ? '+ Teach it a rule' : `+ Suggest a rule to ${doctor}`}</button>
+      </div>
       {!rules ? <p className="quiet-state" role="status">Opening your rules…</p>
         : rules.types.length === 0 ? <p className="agent-v2-empty">Nothing confirmed yet, so {physician ? 'your agent' : `${doctor}’s agent`} records referrals but can’t judge fit or completeness.{physician && <>{' '}
           <a href={pilotPaths.setup()} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup()) }}>Start setup →</a></>}</p>
@@ -167,27 +165,71 @@ function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus
           <ul className="agent-v2-rows">{rules.types.map((type) => <li key={type.referral_type}>
             <a className="agent-v2-row" href={`${pilotPaths.rules}?type=${encodeURIComponent(type.referral_type)}`}
               onClick={(event) => { event.preventDefault(); navigate(`${pilotPaths.rules}?type=${encodeURIComponent(type.referral_type)}`) }}>
-              <span className="agent-v2-row-text"><span className="agent-v2-row-name">{type.referral_type}</span><span className="agent-v2-row-sub">{type.summary}</span></span>
+              <span className="agent-v2-row-text"><span className="agent-v2-row-name">{type.referral_type}</span><span className="agent-v2-row-sub">{sentenceCase(type.summary)}</span></span>
               <span className="agent-v2-row-meta">{plural(type.count, 'rule', 'rules')} ›</span>
             </a></li>)}</ul>
           <a className="agent-v2-more" href={pilotPaths.rules} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.rules) }}>All {rules.total} rules →</a>
         </>}
     </section>
 
-    {open?.kind === 'question' && question && <Dialog label="A question from your agent" onClose={() => setOpen(null)}>
-      <DialogHead title={physician ? 'A question from your agent' : `${doctor}’s agent asked ${doctor}`} onClose={() => setOpen(null)} />
-      {physician ? <QuestionCard question={question} proposal={(teaching?.proposals ?? []).find((proposal) => proposal.id === asked)} referralTypes={teaching?.referral_types ?? []} onChange={() => { setOpen(null); load() }} />
+    {showWhere && differences && <WhereItDiffered view={differences} navigate={navigate} onClose={() => setShowWhere(false)} onChanged={setDifferences}
+      onTeach={(text) => { setShowWhere(false); teachDraft(text) }} />}
+    {open?.kind === 'question' && question && <Dialog label="A question from your agent" onClose={closeOpen}>
+      <DialogHead title={physician ? 'A question from your agent' : `${doctor}’s agent asked ${doctor}`} onClose={closeOpen} />
+      {physician ? <QuestionCard question={question} proposal={(teaching?.proposals ?? []).find((proposal) => proposal.id === asked)} referralTypes={teaching?.referral_types ?? []} onChange={() => { closeOpen(); load() }} />
         : <><blockquote className="pilot-quote">“{question.question}”</blockquote>{(() => { const proposal = (teaching?.proposals ?? []).find((item) => item.id === asked); return proposal ? <ProposalSummary proposal={proposal} voice={{ physician, doctor }} /> : null })()}</>}
     </Dialog>}
-    {openProposal && <Dialog label="A suggested rule" onClose={() => setOpen(null)}>
-      <DialogHead title={openProposal.referral_type === 'Unassigned' ? 'A suggested rule' : openProposal.referral_type} sub="Not used until it’s confirmed." onClose={() => setOpen(null)} />
+    {openProposal && <Dialog label="A suggested rule" onClose={closeOpen}>
+      <DialogHead title={openProposal.referral_type === 'Unassigned' ? 'A suggested rule' : openProposal.referral_type} sub="Not used until it’s confirmed." onClose={closeOpen} />
       {physician && openProposal.can_confirm !== false
-        ? <ProposalCard proposal={openProposal} referralTypes={teaching?.referral_types ?? []} onChange={() => { setOpen(null); load() }} />
+        ? <ProposalCard proposal={openProposal} referralTypes={teaching?.referral_types ?? []} onChange={() => { closeOpen(); load() }} />
         : <><ProposalSummary proposal={openProposal} voice={{ physician, doctor }} />
           {physician && <p className="agent-v2-hint">Practice-wide: an admin physician confirms practice-wide statements. You can teach your own version instead.</p>}</>}
     </Dialog>}
     {status.role === null && null}
   </div>
+}
+
+const lowerFirst = (text: string) => /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text
+/** "You've changed … 2 times. Should I treat …?" -> [context, question] (the question is shown first, in serif). */
+export function splitQuestion(text: string): [string, string] {
+  const at = text.lastIndexOf('. ', text.length - 2)
+  return at > 0 && text.trim().endsWith('?') ? [text.slice(0, at + 1), text.slice(at + 2)] : [text, '']
+}
+
+/** agent_mockups 12: only the differences in the window, grouped; one question per group; never saves a rule. */
+function WhereItDiffered({ view, navigate, onClose, onChanged, onTeach }: {
+  view: AgentDifferences; navigate: Navigate; onClose: () => void; onChanged: (view: AgentDifferences) => void; onTeach: (draft: string) => void
+}) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const dismiss = async (signature: string) => {
+    setBusy(signature); setError('')
+    try { onChanged(await dismissAgentDifference(signature)) } catch (err) { setError(errorText(err, 'That didn’t work.')) } finally { setBusy(null) }
+  }
+  const go = (referralId: string) => { onClose(); navigate(pilotPaths.referral(referralId)) }
+  return <Dialog label="Where it differed from you" onClose={onClose}>
+    <DialogHead title="Where it differed from you" onClose={onClose} />
+    <p className="ref-dialog-text">Your agent suggested one thing and you chose another. That’s how your agent learns.</p>
+    {view.groups.length === 0 && <p className="ref-dialog-text">No differences in your recent decisions.</p>}
+    {view.groups.map((group) => <section key={group.signature} className="agent-diff-group" aria-label={groupLabel(group)}>
+      <h3 className="calm-label agent-diff-label">{groupLabel(group)}</h3>
+      <ul className="agent-diff-rows">{group.rows.map((row) => <li key={row.referral_id}>
+        <a href={pilotPaths.referral(row.referral_id)} onClick={(event) => { event.preventDefault(); go(row.referral_id) }}>{row.patient_name ?? 'Referral'}</a>
+        <span>{differenceText(group.dimension, row.agent_said, row.physician_did)}</span></li>)}</ul>
+      {group.dismissed ? <p className="agent-v2-hint">You said these were one-offs. Your agent asks again only if this happens again.</p>
+        : <div className="agent-diff-ask">
+          <p className="agent-diff-q">Is there a rule here?</p>
+          <p className="agent-diff-sub">If there’s a reason you chose differently, teach it to your agent. You’ll see the rule before it’s used.</p>
+          <div className="agent-diff-actions">
+            <button type="button" className="calm-pill primary" onClick={() => onTeach(group.draft_rule)}>Yes, teach it</button>
+            <button type="button" className="calm-pill" disabled={busy === group.signature} onClick={() => void dismiss(group.signature)}>No, these were one-offs</button>
+          </div>
+        </div>}
+    </section>)}
+    {error && <p className="quiet-state error" role="alert">{error}</p>}
+    <p className="ref-sub">Based on your last {view.decided} {view.decided === 1 ? 'decision' : 'decisions'}. When you change a rule, decisions made under the old rule stop counting, so your agent isn’t judged on rules you’ve replaced.{view.uncounted > 0 ? ' “Possible fit” referrals you declined or redirected aren’t counted.' : ''}</p>
+  </Dialog>
 }
 
 /* ================================================================== Rules */
@@ -257,7 +299,7 @@ function RulesTab({ navigate, voice }: { navigate: Navigate; voice: Voice }) {
             <div className="agent-rule-section-head"><h3>{section.label === 'Always comes to you' && !physician ? `Always goes to ${doctor}` : section.label}</h3><span>{physician ? section.hint : section.key === 'always' ? `Never decided without ${doctor}` : section.key === 'preferences' ? `How ${doctor} likes it handled` : section.hint}</span></div>
             <ul>{orderByRefines(section.rows).map(({ row, child }) => <li key={`${row.rule_id}-${row.field}-${row.index ?? 'x'}`} className={child ? 'child' : ''}>
               {child ? <span className="agent-rule-elbow" aria-hidden="true" /> : <span className="calm-dot done" aria-hidden="true" />}
-              <span className="agent-rule-text">{child && <span className="agent-rule-more">More specific</span>}{row.text}
+              <span className="agent-rule-text">{child && <span className="agent-rule-more">More specific</span>}{sentenceCase(row.text)}
                 {row.layer === 'physician' && <span className="agent-rule-tag">{physician ? 'just you' : `just ${doctor}`}</span>}</span>
               <button type="button" className="agent-rule-edit" aria-label={`${row.editable ? 'Edit' : physician ? 'View' : 'Suggest a change to'}: ${row.text}`}
                 onClick={() => setEdit({ type, row, sectionLabel: section.label })}>{row.editable ? 'Edit' : physician ? 'View' : 'Suggest'}</button>
@@ -278,7 +320,7 @@ function RulesTab({ navigate, voice }: { navigate: Navigate; voice: Voice }) {
     </div>}
     {edit && <EditRuleDialog target={edit} voice={voice} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
     {whole && <Dialog label={whole === 'new' ? 'Add a referral type' : `Edit ${whole.referral_type}`} onClose={() => setWhole(null)} wide>
-      <DialogHead title={whole === 'new' ? 'Add a referral type' : whole.referral_type} sub={whole === 'new' ? 'Saved and confirmed by you. It applies to new triage.' : `Saving makes version ${whole.version + 1}. Referrals already triaged keep the version they used.`} onClose={() => setWhole(null)} />
+      <DialogHead title={whole === 'new' ? 'Add a referral type' : whole.referral_type} sub={whole === 'new' ? 'Saved and confirmed by you. New triage uses it.' : `Saving makes version ${whole.version + 1}. Referrals already triaged keep the version they used.`} onClose={() => setWhole(null)} />
       <RuleEditor initial={whole === 'new' ? emptyRuleForm() : ruleFormFrom(whole)} onCancel={() => setWhole(null)}
         onSave={async (form) => { if (whole === 'new') await createPracticeRule(ruleInput(form)); else await revisePracticeRule(whole.id, ruleInput(form)); setWhole(null); load() }} />
     </Dialog>}
@@ -290,7 +332,9 @@ const TEXT_FIELDS = new Set(['good_fit', 'redirect', 'urgent_signals', 'preferen
 function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarget; voice: Voice; onClose: () => void; onSaved: () => void }) {
   const { type, row, sectionLabel } = target
   const { physician, doctor } = voice
-  const [text, setText] = useState(row.raw ?? row.text)
+  // Shown in sentence case; the stored text is only replaced when the person actually changes it.
+  const stored = row.raw ?? row.text
+  const [text, setText] = useState(sentenceCase(stored))
   const [value, setValue] = useState(row.value ?? '')
   const [days, setDays] = useState(row.freshness_days ? String(row.freshness_days) : '')
   const siblings = type.sections.flatMap((section) => section.rows).filter((other) => other.rule_id === row.rule_id && TEXT_FIELDS.has(other.field) && !(other.field === row.field && other.index === row.index))
@@ -312,7 +356,7 @@ function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarge
     const refines = narrows ? { field, text: rest.join('::') } : (row.refines ? {} : null)
     void run(() => editRuleStatement(row.rule_id, {
       field: row.field, index: row.index,
-      text: TEXT_FIELDS.has(row.field) || row.field === 'aliases' || row.field === 'modality_notes' ? text : null,
+      text: TEXT_FIELDS.has(row.field) || row.field === 'aliases' || row.field === 'modality_notes' ? (text === sentenceCase(stored) ? stored : text) : null,
       value: row.field === 'modality' || row.field === 'scope_policy' ? value : null,
       freshness_days: row.field === 'required' || row.field === 'helpful' ? (days.trim() ? Number(days) : null) : null,
       refines: TEXT_FIELDS.has(row.field) ? refines as never : null,
@@ -328,7 +372,7 @@ function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarge
     <DialogHead title={title} sub={<span className="calm-label">{type.referral_type} · {sectionLabel}</span>} onClose={onClose} />
     {retiring ? <>
       <p className="ref-dialog-text">{scopeRow ? <>Stop using every rule for {lowerType} referrals? New triage won’t judge them against a rule until you add one again.</>
-        : <>Retire “{row.text}”? New triage stops using it. Past triage keeps the version it used.</>} This is recorded with your name.</p>
+        : <>Retire “{sentenceCase(row.text)}”? New triage stops using it. Past triage keeps the version it used.</>} This is recorded with your name.</p>
       {error && <p className="quiet-state error" role="alert">{error}</p>}
       <div className="ref-dialog-actions"><button type="button" className="calm-pill" disabled={busy} onClick={() => setRetiring(false)}>Cancel</button>
         <button type="button" className="calm-pill primary" disabled={busy} onClick={() => void run(() => scopeRow ? retirePracticeRule(row.rule_id) : retireRuleStatement(row.rule_id, { field: row.field, index: row.index }))}>Retire</button></div>
@@ -346,9 +390,9 @@ function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarge
         {TEXT_FIELDS.has(row.field) && siblings.length > 0 && <label className="ref-field"><span>Narrows another rule (optional)</span>
           <select value={narrows} onChange={(event) => setNarrows(event.target.value)} disabled={busy}>
             <option value="">No, it stands on its own</option>
-            {siblings.map((other) => <option key={`${other.field}-${other.index}`} value={`${other.field}::${other.raw ?? other.text}`}>{other.text}</option>)}
+            {siblings.map((other) => <option key={`${other.field}-${other.index}`} value={`${other.field}::${other.raw ?? other.text}`}>{sentenceCase(other.text)}</option>)}
           </select></label>}
-      </> : <p className="agent-edit-readonly">{row.text}</p>}
+      </> : <p className="agent-edit-readonly">{sentenceCase(row.text)}</p>}
       <dl className="agent-edit-facts">
         <div><dt>Applies to</dt><dd>{type.referral_type} referrals{row.layer === 'physician' ? (physician ? ', just you' : `, just ${doctor}`) : ', the whole practice'}</dd></div>
         <div><dt>Used in</dt><dd>{usedLine}</dd></div>
@@ -358,7 +402,7 @@ function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarge
       {!physician && <>
         <label className="ref-field"><span>Suggest a change to {doctor}</span><textarea rows={2} value={suggestion} onChange={(event) => { setSuggestion(event.target.value); setSent(false) }} disabled={busy}
           placeholder="e.g. Ask for the imaging report, not just the images" /></label>
-        <p className="agent-v2-hint">It goes to {doctor} as a suggestion. Nothing changes unless {doctor} confirms it.</p>
+        <p className="agent-v2-hint">Your suggestion goes to {doctor}. Nothing changes unless {doctor} confirms it.</p>
         {sent && <p className="settings-saved" role="status">Sent to {doctor} as a suggestion.</p>}
       </>}
       {error && <p className="quiet-state error" role="alert">{error}</p>}
@@ -441,7 +485,7 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
     if (cap.practice_limit && cap.practice_limit !== 'active') return `Your practice allows this up to ${STATE_WORDS[cap.practice_limit]}.`
     const coverage = cap.eligibility.coverage
     const rule = settings ? `On unlocks after ${settings.min_shadow_days} days in shadow and ${settings.min_decided} decided referrals, for each referral type with at least ${settings.min_per_type}.` : ''
-    if ((review.notices ?? []).some((notice) => notice.capability === cap.key)) return 'It went back to shadow recently. Read what changed above and look at Details before turning it on again.'
+    if ((review.notices ?? []).some((notice) => notice.capability === cap.key)) return 'Your agent went back to shadow recently. Read what changed above and look at Details before turning it on again.'
     if (cap.eligibility.eligible) return `Ready to turn on${coverage.covered.length ? ` for ${coverage.covered.join(' and ').toLowerCase()}` : ''}.${coverage.gaps.length ? ` Not enough cases yet: ${coverage.gaps.join(', ').toLowerCase()}.` : ''}`
     const byType = metrics?.all_time.by_type ?? {}
     const progress = Object.entries(byType).filter(([, row]) => row.decided < (settings?.min_per_type ?? 0)).map(([name, row]) => `${name}: ${row.decided} of ${settings?.min_per_type}`)
@@ -453,6 +497,14 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
     void act(() => setCapabilityState(cap.key, { state }))
   }
   const detailCap = cards.find((cap) => cap.key === details) ?? null
+  // Details' tinted strip: where it stands, then what's left before On (the same words as the card).
+  const detailStatus = (cap: CapabilityView): string => {
+    if (cap.key === TRIAGE_KEY) return 'Always a suggestion in the pilot: On isn’t available yet.'
+    const covered = cap.eligibility?.coverage.covered ?? []
+    if (cap.state === 'active') return `On${covered.length && cap.eligibility?.always_available === false ? ` for ${covered.join(' and ').toLowerCase()} referrals` : ''}. Nothing is sent without a person.`
+    if (cap.eligibility?.eligible && !(review.notices ?? []).some((notice) => notice.capability === cap.key)) return `Ready to turn on${covered.length ? ` for ${covered.join(' and ').toLowerCase()} referrals` : ''}.`
+    return unlock(cap) ?? doing(cap)
+  }
   return <div className="agent-v2-body">
     {physician ? <p className="agent-caps-explainer"><strong>Off</strong>: does nothing. <strong>Shadow</strong>: works quietly so you can compare. <strong>On</strong>: does the work for real, for a person to check. On is earned per referral type once shadow shows it matches you, and you turn it on yourself. Nothing is ever sent without a person.</p>
       : <p className="agent-caps-explainer"><strong>Off</strong>: does nothing. <strong>Shadow</strong>: works quietly so {doctor} can compare. <strong>On</strong>: does the work for real, for a person to check. On is earned per referral type once shadow shows it matches {doctor}, and {doctor} turns it on. Nothing is ever sent without a person.</p>}
@@ -501,6 +553,7 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
           <option value="active">Allowed (physicians choose)</option><option value="shadow">Shadow at most</option><option value="off">Off for everyone</option></select></li>)}</ul>
     </details>}
     {detailCap && <CapabilityDetails cap={detailCap} review={review} voice={voice} busy={busy} navigate={navigate} onClose={() => setDetails(null)}
+      status={detailStatus(detailCap)}
       onResolve={(flagId, note) => act(() => resolveAgentFlag(flagId, note))} onFrequency={(frequency) => void act(() => setCapabilityState(detailCap.key, { state: 'active', confirm: true, frequency }))}
       onTurnOn={detailCap.key !== TRIAGE_KEY && detailCap.state !== 'active' && physician && (detailCap.eligibility?.eligible || detailCap.eligibility?.always_available) && detailCap.practice_limit === 'active' ? () => { setDetails(null); setConfirming(detailCap) } : null} />}
     {confirming && <Dialog label={`Turn on ${confirming.name.toLowerCase()}?`} onClose={() => setConfirming(null)}>
@@ -515,78 +568,65 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
   </div>
 }
 
-const DIMENSION_WORDS: Record<AgreementDimension, string> = { fit: 'Accept, redirect or decline', priority: 'Priority', visit_type: 'Visit type', readiness: 'What was missing' }
-const VALUE_WORDS: Record<string, string> = {
-  strong: 'accept', possible: 'a closer look', outside_scope: 'redirect', unknown: 'your judgment', accept: 'accepted', redirect: 'redirected', decline: 'declined',
-  routine: 'routine', soon: 'soon', urgent: 'urgent', in_person: 'in-person', econsult: 'eConsult', either: 'either', unspecified: 'not set',
-}
-const plain = (value: string | null) => (value ? VALUE_WORDS[value] ?? value : '—')
+const DIMENSION_WORDS: Record<AgreementDimension, string> = { fit: 'accept, redirect or decline', priority: 'priority', visit_type: 'visit type', readiness: 'what was missing' }
+const TRIAGE_WILL = 'Suggest accept, redirect or decline, a priority and a visit type for each referral, citing the rule it used.'
+const TRIAGE_WONT = 'Decide a referral, send anything, or change your rules.'
 
-function CapabilityDetails({ cap, review, voice, busy, navigate, onClose, onResolve, onFrequency, onTurnOn }: {
-  cap: CapabilityView; review: ActivationReview; voice: Voice; busy: boolean; navigate: Navigate; onClose: () => void
+/** agent_mockups 13: status and the main action first (one tinted strip), will / won't side by side, the three
+ * latest drafts, and a one-line footnote. No tables, no bullet lists. */
+function CapabilityDetails({ cap, review, voice, busy, status, navigate, onClose, onResolve, onFrequency, onTurnOn }: {
+  cap: CapabilityView; review: ActivationReview; voice: Voice; busy: boolean; status: string; navigate: Navigate; onClose: () => void
   onResolve: (flagId: string, note: string) => Promise<boolean>; onFrequency: (frequency: 'daily' | 'weekly') => void; onTurnOn: (() => void) | null
 }) {
-  const { physician } = voice
-  const [windowKey, setWindowKey] = useState<'current_rules' | 'all_time'>('current_rules')
+  const { physician, doctor } = voice
+  const [more, setMore] = useState(false)
   const metrics = review.metrics
-  const view = metrics?.[windowKey]
-  const go = (referralId: string) => { onClose(); navigate(pilotPaths.referral(referralId)) }
-  const gaps = review.capabilities.find((item) => item.key === 'auto_draft_requests')?.eligibility?.coverage.gaps ?? cap.eligibility?.coverage.gaps ?? []
   const since = review.status?.shadow_since
-  return <Dialog label={cap.name} onClose={onClose} wide>
-    <DialogHead title={cap.name} sub={`${STATE_WORDS[cap.state]}${since ? ` · in shadow since ${formatDate(since)}` : ''}${cap.eligibility?.eligible && cap.state !== 'active' ? ' · ready for you to turn on' : ''}`} onClose={onClose} />
-    {cap.key === TRIAGE_KEY && metrics && view && <>
-      <div className="agent-segmented" role="group" aria-label="Which decisions">
-        <button type="button" aria-pressed={windowKey === 'current_rules'} className={windowKey === 'current_rules' ? 'on' : ''} onClick={() => setWindowKey('current_rules')}>Since your current rules</button>
-        <button type="button" aria-pressed={windowKey === 'all_time'} className={windowKey === 'all_time' ? 'on' : ''} onClick={() => setWindowKey('all_time')}>All time</button>
-      </div>
-      <h3 className="calm-label ref-dialog-label">What it would have done</h3>
-      <ul className="agent-plain-list">{(Object.keys(DIMENSION_WORDS) as AgreementDimension[]).map((dimension) => {
-        const tally = view.dimensions[dimension]
-        return <li key={dimension}><span>{DIMENSION_WORDS[dimension]}</span><span>{tally.of ? `agreed on ${tally.agreed} of ${tally.of}${tally.percent !== null ? ` (${tally.percent}%)` : ''}` : 'nothing to compare yet'}{tally.deferred ? ` · ${tally.deferred} left to your judgment` : ''}</span></li>
-      })}
-        <li><span>Your correction vs a newer rule</span><span>{metrics.conflict_choices.keep_correction + metrics.conflict_choices.apply_rule === 0 ? 'none yet' : `kept your correction ${metrics.conflict_choices.keep_correction}, followed the rule ${metrics.conflict_choices.apply_rule}`}</span></li></ul>
-      <p className="ref-sub">{plural(view.decided, 'decided referral', 'decided referrals')} in this view. A percentage appears once there are {metrics.min_for_percent} to compare; there is no overall score.</p>
-      <h3 className="calm-label ref-dialog-label">Where you disagreed</h3>
-      {metrics.disagreements.filter((item) => windowKey === 'all_time' || item.current).length === 0 ? <p className="ref-dialog-text">Nowhere yet.</p>
-        : <ul className="agent-plain-list">{metrics.disagreements.filter((item) => windowKey === 'all_time' || item.current).slice(0, 20).map((item) => <li key={`${item.referral_id}-${item.dimension}`}>
-          <a href={pilotPaths.referral(item.referral_id)} onClick={(event) => { event.preventDefault(); go(item.referral_id) }}>{item.patient_name ?? 'Referral'} · {item.referral_type}</a>
-          <span>{DIMENSION_WORDS[item.dimension]}: it said {plain(item.agent_said)}, you {item.dimension === 'fit' ? '' : 'kept '}{plain(item.physician_did)}{item.rule ? ` · ${item.rule.referral_type} rule v${item.rule.version}` : ''}{item.learning ? ` · a learning was ${item.learning.status} from this` : ''}</span></li>)}</ul>}
-      {(metrics.possible_not_accepted ?? []).length > 0 && <>
-        <h3 className="calm-label ref-dialog-label">“A closer look” you declined or redirected</h3>
-        <p className="ref-sub">These left room for a decline, so they count as neither agreement nor disagreement.</p>
-        <ul className="agent-plain-list">{(metrics.possible_not_accepted ?? []).slice(0, 20).map((item) => <li key={`${item.referral_id}-possible`}>
-          <a href={pilotPaths.referral(item.referral_id)} onClick={(event) => { event.preventDefault(); go(item.referral_id) }}>{item.patient_name ?? 'Referral'} · {item.referral_type}</a><span>you {plain(item.physician_did)}</span></li>)}</ul>
-      </>}
-      <h3 className="calm-label ref-dialog-label">Not enough cases yet</h3>
-      <p className="ref-dialog-text">{gaps.length ? `${gaps.join(', ')} ${gaps.length === 1 ? 'has' : 'have'} fewer than ${review.settings?.min_per_type ?? 3} decisions, so ${gaps.length === 1 ? 'it stays' : 'they stay'} in shadow even if something is turned on.` : 'Every referral type you’ve decided has enough cases to compare.'}</p>
+  const triage = cap.key === TRIAGE_KEY
+  const sub = cap.state === 'shadow' && since ? `In shadow since ${formatDate(since)}` : STATE_WORDS[cap.state]
+  const will = triage ? TRIAGE_WILL : cap.will_sentence ?? cap.will.join('. ')
+  const wont = triage ? TRIAGE_WONT : cap.never_sentence ?? cap.never.join('. ')
+  const examples = cap.shadow_examples ?? []
+  const shown = more ? examples : examples.slice(0, 3)
+  const gaps = cap.eligibility?.coverage.gaps ?? (triage ? review.capabilities.find((item) => item.key === 'auto_draft_requests')?.eligibility?.coverage.gaps ?? [] : [])
+  const minPer = cap.eligibility?.coverage.min_per_type ?? review.settings?.min_per_type ?? 3
+  const current = metrics?.current_rules
+  const compared = triage && current && current.decided > 0
+    ? (Object.keys(DIMENSION_WORDS) as AgreementDimension[]).map((dimension) => { const tally = current.dimensions[dimension]; return tally.of ? `${DIMENSION_WORDS[dimension]} ${tally.agreed} of ${tally.of}` : null }).filter(Boolean).join(' · ')
+    : ''
+  const where = () => { onClose(); navigate(`${pilotPaths.agent}?where=1`) }
+  return <Dialog label={cap.name} onClose={onClose}>
+    <DialogHead title={cap.name} sub={sub} onClose={onClose} />
+    <div className="agent-details-status">
+      <p>{status}</p>
+      {onTurnOn && <button type="button" className="calm-pill primary" onClick={onTurnOn}>Turn on</button>}
+    </div>
+    <div className="agent-details-pair">
+      <div><h3 className="calm-label">{physician ? 'Your agent will' : `${doctor}’s agent will`}</h3><p>{physician ? will : will.split(voice.fullName).join(doctor)}</p></div>
+      <div><h3 className="calm-label">{physician ? 'Your agent won’t' : `${doctor}’s agent won’t`}</h3><p>{physician ? wont : wont.replace('your rules', `${doctor}’s rules`)}</p></div>
+    </div>
+    {triage && compared && <p className="agent-details-line">Under {physician ? 'your' : `${doctor}’s`} current rules it matched {physician ? 'you' : doctor} on {compared}.{physician && (metrics?.disagreements ?? []).some((item) => item.current) && <> <button type="button" className="agent-link" onClick={where}>See where it differed</button></>}</p>}
+    {triage && metrics && metrics.conflict_choices.keep_correction + metrics.conflict_choices.apply_rule > 0 && <p className="agent-details-line">When a correction and a newer rule disagreed, {physician ? 'you' : doctor} kept the correction {plural(metrics.conflict_choices.keep_correction, 'time', 'times')} and followed the rule {plural(metrics.conflict_choices.apply_rule, 'time', 'times')}.</p>}
+    {examples.length > 0 && <>
+      <div className="agent-details-listhead"><h3 className="calm-label">{cap.state === 'active' ? 'What it drafted recently' : 'What it would have drafted'}</h3>
+        {cap.state !== 'active' && <span>None were sent</span>}</div>
+      <ul className="agent-details-rows">{shown.map((example) => <li key={example.recommendation_id}>
+        <span>{example.patient_name ?? 'A referral'}<span className="agent-details-muted"> · {example.items.join(', ')}</span></span>
+        <span className="agent-details-muted">{dateLabel(example.created_at)}</span></li>)}</ul>
+      {examples.length > 3 && <button type="button" className="agent-link" onClick={() => setMore((value) => !value)}>{more ? 'Show fewer' : `Show ${examples.length - 3} more`}</button>}
     </>}
-    {cap.key !== TRIAGE_KEY && <>
-      <p className="ref-dialog-text">{cap.description}</p>
-      {(cap.shadow_examples ?? []).length > 0 && <>
-        <h3 className="calm-label ref-dialog-label">What it would have {cap.key === 'auto_draft_requests' ? 'drafted' : 'done'}, most recent</h3>
-        <ul className="agent-plain-list">{(cap.shadow_examples ?? []).map((example) => <li key={example.recommendation_id}><span>{example.patient_name ?? 'A referral'}: {example.items.join(', ')}</span>
-          <span>{formatDate(example.created_at)} · not sent</span></li>)}</ul>
-      </>}
-      {cap.will.length > 0 && <><h3 className="calm-label ref-dialog-label">What it will do</h3><ul className="ref-why">{cap.will.map((line) => <li key={line}>{line}</li>)}</ul></>}
-      {cap.never.length > 0 && <><h3 className="calm-label ref-dialog-label">What it will never do</h3><ul className="ref-why">{cap.never.map((line) => <li key={line}>{line}</li>)}</ul></>}
-      {cap.eligibility && !cap.eligibility.always_available && <>
-        <h3 className="calm-label ref-dialog-label">Not enough cases yet</h3>
-        <p className="ref-dialog-text">{cap.eligibility.coverage.gaps.length ? `${cap.eligibility.coverage.gaps.join(', ')}: fewer than ${cap.eligibility.coverage.min_per_type} decisions, so they stay in shadow even if you turn this on.` : 'Every referral type you’ve decided has enough cases.'}</p>
-        {!cap.eligibility.eligible && cap.eligibility.reasons.length > 0 && <p className="ref-sub">Not yet: {cap.eligibility.reasons.join('; ')}.</p>}
-      </>}
-      {cap.key === 'learning_questions' && cap.state === 'active' && physician && <label className="ref-field"><span>How often</span>
-        <select value={cap.config?.frequency ?? 'daily'} disabled={busy} onChange={(event) => onFrequency(event.target.value as 'daily' | 'weekly')}>
-          <option value="daily">At most one a day</option><option value="weekly">At most one a week</option></select></label>}
-      {(cap.flags ?? []).length > 0 && <>
-        <h3 className="calm-label ref-dialog-label">“This was wrong” flags</h3>
-        {(cap.flags ?? []).some((flag) => flag.blocking) && <p className="ref-sub">Resolve each flag with a short note before this can be turned back on.</p>}
-        <ul className="agent-plain-list">{(cap.flags ?? []).map((flag) => <FlagRow key={flag.id} flag={flag} busy={busy} physician={physician} onResolve={onResolve} />)}</ul>
-      </>}
-      {cap.updated_at && <p className="ref-sub">Last changed{cap.updated_by_name ? ` by ${cap.updated_by_name}` : ''} · {formatDate(cap.updated_at)}</p>}
+    {cap.key === 'learning_questions' && cap.state === 'active' && physician && <label className="ref-field"><span>How often</span>
+      <select value={cap.config?.frequency ?? 'daily'} disabled={busy} onChange={(event) => onFrequency(event.target.value as 'daily' | 'weekly')}>
+        <option value="daily">At most one a day</option><option value="weekly">At most one a week</option></select></label>}
+    {(cap.flags ?? []).length > 0 && <>
+      <h3 className="calm-label ref-dialog-label">“This was wrong” flags</h3>
+      {(cap.flags ?? []).some((flag) => flag.blocking) && <p className="ref-sub">Resolve each flag with a short note before this can be turned back on.</p>}
+      <ul className="agent-details-rows">{(cap.flags ?? []).map((flag) => <FlagRow key={flag.id} flag={flag} busy={busy} physician={physician} onResolve={onResolve} />)}</ul>
     </>}
-    <div className="ref-dialog-actions agent-details-actions"><button type="button" className="calm-pill" onClick={onClose}>Close</button>
-      {onTurnOn && <button type="button" className="calm-pill primary" onClick={onTurnOn}>Turn on</button>}</div>
+    {(gaps.length > 0 || (triage && (metrics?.possible_not_accepted ?? []).length > 0)) && <p className="ref-sub">
+      {gaps.length > 0 && `${sentenceCase(gaps.join(' and '))} ${gaps.length === 1 ? 'stays' : 'stay'} in shadow until ${gaps.length === 1 ? 'it has' : 'they have'} ${minPer} decisions${gaps.length === 1 ? '' : ' each'}. `}
+      {triage && (metrics?.possible_not_accepted ?? []).length > 0 && '“Possible fit” referrals you declined or redirected aren’t counted.'}</p>}
+    {cap.updated_at && <p className="ref-sub">Last changed{cap.updated_by_name ? ` by ${cap.updated_by_name}` : ''} · {formatDate(cap.updated_at)}</p>}
   </Dialog>
 }
 
@@ -654,7 +694,7 @@ function PublicTab({ status, voice }: { status: PilotStatus; voice: Voice }) {
     setQuestion(''); setAsking(true)
     setTurns((current) => [...current, { role: 'office', text: value }])
     try { const answer = await askPublicPreview(value); setTurns((current) => [...current, { role: 'agent', text: answer.answer }]) }
-    catch (err) { setTurns((current) => [...current, { role: 'agent', text: errorText(err, 'It couldn’t answer just now. Try again.') }]) }
+    catch (err) { setTurns((current) => [...current, { role: 'agent', text: errorText(err, 'The public agent couldn’t answer just now. Try again.') }]) }
     finally { setAsking(false) }
   }
   const firstType = types.find((type) => type.shared)?.name
@@ -699,10 +739,10 @@ function PublicTab({ status, voice }: { status: PilotStatus; voice: Voice }) {
           <p>Exactly what an office would get from what’s shared{published && !preview.unpublished_changes ? '' : ' once you publish'}. Try the questions they’d ask.</p>
         </div>
         <div className="agent-public-thread" aria-live="polite" ref={thread}>
-          {turns.length === 0 && <p className="agent-v2-hint">It answers only from the published page. When something isn’t there, it says so and gives the practice’s phone number.</p>}
+          {turns.length === 0 && <p className="agent-v2-hint">The public agent answers only from the published page. When something isn’t there, it says so and gives the practice’s phone number.</p>}
           {turns.map((turn, index) => turn.role === 'office'
             ? <p key={index} className="agent-public-q">{turn.text}</p>
-            : <p key={index} className="agent-public-a">{turn.text}</p>)}
+            : <p key={index} className="agent-public-a">{sentenceCase(turn.text)}</p>)}
           {asking && <p className="agent-v2-hint" role="status">Answering…</p>}
           <div ref={end} />
         </div>

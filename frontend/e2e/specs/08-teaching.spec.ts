@@ -5,12 +5,17 @@ test('a staff suggestion is pending for the physician', async ({ as, seed }) => 
   const doctor = seed.practice_a.physician_name
   const staffLabel = seed.practice_a.staff_label
   const staff = await as('staff')
-  // ux-agent: Train/Suggest is Overview's teach box; a pending learning is a row that opens as a pop-up.
+  // ux-agent polish (agent_mockups 14): on Your agent the ask bar takes rules; for staff it becomes a suggestion
+  // for the physician. A pending learning is a row that opens as a pop-up.
   await staff.goto('/me/agent?tab=teach')
   await expect(staff).toHaveURL(/\/me\/agent/)
-  // Staff: the short name after the page title (ux-agent).
-  await staff.getByLabel(`Suggest a change to ${shortDoctor(doctor)}`).fill('For Hyperparathyroidism referrals I need a vitamin D level.')
-  await staff.getByRole('button', { name: 'Send', exact: true }).click()
+  const bar = staff.getByRole('form', { name: 'Ask Lamina' }).getByRole('textbox')
+  await expect(bar).toHaveAttribute('placeholder', `Ask Lamina, or suggest a rule for ${shortDoctor(doctor)}…`)
+  await bar.fill('For Hyperparathyroidism referrals I need a vitamin D level.')
+  await bar.press('Enter')
+  const panel = staff.getByRole('complementary', { name: 'Conversation with Lamina' })
+  await expect(panel).toContainText(`I passed this to ${doctor} as a suggestion.`)
+  await panel.getByRole('button', { name: 'Close conversation' }).click()
   const row = staff.locator('[id^="proposal-"]', { hasText: 'vitamin D' })
   await row.getByRole('button').click()
   const card = staff.getByRole('dialog')

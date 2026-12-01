@@ -59,7 +59,7 @@ test('staff read the physician’s agent in the third person', () => {
   // ux-agent: one assistant name for staff too ("Ask Lamina…", matching the panel's title); the physician is named in its answers.
   assert.match(quiet('HomePage.tsx'), /useAskScope\('home', null, physician \? 'Ask Lamina or give it a task…' : 'Ask Lamina…'/)
   assert.match(quiet('conversation.tsx'), /Waiting for \{doctor\} to confirm\. It changes nothing until then\./)
-  assert.match(agent, /`Suggest a change to \$\{doctor\}`/)  // ux-agent: Overview's teach box, for staff
+  assert.match(agent, /`\+ Suggest a rule to \$\{doctor\}`/)  // ux-agent polish: staff suggest through the ask bar
   assert.doesNotMatch(agent, /Only the physician can teach the agent or confirm what it learned/, 'no contradictory Train intro')
 })
 

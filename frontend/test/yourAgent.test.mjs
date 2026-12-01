@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { arrangeColleagues, orderByRefines, referralWords, reviewTarget, settingsSectionFrom } from '../src/quiet/agentView.ts'
+import { arrangeColleagues, differenceText, dotsLabel, groupLabel, learningSentence, learningSummary, orderByRefines, referralWords, reviewTarget, sentenceCase, settingsSectionFrom } from '../src/quiet/agentView.ts'
 import { matchesFilter } from '../src/quiet/activity.ts'
 import { AGENT_TABS, resolveAgentTab, resolvePilotRoute, shortDoctor, withShortDoctor } from '../src/pilotState.ts'
 
@@ -105,11 +105,76 @@ test('Your agent: four tabs; old tab links resolve; one type scale (tokens only)
   assert.doesNotMatch(agentCss, /font-family: (?!var\()/, 'fonts only through tokens')
 })
 
-test('Overview: Teach your agent uses the natural-language path; nothing is used until it is confirmed', () => {
-  assert.match(pages, /const proposal = await teachAgent\(text\.trim\(\)\)/)
-  assert.match(pages, /Lamina writes it up as a rule and shows it to you before it’s used\./)
-  assert.match(pages, /See the \{differences === 1 \? 'difference' : `\$\{differences\} differences`\}/)
-  assert.match(pages, /\$\{pilotPaths\.agent\}\?tab=capabilities&details=triage/, 'the differences open Capabilities → Details')
+test('Overview: teaching goes through the ask bar; a rule is proposed, never saved without confirmation', () => {
+  const overview = pages.slice(pages.indexOf('function OverviewTab'), pages.indexOf('/* ================================================================== Rules */'))
+  // No Teach card and no direct teaching call on Overview: "+ Teach it a rule" and "Yes, teach it" only put a draft in the bar.
+  assert.doesNotMatch(overview, /teachAgent\(|agent-teach|<textarea/)
+  assert.match(overview, /const teachDraft = \(text: string\) => \{ if \(!setAskDraft\(text\) && text\) askLamina\(navigate, text, 'agent', null, false\) \}/)
+  assert.match(overview, /onTeach=\{\(text\) => \{ setShowWhere\(false\); teachDraft\(text\) \}\}/)
+  assert.match(overview, /onClick=\{\(\) => onTeach\(group\.draft_rule\)\}>Yes, teach it<\/button>/)
+  // The only request the pop-up makes is the dismissal; nothing creates or confirms a rule from it.
+  const where = overview.slice(overview.indexOf('function WhereItDiffered'))
+  assert.deepEqual([...where.matchAll(/await ([a-zA-Z]+)\(/g)].map((match) => match[1]), ['dismissAgentDifference'])
+  // The bar takes the draft but never sends it: only the person's own submit calls onAsk.
+  const bar = read('../src/quiet/AskLamina.tsx')
+  assert.match(bar, /subscribeAskDraft\(\(draft\) => \{\n    if \(draft\) setText\(draft\)/)
+  assert.equal([...bar.matchAll(/onAsk\(/g)].length, 1, 'onAsk only on submit')
+  // The bar's placeholder on Your agent, and the proposed-rule card: Confirm rule / Edit, "Not used until you confirm."
+  assert.match(pages, /useAskScope\('agent', null, physician \? 'Ask your agent, or teach it a rule…'/)
+  const conversation = read('../src/quiet/conversation.tsx')
+  assert.match(conversation, /\[physician \? 'New rule' : 'Suggested rule', rule\.referral_type, rule\.section\]\.filter\(Boolean\)\.join\(' · '\)/)
+  assert.match(conversation, /onClick=\{\(\) => void decide\(true\)\}>Confirm rule<\/button>/)
+  assert.match(conversation, />Edit<\/button>/)
+  assert.match(conversation, /Not used until you confirm\./)
+})
+
+test('How it’s learning: one sentence, the dot row with a label, one summary line, "See where"', () => {
+  const view = (decided, matched) => ({ decided, matched, differed: decided - matched, min_to_judge: 5 })
+  assert.equal(learningSentence(view(10, 8)), 'Your agent is matching you on most referrals.')
+  assert.equal(learningSentence(view(10, 6)), 'Your agent is still learning.')
+  assert.equal(learningSentence(view(3, 3)), 'Not enough decisions yet.')
+  const groups = [{ dimension: 'priority', referral_type: 'Diabetes management', count: 2 }]
+  assert.equal(learningSummary(view(10, 8), groups), '8 of your agent’s last 10 suggestions matched you · 2 differed on diabetes management priority')
+  assert.equal(learningSummary(view(10, 7), [...groups, { dimension: 'visit_type', referral_type: 'Osteoporosis', count: 1 }]),
+    '7 of your agent’s last 10 suggestions matched you · 3 differed, most on diabetes management priority')
+  assert.equal(dotsLabel(view(10, 8)), 'Your agent’s last 10 suggestions: 8 matched your decision, 2 differed')
+  assert.equal(groupLabel(groups[0]), 'Priority on diabetes management referrals · two times')
+  assert.equal(differenceText('priority', 'routine', 'soon'), 'Your agent suggested routine. You chose soon.')
+  assert.equal(differenceText('fit', 'strong', 'decline'), 'Your agent suggested accept. You declined.')
+  assert.equal(differenceText('readiness', 'nothing missing', 'asked for more: Vitamin D'), 'Your agent said nothing was missing. You asked for Vitamin D.')
+  assert.match(pages, /<div className="agent-dots" role="img" aria-label=\{dotsLabel\(differences\)\}>/)
+  assert.match(agentCss, /\.agent-dots \.matched \{ background: var\(--q-slate\); \}/)
+  assert.match(agentCss, /\.agent-dots \.differed \{ border: 2px solid var\(--q-copper\); \}/)
+  assert.match(agentCss, /\.agent-waiting-row \{[^}]*background: var\(--q-soft-tint\)/)
+  assert.match(agentCss, /--q-soft-tint: #eef1f4/)
+  // The pop-up's footnote: the window and why replaced rules stop counting.
+  assert.match(pages, /Based on your last \{view\.decided\} \{view\.decided === 1 \? 'decision' : 'decisions'\}\. When you change a rule, decisions made under the old rule stop counting, so your agent isn’t judged on rules you’ve replaced\./)
+})
+
+test('sentence case is display-only: stored rule text is never rewritten', () => {
+  assert.equal(sentenceCase('needs a TSH from the last 3 months. urgent if stridor.'), 'Needs a TSH from the last 3 months. Urgent if stridor.')
+  assert.equal(sentenceCase('eConsult for stable nodules'), 'eConsult for stable nodules')
+  assert.equal(sentenceCase('HbA1c over 9%'), 'HbA1c over 9%')
+  assert.equal(sentenceCase('cm-sized nodules. mg doses'), 'cm-sized nodules. mg doses')
+  assert.equal(sentenceCase('“nodules in pregnancy”'), '“Nodules in pregnancy”')
+  const stored = 'needs a TSH from the last 3 months'
+  sentenceCase(stored)
+  assert.equal(stored, 'needs a TSH from the last 3 months')
+  // The Edit pop-up shows sentence case but sends the stored text back unless the person changed it.
+  assert.match(pages, /const \[text, setText\] = useState\(sentenceCase\(stored\)\)/)
+  assert.match(pages, /\(text === sentenceCase\(stored\) \? stored : text\)/)
+  // Shown in sentence case: Rules rows, Referrals you take, the public agent's answers.
+  assert.match(pages, /\{sentenceCase\(row\.text\)\}/)
+  assert.match(pages, /\{sentenceCase\(type\.summary\)\}/)
+  assert.match(pages, /className="agent-public-a">\{sentenceCase\(turn\.text\)\}/)
+  assert.match(read('../src/PublicPages.tsx'), /className="public-a">\{sentenceCase\(item\.answer\.answer\)\}/)
+})
+
+test('every Your agent tab uses the same container, so the header and tabs never shift', () => {
+  assert.match(agentCss, /\.agent-v2 \{ max-width: 960px;/)
+  assert.doesNotMatch(agentCss, /\.agent-v2:has\(/, 'no tab widens the container')
+  assert.match(agentCss, /\.agent-v2-body \{ max-width: 760px;/)
+  assert.match(agentCss, /\.agent-v2-body\.agent-public \{ max-width: none; \}/)
 })
 
 test('Rules: five sections; a more specific rule sits under the one it narrows, only when the version says so', () => {

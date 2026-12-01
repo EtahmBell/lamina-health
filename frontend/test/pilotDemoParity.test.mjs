@@ -110,10 +110,12 @@ test('Patients is patient-oriented with honest filters; the referral page has it
 test('Your agent follows the mockup: header, four tabs, then Overview in order (ux-agent)', () => {
   const pages = quiet('AgentPages.tsx')
   const overview = slice(pages, 'function OverviewTab', '/* ================================================================== Rules */')
-  const order = ['className="agent-teach', 'agent-waiting', 'agent-v2-sentence', 'agent-types']
+  // agent_mockups 05: how it's learning (unboxed), waiting for you (the only tinted area), referrals you take. No Teach card.
+  const order = ['className="agent-learning', 'className="agent-waiting', 'id="agent-types"']
   const positions = order.map((marker) => overview.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
-  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'Teach, waiting, agreement, referrals you take')
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'learning, waiting, referrals you take')
+  assert.doesNotMatch(overview, /agent-teach/)
   assert.match(pages, /const TAB_LABELS: Record<AgentTab, string> = \{ overview: 'Overview', rules: 'Rules', capabilities: 'Capabilities', public: 'Public agent' \}/)
   assert.match(pages, /<h1 id="agent-title" className="agent-v2-title">\{fullName\}’s agent<\/h1>/)
   assert.doesNotMatch(pages, /AgentAvatar/)

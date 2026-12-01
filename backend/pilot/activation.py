@@ -57,6 +57,9 @@ CAPABILITIES: dict[str, dict[str, Any]] = {
         "depends_on": ["readiness", "requirements"],
         "needs_readiness": True,
         "per_type": True,
+        # Your agent → Capabilities → Details: one short sentence each ({staff} = the staff name).
+        "will_sentence": "Draft the request for {staff} when something your rules need is missing, marked “Drafted by your agent”.",
+        "never_sentence": "Send anything, contact anyone, or decide a referral.",
         "will": ["Create a draft information request in the staff queue, listing the missing required items",
                  "Mark the draft “Drafted by your agent”"],
         "never": ["Send anything — staff review, edit and send every request",
@@ -77,6 +80,8 @@ CAPABILITIES: dict[str, dict[str, Any]] = {
         "depends_on": [],
         "needs_readiness": False,
         "per_type": False,
+        "will_sentence": "Ask you one short question when your corrections repeat, at most once a day (or a week).",
+        "never_sentence": "Change a rule unless you answer yes.",
         "will": ["Ask at most one question per day (or per week) about a repeated correction"],
         "never": ["Change a rule without your answer"],
         "confirm": "Your agent will ask at most one question {frequency} about repeated corrections.",
@@ -127,6 +132,11 @@ def _tally(rows: list[dict], min_for_percent: int) -> dict:
 
 
 DIMENSIONS = ("fit", "priority", "visit_type", "readiness")
+# Your agent → Overview: how many of the physician's latest decisions under the current rules it compares.
+RECENT_WINDOW = 20
+DISMISSED_EVENT = "difference_pattern_dismissed"
+# Fewer decisions than this in the window: "Not enough decisions yet".
+MIN_TO_JUDGE = 5
 DIMENSION_LABELS = {"fit": "Fit", "priority": "Priority", "visit_type": "Visit type", "readiness": "Readiness"}
 
 
@@ -138,7 +148,7 @@ def compute_metrics(store: PilotStore, practice_id: str, owner_scope_id: str, ph
     actor = f"user:{physician_user_id}"
     signoffs = store.fetch_all(
         "SELECT * FROM referral_signoffs WHERE practice_id = ? AND actor = ? AND actor_role = 'physician' "
-        "ORDER BY created_at", (practice_id, actor))
+        "ORDER BY created_at, rowid", (practice_id, actor))
     referrals = {row["id"]: row for row in store.fetch_all(
         "SELECT id, referral_type, patient_json FROM intake_referrals WHERE practice_id = ?", (practice_id,))}
     asked_more: dict[str, list[str]] = defaultdict(list)
@@ -191,7 +201,8 @@ def compute_metrics(store: PilotStore, practice_id: str, owner_scope_id: str, ph
                       "readiness": ("missing: " + ", ".join(first_rec.get("missing_items") or [])) if first_rec.get("missing_items") else "nothing missing"}
         case = {"referral_id": rid, "referral_type": rtype, "version_id": signoff["representation_version_id"],
                 "current": bool(current_version_id) and signoff["representation_version_id"] == current_version_id,
-                "decided_at": signoff["created_at"], "verdicts": verdicts}
+                "decided_at": signoff["created_at"], "verdicts": verdicts,
+                "patient_name": json.loads(referral.get("patient_json") or "{}").get("name") if referral else None}
         cases.append(case)
         for dimension, verdict in verdicts.items():
             if verdict not in {"disagree", "possible_not_accepted"}:
@@ -219,6 +230,15 @@ def compute_metrics(store: PilotStore, practice_id: str, owner_scope_id: str, ph
     by_version: dict[str, int] = defaultdict(int)
     for row in cases:
         by_version[row["version_id"] or "none"] += 1
+    # The Overview's window: the last RECENT_WINDOW physician decisions under the current rules, newest
+    # first. A decision differs when any dimension disagrees. "Possible fit" referrals declined or
+    # redirected (with nothing else differing) aren't counted either way, so they're left out.
+    def counted(row: dict) -> bool:
+        return "disagree" in row["verdicts"].values() or row["verdicts"]["fit"] != "possible_not_accepted"
+
+    current_cases = [row for row in cases if row["current"]]
+    # Newest first by decision order (sign-offs are read in the order they were made; times can tie).
+    recent = [row for row in reversed(current_cases) if counted(row)][:RECENT_WINDOW]
     return {
         "physician_actor": actor, "min_for_percent": min_pct,
         "all_time": window(cases), "current_rules": window([row for row in cases if row["current"]]),
@@ -228,7 +248,71 @@ def compute_metrics(store: PilotStore, practice_id: str, owner_scope_id: str, ph
         "disagreements": sorted(disagreements, key=lambda item: item["decided_at"], reverse=True),
         # "possible fit" -> declined / redirected: shown on its own, never mixed with disagreements.
         "possible_not_accepted": sorted(possible_not_accepted, key=lambda item: item["decided_at"], reverse=True),
+        "recent": [{"referral_id": row["referral_id"], "patient_name": row["patient_name"], "referral_type": row["referral_type"],
+                    "decided_at": row["decided_at"], "matched": "disagree" not in row["verdicts"].values()} for row in recent],
+        "recent_uncounted": sum(1 for row in current_cases if not counted(row)),
     }
+
+
+DIFFERENCE_VALUES = {"strong": "accept", "possible": "accept", "outside_scope": "redirect", "accept": "accept",
+                     "redirect": "redirect", "decline": "decline", "routine": "routine", "soon": "soon", "urgent": "urgent",
+                     "in_person": "in-person", "econsult": "eConsult", "either": "either"}
+
+
+def _type_words(referral_type: str) -> str:
+    return referral_type[:1].lower() + referral_type[1:] if referral_type[1:2].islower() else referral_type
+
+
+def draft_rule(dimension: str, referral_type: str, agent_said: str | None, physician_did: str | None) -> str:
+    """An editable first draft of the rule a pattern might mean. Never saved: the physician edits it in
+    the ask bar, and teaching only ever PROPOSES a rule for them to confirm."""
+    words = _type_words(referral_type)
+    did = physician_did or ""
+    if dimension == "priority":
+        return f"Treat {words} referrals as {DIFFERENCE_VALUES.get(did, did)} priority when "
+    if dimension == "visit_type":
+        return f"Default {words} referrals to {DIFFERENCE_VALUES.get(did, did)} visits."
+    if dimension == "readiness":
+        if did.startswith("asked for more: "):
+            return f"Require {did.removeprefix('asked for more: ')} before review for {words} referrals."
+        if did.startswith("accepted without: "):
+            return f"{did.removeprefix('accepted without: ')} is helpful, not required, for {words} referrals."
+        return f"For {words} referrals, "
+    if did == "accept":
+        return f"I see {words} referrals when "
+    return f"{referral_type} referrals go elsewhere when "
+
+
+def differences_view(metrics: dict, dismissed: dict[str, set[str]] | None = None) -> dict:
+    """The window and its differences, grouped by (what differed, referral type), largest first."""
+    recent = metrics.get("recent") or []
+    in_window = {row["referral_id"] for row in recent}
+    groups: dict[str, dict] = {}
+    for item in metrics.get("disagreements") or []:
+        if not item.get("current") or item["referral_id"] not in in_window:
+            continue
+        signature = f"{item['dimension']}:{normalize_referral_type(item['referral_type'])}"
+        group = groups.setdefault(signature, {"signature": signature, "dimension": item["dimension"],
+                                              "referral_type": item["referral_type"], "rows": []})
+        if any(row["referral_id"] == item["referral_id"] for row in group["rows"]):
+            continue
+        group["rows"].append({"referral_id": item["referral_id"], "patient_name": item.get("patient_name"),
+                              "agent_said": item.get("agent_said"), "physician_did": item.get("physician_did"),
+                              "decided_at": item.get("decided_at")})
+    ordered = sorted(groups.values(), key=lambda group: (-len(group["rows"]), group["signature"]))
+    for group in ordered:
+        group["count"] = len(group["rows"])
+        common = max({row["physician_did"] for row in group["rows"]},
+                     key=lambda value: sum(1 for row in group["rows"] if row["physician_did"] == value))
+        sample = next(row for row in group["rows"] if row["physician_did"] == common)
+        group["draft_rule"] = draft_rule(group["dimension"], group["referral_type"], sample["agent_said"], common)
+        # Asked again only once a difference joins the pattern after the physician called these one-offs.
+        seen = (dismissed or {}).get(group["signature"], set())
+        group["dismissed"] = bool(seen) and {row["referral_id"] for row in group["rows"]} <= seen
+    matched = sum(1 for row in recent if row["matched"])
+    return {"window": RECENT_WINDOW, "decided": len(recent), "matched": matched, "differed": len(recent) - matched,
+            "recent": recent, "groups": ordered, "uncounted": metrics.get("recent_uncounted", 0),
+            "min_to_judge": MIN_TO_JUDGE}
 
 
 def _learning_links(store: PilotStore, practice_id: str) -> dict[str, dict]:
@@ -507,6 +591,7 @@ class ActivationService:
             "key": key, "name": spec["name"], "description": spec["description"], "risk": spec["risk"],
             "states": spec["states"], "state": state["state"], "practice_limit": state["limit"],
             "config": state["config"], "depends_on": spec["depends_on"], "will": spec["will"], "never": spec["never"],
+            "will_sentence": spec["will_sentence"].format(staff=staff_label), "never_sentence": spec["never_sentence"],
             "confirm_text": spec["confirm"].format(staff=staff_label, frequency="a week" if frequency == "weekly" else "a day"),
             "eligibility": eligibility, "shadow_examples": examples,
             # `blocking`: must be resolved (with a note) before this can be turned on again.
@@ -530,7 +615,7 @@ class ActivationService:
         base = {
             "available": True, "physician_view": context.role == "physician",
             "capabilities": capabilities if context.role == "physician" else [
-                {**{key: cap[key] for key in ("key", "name", "state", "will", "never", "updated_at", "updated_by_name")},
+                {**{key: cap[key] for key in ("key", "name", "state", "will", "never", "will_sentence", "never_sentence", "updated_at", "updated_by_name")},
                  "description": CAPABILITIES[cap["key"]].get("description_staff", cap["description"]).format(doctor=doctor)}
                 for cap in capabilities],
             "always_yours": ALWAYS_YOURS if context.role == "physician" else [
@@ -549,6 +634,35 @@ class ActivationService:
                 "summary": self._summary(capabilities, notices, base["status"]["line"]),
                 "open": {"questions": summary["counts"]["open_questions"] + summary["counts"]["queued_questions"],
                          "pending_learnings": summary["counts"]["pending_learnings"]}}
+
+    # ---------------------------------------------------------- where it differed
+    def differences(self, context: PracticeContext) -> dict:
+        """Your agent → Overview: the physician's last RECENT_WINDOW decisions under the current rules
+        (fewer if there aren't that many), each matched or differed, and the differences grouped by what
+        differed. Read-only, from the same comparison as Capabilities (compute_metrics)."""
+        if context.role != "physician" or not context.owner_scope_id:
+            raise PilotError("physician_only", "Only the physician sees how their agent compares with them", 403)
+        metrics = self._metrics(context.practice_id, context.owner_scope_id)
+        return differences_view(metrics, self._dismissed(context))
+
+    def dismiss_difference(self, context: PracticeContext, signature: str) -> dict:
+        """"No, these were one-offs": recorded (append-only) with the referrals it covered, so this pattern
+        isn't asked about again until a new difference joins it. Nothing about the rules changes."""
+        view = self.differences(context)
+        group = next((item for item in view["groups"] if item["signature"] == signature), None)
+        if group is None:
+            raise PilotError("not_found", "That pattern isn't in your recent decisions any more", 404)
+        self.store.append_event(DISMISSED_EVENT, actor=context.actor, practice_id=context.practice_id,
+                                owner_scope_id=context.owner_scope_id,
+                                metadata={"signature": signature, "referral_ids": [row["referral_id"] for row in group["rows"]]})
+        return self.differences(context)
+
+    def _dismissed(self, context: PracticeContext) -> dict[str, set[str]]:
+        dismissed: dict[str, set[str]] = defaultdict(set)
+        for event in self.store.events(practice_id=context.practice_id, event_type=DISMISSED_EVENT):
+            if event["owner_scope_id"] == context.owner_scope_id:
+                dismissed[event["metadata"].get("signature", "")] |= set(event["metadata"].get("referral_ids") or [])
+        return dismissed
 
     @staticmethod
     def _summary(capabilities: list[dict], notices: list[dict], line: str) -> dict:

@@ -7,6 +7,7 @@ import {
   type PublicAnswer, type PublicSnapshot, type SenderView,
 } from './pilotApi.ts'
 import { MODALITY_LABELS, pilotPaths } from './pilotState.ts'
+import { sentenceCase } from './quiet/agentView.ts'
 
 type Navigate = (path: string) => void
 
@@ -94,7 +95,7 @@ function PublicAsk({ slug, onStart, canRefer }: { slug: string; onStart: () => v
   return <section className="pilot-card public-ask">
     <div className="pilot-triage-head public-agent-head"><AgentAvatar tone="copper" /><div><p className="eyebrow">Ask about this practice</p><h2>Questions about this practice, answered from what it published</h2></div></div>
     <ul className="public-answers">{answers.map((item, index) => <li key={index}>
-      <p className="public-q">{item.question}</p><p className="public-a">{item.answer.answer}</p>
+      <p className="public-q">{item.question}</p><p className="public-a">{sentenceCase(item.answer.answer)}</p>
       {item.answer.suggest_referral && canRefer && <button className="text-button" onClick={onStart}>Start a referral →</button>}
     </li>)}</ul>
     <form className="auth-form pilot-form" onSubmit={(event) => void ask(event)}>

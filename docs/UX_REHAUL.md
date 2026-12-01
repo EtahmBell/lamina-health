@@ -796,3 +796,35 @@ Backend on Postgres 974 passed (18 new in `tests/test_your_agent.py`) · fronten
 `test/yourAgent.test.mjs`, 5 in `test/referralPage.test.mjs`) · typecheck (app and e2e harness) clean · ruff 31 (the branch baseline; the new test module joins
 the existing F811 per-file ignore for the shared fixture) · build and bundle check clean · lockfiles in sync · e2e 39/39 passed
 three runs in a row (1 worker). Every spec change and its reason: `ui-review/agent-spec-changes.txt`.
+
+## Your agent polish (agent_mockups 05, 08, 12-14)
+
+- **Overview** has no stacked cards. "How it's learning" is one unboxed serif sentence: "Your agent is matching you on
+  most referrals." (80% or more matched), "Your agent is still learning.", or "Not enough decisions yet." (fewer than 5).
+  Under it are a dot row (slate = matched, copper ring = differed, with an aria-label), one summary line ("8 of your
+  agent's last 10 suggestions matched you · 2 differed on diabetes management priority") and "See where".
+  "Waiting for you · N" is the only tinted area: one soft row per item with an Answer or Review pill. "Referrals you
+  take" has "+ Teach it a rule", which focuses the ask bar. The Teach card is gone.
+- **Teaching through the ask bar.** On Your agent the bar says "Ask your agent, or teach it a rule…". A plain statement
+  about handling referrals is read as teaching there; questions, actions and sentences naming a patient are not. It
+  uses the existing natural-language path, which only proposes. The chat shows "New rule · type · section", the rule,
+  Confirm rule and Edit, and "Not used until you confirm.". A note that couldn't be structured offers Edit only,
+  because a note is never confirmed as a rule.
+- **Where it differed from you** (`GET /api/me/practice/agent/differences`, physician only). The window is the last 20
+  physician decisions under the current rules, from the same comparison as Capabilities (`compute_metrics`). A decision
+  differs when any dimension disagrees. "Possible fit" referrals declined or redirected (with nothing else differing)
+  aren't counted. The pop-up lists only differences, grouped by what differed and the referral type. "Yes, teach it"
+  puts an editable draft rule in the ask bar (never sent, never saved). "No, these were one-offs" is recorded as a
+  `difference_pattern_dismissed` pilot event with the referrals it covered (`POST …/agent/differences/dismiss`). The
+  pattern is asked about again only when a new difference joins it. The Since current rules / All time toggle and the
+  "a closer look" list are gone.
+- **Capability details** are lighter. Status and the main action come first in one tinted strip, then "Your agent
+  will" and "Your agent won't" as one sentence each (`will_sentence` / `never_sentence`). Next come the 3 latest drafts
+  with one "None were sent" and "Show N more", then a one-line footnote. Triage Details shows raw counts under the
+  current rules and links to "See where it differed".
+- **Sentence case at display time only** (`sentenceCase` in `quiet/agentView.ts`). It applies to Rules, Referrals you
+  take, the Edit pop-up and the public agent's answers. Words like eConsult, HbA1c and TSH, and units, keep their
+  spelling. The Edit pop-up sends the stored text back unchanged unless the person changed it.
+- **One container** (960 px) for every tab; Overview, Rules and Capabilities keep a 760 px column. The header and tabs
+  no longer shift on Public agent.
+

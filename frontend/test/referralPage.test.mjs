@@ -132,8 +132,12 @@ test('one filled button, always', () => {
 
 // ------------------------------------------------------------------ Why
 
-test('"Why Lamina suggests this": one line, 2–4 plain sentences, what it relied on, technical details folded', () => {
-  const corrections = [{ id: 'c1', field: 'suggested_modality', from: 'either', to: 'in_person', agent_value: 'econsult', reason: null, actor_name: 'Dr. Avery Testwell', actor_role: 'physician', created_at: at(10) }]
+test('"Why Lamina suggests this": one line, 2–4 plain sentences, what it relied on, technical details folded', (t) => {
+  // A frozen clock (midday, local): "today" never depends on when the suite runs (it used to fail from 00:00 to 00:10).
+  const noon = new Date(2026, 5, 15, 12, 0, 0)
+  t.mock.timers.enable({ apis: ['Date'], now: noon })
+  const tenMinutesEarlier = new Date(noon.getTime() - 10 * 60_000).toISOString()
+  const corrections = [{ id: 'c1', field: 'suggested_modality', from: 'either', to: 'in_person', agent_value: 'econsult', reason: null, actor_name: 'Dr. Avery Testwell', actor_role: 'physician', created_at: tenMinutesEarlier }]
   const conflicts = [{ field: 'suggested_modality', corrected_value: 'in_person', rule_value: 'either', referral_type: 'Osteoporosis', rule_id: 'rule1', rule_version: 2,
     corrected_by_name: 'Dr. Avery Testwell', rule_by_name: 'Dr. Avery Testwell', corrected_by_you: true, rule_by_you: true }]
   const why = whyModel(detail({ corrections, correction_conflicts: conflicts }), physician)

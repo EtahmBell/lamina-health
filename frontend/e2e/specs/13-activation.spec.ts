@@ -30,18 +30,22 @@ test('the review compares recommendations with the physician’s decisions, with
   await expect(physician.locator('.agent-caps-status')).toContainText(/In shadow since .* referrals decided/)
   await triage.getByRole('button', { name: /^Details/ }).click()
   const details = physician.getByRole('dialog', { name: 'Suggest a triage for each referral' })
-  await expect(details).toContainText(/agreed on \d+ of \d+/)
-  await expect(details).toContainText('there is no overall score.')
-  await details.getByRole('button', { name: 'All time' }).click()
-  await expect(details.getByRole('button', { name: 'All time' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(details).toContainText('Priority: it said routine, you kept soon')  // values in plain words
-  await expect(details).toContainText('Not enough cases yet')  // Adrenal nodule: one decided referral
-  // "A closer look" → declined is its own list, not mixed with the disagreements.
-  const possible = details.locator('li', { hasText: 'Hart History3-E2E · Thyroid nodule' })
-  await expect(possible).toContainText('you declined')
-  // Each entry links to its referral.
-  await possible.getByRole('link').click()
-  await expect(physician).toHaveURL(/\/me\/referrals\//)
+  // agent_mockups 13 (lighter): status first, will / won't, raw counts under the current rules, a footnote. No toggle.
+  await expect(details.locator('.agent-details-status')).toContainText('Always a suggestion in the pilot')
+  await expect(details).toContainText('Your agent will')
+  await expect(details).toContainText('Your agent won’t')
+  await expect(details).toContainText(/it matched you on .*\d+ of \d+/)
+  await expect(details.getByRole('button', { name: 'All time' })).toHaveCount(0)
+  await expect(details).not.toContainText(/score|accuracy/)
+  await expect(details).toContainText(/stays? in shadow until/)  // Adrenal nodule: one decided referral
+  // "Possible fit" referrals declined or redirected are said not to count (no "a closer look" list).
+  await expect(details).toContainText('“Possible fit” referrals you declined or redirected aren’t counted.')
+  await expect(details).not.toContainText(/closer look/i)
+  await physician.keyboard.press('Escape')
+  // Overview: one sentence, the dot row (labelled), one summary line.
+  await physician.goto('/me/agent')
+  await expect(physician.locator('.agent-learning-sentence')).toHaveText(/^(Your agent is matching you on most referrals\.|Your agent is still learning\.|Not enough decisions yet\.)$/)
+  await expect(physician.locator('.agent-learning-summary')).toBeVisible()
   expect(seed.history.length).toBeGreaterThanOrEqual(10)
 })
 
@@ -55,7 +59,9 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await expect(drafting).toContainText('Ready to turn on')
   await expect(modes.getByRole('button', { name: 'Shadow' })).toHaveAttribute('aria-pressed', 'true')
   await drafting.getByRole('button', { name: /^Details/ }).click()
-  await expect(physician.getByRole('dialog', { name: DRAFTING })).toContainText('What it would have drafted, most recent')
+  await expect(physician.getByRole('dialog', { name: DRAFTING })).toContainText('What it would have drafted')
+  await expect(physician.getByRole('dialog', { name: DRAFTING })).toContainText('None were sent')
+  await expect(physician.getByRole('dialog', { name: DRAFTING }).getByRole('button', { name: 'Turn on' })).toBeVisible()
   await physician.keyboard.press('Escape')
   await modes.getByRole('button', { name: 'On' }).click()
   const confirm = physician.getByRole('dialog', { name: `Turn on ${DRAFTING.toLowerCase()}?` })

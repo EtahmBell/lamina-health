@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 import { test } from 'node:test'
 const quiet = (name) => readFileSync(new URL(`../src/quiet/${name}`, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 import {
@@ -71,7 +72,9 @@ test('run-3 follow-ups: decider wording, rule phrases, teach hint, evidence wind
   // ux-referral: what a recommendation relied on is listed in the "Why Lamina suggests this" pop-up.
   assert.match(referralSrc, /<h3 className="calm-label ref-dialog-label">What it relied on<\/h3>/)
   assert.doesNotMatch(referralSrc, /Relied on your confirmed representation/)
-  assert.match(agent, / Avoid patient names or identifiers\.<\/p>/)
+  // ux-agent polish: teaching moved to the ask bar; a proposed rule says it isn't used until confirmed (and the
+  // server never reads a message naming a referral's patient as a rule: tests/test_your_agent.py).
+  assert.match(read('../src/quiet/conversation.tsx'), /<p className="calm-rule-note">\{rule\.structured === false \? 'Kept as a note: edit it into a rule to use it\. ' : ''\}Not used until you confirm\.<\/p>/)
   assert.match(referralSrc, /requirement\.window_status === 'outside' && <p className="pilot-window-flag" role="note"><strong>Outside the window\.<\/strong> This result is older than the rule allows/)
   assert.match(referralSrc, /useState\(requirement\.evidence_date \?\? ''\)/, 'a dated proposal starts the confirm form with its date')
 })

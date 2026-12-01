@@ -7,6 +7,7 @@ import {
 import { pilotErrorCopy, pilotPaths, setReferralPrefill } from '../pilotState.ts'
 import { notifyPilotDataChanged } from '../pilotSync.ts'
 import { foldLabel, PAGE_LABELS, shortAnswer, type AskSubject, type PendingAsk } from './askState.ts'
+import { sentenceCase } from './agentView.ts'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
@@ -115,7 +116,7 @@ function AgentTurn({ turn, physician, doctor, navigate, compact, about }: { turn
       </div>}
     </>}
     {cards.length > 0 && <div className="calm-turn-actions">{cards.map((card, index) => card.kind === 'proposal'
-      ? <ProposalCard key={index} card={card} physician={physician} doctor={doctor} />
+      ? <ProposalCard key={index} card={card} physician={physician} doctor={doctor} navigate={navigate} />
       : <ActionCard key={index} card={card} navigate={navigate} compact={compact} />)}</div>}
     {compact && about && (typeof window === 'undefined' || window.location.pathname !== pilotPaths.referral(about.id)) && <a className="calm-open-link" href={pilotPaths.referral(about.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(about.id)) }}>
       Open {about.patient_name.split(/[\s,]+/)[0]}’s referral →</a>}
@@ -151,7 +152,7 @@ function ActionCard({ card, navigate, compact = false }: { card: AgentCard & { s
 }
 
 /** "Proposed change to how I represent you": the existing proposal → confirm flow. Never auto-confirmed. */
-function ProposalCard({ card, physician, doctor }: { card: AgentCard & { state?: string; state_label?: string }; physician: boolean; doctor: string }) {
+function ProposalCard({ card, physician, doctor, navigate }: { card: AgentCard & { state?: string; state_label?: string }; physician: boolean; doctor: string; navigate: Navigate }) {
   const [state, setState] = useState<'idle' | 'busy' | 'confirmed' | 'declined' | string>('idle')
   const decide = async (confirm: boolean) => {
     if (!card.proposal_id) return
@@ -162,6 +163,25 @@ function ProposalCard({ card, physician, doctor }: { card: AgentCard & { state?:
     } catch (err) { setState(errorText(err, 'That didn’t work. Open Train to review it.')) }
   }
   const resolved = RESOLVED(card) || state === 'confirmed' || state === 'declined'
+  const rule = card.rule
+  if (rule) {
+    // agent_mockups 14: the proposed rule as one card -- type · section, the rule in serif, Confirm rule / Edit.
+    const eyebrow = [physician ? 'New rule' : 'Suggested rule', rule.referral_type, rule.section].filter(Boolean).join(' · ')
+    const edit = () => { if (card.path) navigate(card.path) }
+    return <div className="calm-proposal calm-rule-card">
+      <span className="calm-eyebrow">{eyebrow}</span>
+      <p className="calm-rule-text">{sentenceCase(rule.text)}</p>
+      {resolved ? <strong className="calm-proposal-state">{state === 'confirmed' ? 'Confirmed' : state === 'declined' ? 'Not now' : card.state_label ?? 'Done'}</strong>
+        : physician ? <>
+          <div className="calm-proposal-actions">
+            {rule.structured !== false && <button type="button" className="calm-pill primary" disabled={state === 'busy'} onClick={() => void decide(true)}>Confirm rule</button>}
+            <button type="button" className={`calm-pill ${rule.structured === false ? 'primary' : ''}`} disabled={state === 'busy'} onClick={edit}>Edit</button>
+          </div>
+          <p className="calm-rule-note">{rule.structured === false ? 'Kept as a note: edit it into a rule to use it. ' : ''}Not used until you confirm.</p>
+        </> : <p className="calm-rule-note">Waiting for {doctor} to confirm. It changes nothing until then.</p>}
+      {state !== 'idle' && !['busy', 'confirmed', 'declined'].includes(state) && <p className="quiet-state error" role="alert">{state}</p>}
+    </div>
+  }
   return <div className="calm-proposal">
     <div className="calm-proposal-text">
       <span className="calm-eyebrow">{physician ? 'Proposed change to how I represent you' : `Suggested change to how the agent represents ${doctor}`}</span>

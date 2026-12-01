@@ -4,8 +4,9 @@
  * raw size appears), every colour a --q-* token. One centred column (760 px; 1060 px for the
  * Public agent tab, whose chat sits beside what it shares).
  * ====================================================================================== */
-.agent-v2 { max-width: 760px; margin: 0 auto; padding: 48px 40px 56px; box-sizing: content-box; color: var(--q-ink); font-family: var(--t-sans); }
-.agent-v2:has(.agent-public) { max-width: 1060px; }
+/* One container for every tab (agent_mockups 05-09: 960 px), so the header and tabs never shift; the
+ * Overview, Rules and Capabilities bodies keep a 760 px reading column, Public agent uses the full width. */
+.agent-v2 { max-width: 960px; margin: 0 auto; padding: 48px 40px 56px; box-sizing: content-box; color: var(--q-ink); font-family: var(--t-sans); }
 .agent-v2-head .calm-label { margin: 0; }
 .agent-v2-title { margin: 8px 0 0; font-family: var(--t-serif); font-size: var(--t-h1-size); font-weight: var(--t-h1-weight); line-height: var(--t-h1-line);
   letter-spacing: var(--t-h1-track); }
@@ -18,7 +19,8 @@
 .agent-v2-tabs a:hover { color: var(--q-ink) !important; }
 .agent-v2-tabs a.on { border-bottom-color: var(--q-ink); color: var(--q-ink) !important; font-weight: 500; }
 .agent-v2-tabs a:focus-visible { outline: 2px solid var(--q-slate); outline-offset: 2px; }
-.agent-v2-body { margin-top: 28px; }
+.agent-v2-body { max-width: 760px; margin-top: 28px; }
+.agent-v2-body.agent-public { max-width: none; }
 .agent-v2-hint { margin: 8px 0 0; color: var(--q-muted); font-size: var(--t-detail-size); line-height: var(--t-detail-line); }
 .agent-v2-note { margin: 0 0 18px; color: var(--q-body); font-size: var(--t-body-size); line-height: 1.55; }
 .agent-v2-empty { margin: 8px 0 0; color: var(--q-body); font-size: var(--t-body-size); line-height: 1.6; }
@@ -42,14 +44,6 @@
 .agent-v2-fold > summary { display: inline-flex; align-items: center; min-height: 36px; color: var(--q-slate); cursor: pointer; }
 .agent-v2-fold ul { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
 
-/* ---------------------------------------------------------------- Overview: Teach your agent */
-.agent-teach { border: 1px solid var(--q-border); border-radius: 16px; background: var(--q-surface); padding: 22px 24px; }
-.agent-teach .calm-label { display: block; margin: 0; }
-.agent-teach-row { display: flex; align-items: flex-end; gap: 10px; margin-top: 10px; }
-.agent-teach textarea { flex: 1 1 auto; min-width: 0; min-height: 52px; border: 0; outline: none; background: transparent; padding: 0; resize: none; color: var(--q-ink);
-  font-family: var(--t-serif); font-size: var(--t-chat-size); line-height: var(--t-chat-line); }
-.agent-teach:focus-within { border-color: var(--q-slate); }
-.agent-teach textarea::placeholder { color: var(--q-muted); }
 
 /* ---------------------------------------------------------------- Rules */
 .agent-search { display: flex; align-items: center; gap: 12px; border: 1px solid var(--q-border); border-radius: 12px; background: var(--q-surface); padding: 4px 16px; }
@@ -211,9 +205,7 @@
 @media (max-width: 760px) {
   .agent-v2 { padding: 22px 20px 32px; }
   .agent-v2-tabs { gap: 22px; margin-top: 20px; }
-  .agent-teach { padding: 16px 18px; }
-  .agent-teach-row { flex-direction: column; align-items: stretch; }
-  .agent-v2-row { padding: 14px 0; }
+      .agent-v2-row { padding: 14px 0; }
   .agent-rule-card-head button { padding: 14px 16px; }
   .agent-rule-section-head { padding: 12px 16px 2px; }
   .agent-rule-section li { padding: 8px 16px; }
@@ -266,8 +258,6 @@
 .agent-rule-card { scroll-margin-top: 16px; }
 
 /* round 1 (ux-agent review): a visible field, the locked On, links in pop-ups, the open/closed cue, phones */
-.agent-teach textarea { border: 1px solid var(--q-border-strong); border-radius: 10px; background: var(--q-surface-2); padding: 10px 12px; }
-.agent-teach textarea:focus-visible { outline: 2px solid var(--q-slate); outline-offset: 1px; }
 .agent-switch button:disabled:not(.on) { text-decoration: none; opacity: .55; }
 .agent-lock { width: 12px; height: 12px; margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 .calm-dialog a, .calm-dialog a:visited { color: var(--q-slate); }
@@ -288,8 +278,7 @@ body:has(.agent-public) .calm-askbar-row { display: none; }
 @media (max-width: 760px) {
   /* a 44 px target that doesn't stretch the line it sits in */
   .ns-link { min-height: 0; display: inline-block; padding: 12px 6px; margin: -12px -6px; line-height: 1.2; }
-  .agent-teach textarea { min-height: 84px; }
-}
+  }
 .agent-switch-state { display: inline-flex; align-items: center; gap: 7px; border: 0; padding: 0; color: var(--q-body); font-size: var(--t-body-size); }
 .agent-rule-section-head h3 { font-family: var(--t-sans); }
 .agent-v2-fold { border: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; }
@@ -317,3 +306,65 @@ body:has(.quiet.calm-shell) { overflow: hidden; }
     mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
   .ref-onpage a { flex: none; }
 }
+
+/* ================================================================== Your agent polish (agent_mockups 05, 12-14) */
+:root { --q-soft-tint: #eef1f4; --q-sand: #f3f1ec; --q-divider-soft: #eeeae3; }
+.agent-link { border: 0; background: transparent; padding: 0; color: var(--q-slate); font: inherit; font-size: var(--t-body-size); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.agent-link.quiet { text-decoration: none; }
+.agent-link:hover { color: var(--q-slate-hover); }
+
+/* How it's learning: an unboxed serif sentence, the dot row, one summary line. */
+.agent-learning { margin-top: 32px; }
+.agent-learning-sentence { margin: 0; font-family: var(--t-serif); font-size: var(--t-title-size); line-height: var(--t-sentence-line); color: var(--q-ink); }
+.agent-learning-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
+.agent-dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-dots span { width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; }
+.agent-dots .matched { background: var(--q-slate); }
+.agent-dots .differed { border: 2px solid var(--q-copper); }
+.agent-learning-summary { color: var(--q-muted); font-size: var(--t-body-size); }
+
+/* Waiting for you: the only tinted area; one soft row per item. */
+.agent-waiting { margin-top: 36px; }
+.agent-waiting-label { display: block; margin: 0 0 6px; color: var(--q-slate); }
+.agent-waiting-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.agent-waiting-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; border-radius: 14px; background: var(--q-soft-tint); padding: 18px 20px; }
+.agent-waiting-row .calm-dot { flex: none; }
+.agent-waiting-text { flex: 1 1 320px; min-width: 0; }
+.agent-waiting-q { margin: 0; font-family: var(--t-serif); font-size: var(--t-sentence-size); line-height: var(--t-sentence-line); color: var(--q-ink); }
+.agent-waiting-sub { margin: 3px 0 0; color: var(--q-muted); font-size: var(--t-body-size); }
+.agent-waiting-row .calm-pill { flex: none; }
+.agent-types-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+
+/* Where it differed. */
+.agent-diff-group { margin-top: 22px; }
+.agent-diff-label { display: block; margin: 0; }
+.agent-diff-rows { margin: 6px 0 0; padding: 0; list-style: none; }
+.agent-diff-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; border-bottom: 1px solid var(--q-divider-soft); padding: 12px 0; }
+.agent-diff-rows a { color: var(--q-ink); font-size: var(--t-row-size); }
+.agent-diff-rows span { color: var(--q-body); font-size: var(--t-body-size); }
+.agent-diff-ask { margin-top: 16px; border-radius: 14px; background: var(--q-sand); padding: 18px 20px; }
+.agent-diff-q { margin: 0; font-family: var(--t-serif); font-size: var(--t-sentence-size); color: var(--q-ink); }
+.agent-diff-sub { margin: 6px 0 0; color: var(--q-body); font-size: var(--t-body-size); line-height: 1.5; }
+.agent-diff-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+/* Capability details, lighter. */
+.agent-details-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-top: 18px; border-radius: 14px; background: var(--q-soft-tint); padding: 16px 18px; }
+.agent-details-status p { flex: 1 1 260px; margin: 0; font-family: var(--t-serif); font-size: var(--t-sentence-size); line-height: var(--t-sentence-line); color: var(--q-ink); }
+.agent-details-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 22px; }
+.agent-details-pair .calm-label { display: block; margin: 0; }
+.agent-details-pair p { margin: 8px 0 0; color: var(--q-ink); font-size: var(--t-row-size); line-height: 1.55; }
+.agent-details-line { margin: 18px 0 0; color: var(--q-body); font-size: var(--t-body-size); line-height: 1.55; }
+.agent-details-listhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.agent-details-listhead .calm-label { margin: 0; }
+.agent-details-listhead span, .agent-details-muted { color: var(--q-muted); font-size: var(--t-detail-size); }
+.agent-details-rows { margin: 6px 0 0; padding: 0; list-style: none; }
+.agent-details-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; border-bottom: 1px solid var(--q-divider-soft); padding: 10px 0; font-size: var(--t-row-size); }
+.agent-details-rows + .agent-link { margin-top: 8px; }
+@media (max-width: 640px) { .agent-details-pair { grid-template-columns: 1fr; } }
+
+/* The proposed rule in the chat (agent_mockups 14). */
+.calm-rule-card { display: block; border: 1px solid var(--q-border); border-radius: 14px; background: var(--q-surface); padding: 16px 18px; }
+.calm-rule-card .calm-eyebrow { display: block; }
+.calm-rule-text { margin: 8px 0 0; font-family: var(--t-serif); font-size: var(--t-chat-size); line-height: var(--t-chat-line); color: var(--q-ink); }
+.calm-rule-card .calm-proposal-actions { display: flex; gap: 8px; margin-top: 12px; }
+.calm-rule-note { margin: 10px 0 0; color: var(--q-muted); font-size: var(--t-detail-size); }

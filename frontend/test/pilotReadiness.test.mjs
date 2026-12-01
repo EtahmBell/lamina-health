@@ -17,12 +17,13 @@ const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.index
 
 test('the review speaks in raw counts and never shows a score or accuracy', () => {
   assert.doesNotMatch(capabilities, /accuracy|confident|smart|quality score/i)
-  assert.match(details, /there is no overall score\./)
-  // A percentage only when the server provides one (denominator at or above the minimum).
-  assert.match(details, /\$\{tally\.percent !== null \? ` \(\$\{tally\.percent\}%\)` : ''\}/)
-  assert.match(details, /Since your current rules/)
-  assert.match(details, /All time/)
+  // Raw counts per dimension ("priority 8 of 10"), never a score; the old "Since your current rules / All time"
+  // toggle is gone (agent_mockups 13): Details reads the current rules only.
+  assert.match(details, /`\$\{DIMENSION_WORDS\[dimension\]\} \$\{tally\.agreed\} of \$\{tally\.of\}`/)
+  assert.doesNotMatch(details, /score|accuracy|%/)
+  assert.doesNotMatch(details, /All time|Since your current rules/)
   assert.doesNotMatch(capabilities, /<table/, 'no tables on the page (ux-agent)')
+  assert.doesNotMatch(details, /<table|className="ref-why"|agent-plain-list/, 'no tables or bullet lists in Details')
 })
 
 test('turning a capability on needs an explicit confirmation that restates the change', () => {
@@ -80,16 +81,23 @@ test('lifecycle line says when the agent is partly active, for staff too', () =>
 
 /* Step 18 decisions, as they now read in Details */
 
-test('Details: what it would have done, where you disagreed (each linking to its referral), and the types without enough cases', () => {
-  assert.match(details, /What it would have done/)
-  assert.match(details, /Where you disagreed/)
-  assert.match(details, /href=\{pilotPaths\.referral\(item\.referral_id\)\}/)
-  assert.match(details, /Not enough cases yet/)
+test('Details (lighter): status and Turn on first, will / won’t, the three latest drafts, a one-line footnote', () => {
+  const order = ['agent-details-status', 'agent-details-pair', 'What it would have drafted', "'stays' : 'stay'} in shadow until"]
+  const at = order.map((marker) => details.indexOf(marker))
+  assert.ok(at.every((value, index) => value > 0 && (index === 0 || value > at[index - 1])), `order: ${at}`)
+  assert.match(details, /\{onTurnOn && <button type="button" className="calm-pill primary" onClick=\{onTurnOn\}>Turn on<\/button>\}/)
+  assert.match(details, /examples\.slice\(0, 3\)/)
+  assert.match(details, /`Show \$\{examples\.length - 3\} more`/)
+  // "None were sent" once, never on every row.
+  assert.equal(details.match(/None were sent/g)?.length, 1)
+  assert.doesNotMatch(details, /not sent/)
+  // Where it differed lives on Overview (the window of the last 20 decisions); Details links there.
+  assert.match(details, /navigate\(`\$\{pilotPaths\.agent\}\?where=1`\)/)
 })
 
-test('"possible fit" → declined or redirected is its own list, not a disagreement', () => {
-  assert.match(details, /metrics\.possible_not_accepted/)
-  assert.match(details, /These left room for a decline, so they count as neither agreement nor disagreement\./)
+test('"possible fit" referrals declined or redirected are said plainly not to count (no "a closer look" list)', () => {
+  assert.match(details, /“Possible fit” referrals you declined or redirected aren’t counted\./)
+  assert.doesNotMatch(agent, /a closer look/i)
 })
 
 test('notices the physician did not cause are acknowledged explicitly', () => {

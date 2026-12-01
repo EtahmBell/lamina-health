@@ -131,3 +131,18 @@ export function subscribeWaitingCount(listener: (value: number) => void): () => 
   waitingListeners.add(listener)
   return () => { waitingListeners.delete(listener) }
 }
+
+/* ------------------------------------------------------------------ a draft for the ask bar
+ * "+ Teach it a rule" and "Yes, teach it" put text in the ask bar (or the open panel's input) and focus it.
+ * Nothing is sent: the person edits it and sends it themselves. */
+type DraftListener = (text: string) => void
+const draftListeners = new Set<DraftListener>()
+export function setAskDraft(text: string): boolean {
+  if (draftListeners.size === 0) return false
+  draftListeners.forEach((listener) => listener(text))
+  return true
+}
+export function subscribeAskDraft(listener: DraftListener): () => void {
+  draftListeners.add(listener)
+  return () => { draftListeners.delete(listener) }
+}

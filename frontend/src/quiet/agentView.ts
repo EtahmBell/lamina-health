@@ -46,3 +46,74 @@ export function arrangeColleagues(view: NetworkView | null, query: string, sort:
   return all.length ? [{ title: null, colleagues: all }] : []
 }
 export { referralCount }
+
+/* ---------------------------------------------------------------- sentence case (display only)
+ * Rules are shown in sentence case: each sentence's first letter capitalised. A word written with a capital
+ * after its first letter (eConsult, mRNA) or a lowercase unit (cm, mg, mL) keeps its spelling. Stored rule
+ * text is never rewritten -- this runs at display time only. */
+const KEEP_LOWER = new Set(['cm', 'mm', 'mg', 'kg', 'g', 'ml', 'mcg', 'mmol', 'iu', 'ng', 'pg', 'ph', 'vs', 'e.g.', 'i.e.', 'etc.'])
+function capitalWord(word: string): string {
+  const letters = word.replace(/^[^A-Za-z]+/, '')
+  if (!letters) return word
+  const lead = (letters.match(/^[A-Za-z]+/)?.[0] ?? '').toLowerCase()
+  const token = letters.replace(/[^A-Za-z.]+$/, '').toLowerCase()
+  if (/[A-Z]/.test(letters.slice(1).replace(/[^A-Za-z]/g, '')) || KEEP_LOWER.has(lead) || KEEP_LOWER.has(token)) return word
+  const at = word.length - letters.length
+  return word.slice(0, at) + letters[0].toUpperCase() + letters.slice(1)
+}
+export function sentenceCase(text: string | null | undefined): string {
+  if (!text) return text ?? ''
+  return text.replace(/(^\s*|[.!?]\s+)(\S+)/g, (_match, lead: string, word: string) => lead + capitalWord(word))
+}
+
+/* ---------------------------------------------------------------- how it's learning */
+type DifferencesLike = { decided: number; matched: number; differed: number; min_to_judge: number }
+type GroupLike = { dimension: string; referral_type: string; count: number }
+const DIMENSION_SHORT: Record<string, string> = { priority: 'priority', visit_type: 'visit type', fit: 'accept or redirect', readiness: 'what was missing' }
+const DIMENSION_LABEL: Record<string, string> = { priority: 'Priority', visit_type: 'Visit type', fit: 'Accept, redirect or decline', readiness: 'What was missing' }
+const lowerType = (type: string) => /^[A-Z][a-z]/.test(type) ? type[0].toLowerCase() + type.slice(1) : type
+const SMALL = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+const count = (value: number) => (value < SMALL.length ? SMALL[value] : String(value))
+
+/** The unboxed serif sentence. */
+export function learningSentence(view: DifferencesLike): string {
+  if (view.decided < view.min_to_judge) return 'Not enough decisions yet.'
+  return view.matched / view.decided >= 0.8 ? 'Your agent is matching you on most referrals.' : 'Your agent is still learning.'
+}
+
+/** "8 of your agent's last 10 suggestions matched you · 2 differed on diabetes management priority" */
+export function learningSummary(view: DifferencesLike, groups: GroupLike[]): string {
+  if (view.decided === 0) return 'Nothing to compare yet: it starts once you accept, redirect or decline referrals under your current rules.'
+  const head = `${view.matched} of your agent’s last ${view.decided} ${view.decided === 1 ? 'suggestion' : 'suggestions'} matched you`
+  if (view.differed === 0) return head
+  const top = groups[0]
+  const where = top ? ` on ${lowerType(top.referral_type)} ${DIMENSION_SHORT[top.dimension] ?? top.dimension}` : ''
+  return `${head} · ${view.differed} differed${groups.length > 1 ? `, most${where}` : where}`
+}
+
+/** The dot row's label: what the dots say, for a screen reader. */
+export const dotsLabel = (view: DifferencesLike) => `Your agent’s last ${view.decided} ${view.decided === 1 ? 'suggestion' : 'suggestions'}: ${view.matched} matched your decision, ${view.differed} differed`
+
+/** "Priority on diabetes management referrals · 2 times" */
+export const groupLabel = (group: GroupLike) => `${DIMENSION_LABEL[group.dimension] ?? group.dimension} on ${lowerType(group.referral_type)} referrals · ${group.count === 1 ? 'once' : `${count(group.count)} times`}`
+
+const VALUE_WORDS: Record<string, string> = {
+  strong: 'accept', possible: 'accept', outside_scope: 'redirect', unknown: 'leave it to you', accept: 'accept', redirect: 'redirect', decline: 'decline',
+  routine: 'routine', soon: 'soon', urgent: 'urgent', in_person: 'in-person', econsult: 'eConsult', either: 'either', unspecified: 'not set',
+}
+const word = (value: string | null) => (value ? VALUE_WORDS[value] ?? value : 'nothing')
+
+/** "Your agent suggested routine. You chose soon." */
+export function differenceText(dimension: string, agentSaid: string | null, physicianDid: string | null): string {
+  if (dimension === 'readiness') {
+    const said = agentSaid === 'nothing missing' ? 'Your agent said nothing was missing.' : `Your agent said ${(agentSaid ?? '').replace(/^missing: /, '')} was missing.`
+    const did = (physicianDid ?? '').startsWith('asked for more: ') ? `You asked for ${(physicianDid ?? '').replace(/^asked for more: /, '')}.`
+      : (physicianDid ?? '').startsWith('accepted without: ') ? 'You accepted without it.' : 'You chose otherwise.'
+    return `${said} ${did}`
+  }
+  if (dimension === 'fit') {
+    const past: Record<string, string> = { accept: 'You accepted.', redirect: 'You redirected.', decline: 'You declined.' }
+    return `Your agent suggested ${word(agentSaid)}. ${past[physicianDid ?? ''] ?? `You chose ${word(physicianDid)}.`}`
+  }
+  return `Your agent suggested ${word(agentSaid)}. You chose ${word(physicianDid)}.`
+}
