@@ -6,7 +6,10 @@ import { greetingPrefix, timeAwareGreeting } from './greeting.ts'
 import { LaminaMark } from './LaminaMark.tsx'
 import { PhysicianOnboardingPage } from './Onboarding.tsx'
 import { AccessEndedPage, IdleWarning, JoinPracticePage, MfaPage, PilotSignInPage, PilotSignUpPage, PracticeTimeZone, SecuritySection, signInWithReason, useIdleSignOut } from './PilotAccess.tsx'
-import { AgentPage, MetricsPage, PublicSettingsPage } from './PilotAgent.tsx'
+import { MetricsPage } from './PilotAgent.tsx'
+import { AgentPage } from './quiet/AgentPages.tsx'
+import { initialHash } from './initialHash.ts'
+import { settingsSectionFrom } from './quiet/Settings.tsx'
 import { IntakePage, PatientPage } from './PilotIntake.tsx'
 import { NetworkPage } from './PilotNetwork.tsx'
 import { ActivityPage } from './quiet/ActivityPage.tsx'
@@ -49,7 +52,7 @@ export function PilotApp({ path, params, navigate }: { path: string; params: URL
   // public practice and sender pages that referring offices see) are simply "Lamina".
   useEffect(() => { document.title = 'Lamina' }, [])
   const gate = (section: QuietSection, page: (status: PilotStatus, reload: () => void) => ReactNode) =>
-    <PilotGate navigate={navigate} params={params}>{(status, reload) => <Shell status={status} navigate={navigate} section={section}>{page(status, reload)}</Shell>}</PilotGate>
+    <PilotGate navigate={navigate} params={params}>{(status, reload) => <Shell status={status} navigate={navigate} section={section} reload={reload}>{page(status, reload)}</Shell>}</PilotGate>
   switch (route.kind) {
     case 'redirect': return <main className="page-shell owner-gate"><p className="muted-note">Opening Lamina…</p></main>
     case 'auth': return route.page === 'sign-in' ? <PilotSignInPage navigate={navigate} params={params} /> : <PilotSignUpPage navigate={navigate} params={params} />
@@ -65,12 +68,15 @@ export function PilotApp({ path, params, navigate }: { path: string; params: URL
     case 'network': return gate(null, (status) => <NetworkPage status={status} navigate={navigate} />)
     case 'new_referral': return gate('patients', () => <NewReferralPage navigate={navigate} />)
     case 'referral': return gate('patients', (status) => <ReferralPage id={route.id} status={status} navigate={navigate} />)
-    case 'practice': return gate(null, (status, reload) => <ProfilePage status={status} reload={reload} navigate={navigate} />)
+    // ux-agent: Profile & practice, Team and Settings are ONE pop-up now; their old links open it.
+    case 'practice': return <SettingsRedirect navigate={navigate} />
     case 'agent': return gate(null, (status) => <AgentPage status={status} navigate={navigate} tab={resolveAgentTab(params.get('tab'))} />)
     case 'setup': return gate(null, (status) => <SetupPage status={status} navigate={navigate} stage={params.get('stage') ? resolveSetupStage(params.get('stage')) : null} />)
     case 'rules': return gate(null, (status) => <AgentPage status={status} navigate={navigate} tab="rules" />)
-    case 'public_settings': return gate(null, (status) => <PublicSettingsPage status={status} navigate={navigate} />)
-    case 'metrics': return gate(null, () => <MetricsPage navigate={navigate} />)
+    // ux-agent: the public physician profile is Your agent → Public agent.
+    case 'public_settings': return gate(null, (status) => <AgentPage status={status} navigate={navigate} tab="public" />)
+    // Operator data only: a Lamina operator (allow-listed) with a direct URL. Practice users go home.
+    case 'metrics': return gate(null, (status) => status.is_operator ? <MetricsPage navigate={navigate} /> : <NotForPractice navigate={navigate} />)
     case 'public_profile': return <PublicProfilePage slug={route.slug} navigate={navigate} />
     case 'public_refer': return <PublicReferralPage slug={route.slug} navigate={navigate} />
     case 'sender': return <SenderStatusPage token={route.token} />
@@ -197,8 +203,20 @@ function PendingPage({ status, navigate, reload }: { status: PilotStatus; naviga
 /* ----------------------------------------------------------------- shell */
 
 /** UX rehaul: every workspace page sits in the quiet shell (top bar + phone tab bar). */
-function Shell({ status, navigate, section, children }: { status: PilotStatus; navigate: Navigate; section: QuietSection; children: ReactNode }) {
-  return <QuietShell status={status} navigate={navigate} section={section}>{children}</QuietShell>
+function Shell({ status, navigate, section, children, reload }: { status: PilotStatus; navigate: Navigate; section: QuietSection; children: ReactNode; reload: () => void }) {
+  return <QuietShell status={status} navigate={navigate} section={section} onStatusChanged={reload}>{children}</QuietShell>
+}
+
+/** /me/practice (and its #team / #security links): Home with the Settings pop-up open at that section. */
+function SettingsRedirect({ navigate }: { navigate: Navigate }) {
+  useEffect(() => { navigate(`${pilotPaths.home}?settings=${settingsSectionFrom(window.location.hash || initialHash)}`) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <main className="page-shell owner-gate"><p className="muted-note">Opening settings…</p></main>
+}
+
+/** A practice user who follows an operator-only link: nothing is disclosed; Home opens. */
+function NotForPractice({ navigate }: { navigate: Navigate }) {
+  useEffect(() => { navigate(pilotPaths.home) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <p className="quiet-state" role="status">Opening Home…</p>
 }
 
 function NewReferralPage({ navigate }: { navigate: Navigate }) {
@@ -301,140 +319,3 @@ function NewReferralPage({ navigate }: { navigate: Navigate }) {
 /* -------------------------------------------------------------- detail */
 
 /* The referral page lives in quiet/ReferralPage.tsx (ux-referral). */
-
-/* -------------------------------------------------------------- profile */
-
-/** Profile & practice in the demo's professional-profile layout: identity hero, header
- * actions, then quiet sections. Practice edits and team management are for practice admins
- * (the creator by default; admins can add admins and step down). Clinical statements are
- * separate: they always need a physician. */
-function ProfilePage({ status, reload, navigate }: { status: PilotStatus; reload: () => void; navigate: Navigate }) {
-  const { user } = useAuth()
-  const [members, setMembers] = useState<PracticeMember[] | null>(null)
-  const [invitations, setInvitations] = useState<PracticeInvitation[]>([])
-  const [label, setLabel] = useState('')
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'staff' | 'physician'>('staff')
-  const [created, setCreated] = useState<{ link: string; email: string; role: 'staff' | 'physician'; expires_at: string } | null>(null)
-  const [deactivating, setDeactivating] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [editing, setEditing] = useState(false)
-  const physician = status.role === 'physician'
-  const admin = physician && Boolean(status.is_admin)
-  const me = accountIdentity(status, user?.email)
-  const changeAdmin = (member: PracticeMember, makeAdmin: boolean) => void setMemberAdmin(member.id, makeAdmin)
-    .then(() => { void load(); if (member.is_you) reload() })
-    .catch((err) => setError(errorText(err, makeAdmin ? 'Could not make this physician an admin.' : 'Could not remove admin rights.')))
-  const identity = status.physician_onboarding.confirmed_identity
-  const load = () => getPracticeMembers().then((result) => { setMembers(result.members); setInvitations(result.invitations) }).catch((err) => setError(errorText(err, 'Could not load the team')))
-  useEffect(() => { void load() }, [])
-  // The avatar menu links here: #security (Settings) and #team (admins).
-  useEffect(() => {
-    const target = { '#security': 'security-heading', '#team': 'team-heading' }[window.location.hash]
-    if (target) document.getElementById(target)?.scrollIntoView()
-  }, [])
-  useOnPilotDataChange(() => void load())
-  const invite = async (event: FormEvent) => {
-    event.preventDefault(); setError(''); setCreated(null)
-    if (!email.trim()) { setError('Enter the email address to invite.'); return }
-    setBusy(true)
-    try {
-      const result = await inviteMember(role, email.trim(), label.trim())
-      // Shown once, here only: the link is never stored or shown again.
-      setCreated({ link: invitationLink(window.location.origin, result.token), email: result.email, role: result.role, expires_at: result.expires_at })
-      setLabel(''); setEmail(''); void load()
-    } catch (err) { setError(errorText(err, 'Could not create the invitation.')) } finally { setBusy(false) }
-  }
-  const deactivate = async (member: PracticeMember) => {
-    setBusy(true); setError('')
-    try { const view = await deactivateMember(member.id); setMembers(view.members); setInvitations(view.invitations); setDeactivating(null) }
-    catch (err) { setError(errorText(err, 'Could not deactivate this member.')) } finally { setBusy(false) }
-  }
-  const practice = status.practice
-  const pending = invitations.filter((item) => item.state === 'pending')
-  return <main className="page-shell profile-page professional-profile-page">
-    <header className="profile-hero">
-      <span className="clinician-avatar large">{me.initials}</span>
-      <div>
-        <h1>{me.name}</h1>
-        <p className="profile-role">{physician ? (identity?.identity.primary_specialty ?? practice?.specialty ?? 'Physician') : `Staff · ${practice?.name ?? 'your practice'}`}</p>
-        <p className="profile-location">{practice?.name}{practice?.address ? ` · ${practice.address}` : ''}</p>
-      </div>
-    </header>
-    <div className="profile-header-actions">
-      {admin && !editing && <button className="button-primary" onClick={() => setEditing(true)}>Edit practice</button>}
-      {physician && <button className="text-button" onClick={() => navigate(pilotPaths.publicProfile)}>View your public physician profile →</button>}
-      <button className="text-button" onClick={() => navigate(pilotPaths.agent)}>{physician ? 'View how your agent represents the practice →' : `View how ${status.physician_name || 'the physician'}’s agent represents the practice →`}</button>
-    </div>
-    {error && <div className="error-banner" role="alert">{error}</div>}
-
-    <section className="profile-section-v2">
-      <div className="profile-section-heading"><h2>Practice</h2></div>
-      {editing && practice
-        ? <PracticeFieldsForm initial={practice} submitLabel="Save" busyLabel="Saving…" onCancel={() => setEditing(false)} onSubmit={async (fields) => { await updatePractice(fields); setEditing(false); reload() }} />
-        : practice && <dl className="pilot-facts">
-          <div><dt>Name</dt><dd>{practice.name}</dd></div>
-          <div><dt>Specialty</dt><dd>{practice.specialty ?? '—'}</dd></div>
-          <div><dt>Address</dt><dd>{practice.address ?? '—'}</dd></div>
-          <div><dt>Phone</dt><dd>{practice.phone ?? '—'}</dd></div>
-          <div><dt>Referral contact</dt><dd>{practice.contact_email ?? '—'}</dd></div>
-          <div><dt>Website</dt><dd>{practice.website ?? '—'}</dd></div>
-        </dl>}
-      <PracticeTimeZone status={status} onSettingsChanged={reload} />
-    </section>
-
-    {physician && identity && <section className="profile-section-v2">
-      <div className="profile-section-heading"><h2>Professional profile</h2></div>
-      <dl className="pilot-facts">
-        <div><dt>Name in NPPES</dt><dd>{identity.identity.display_name}</dd></div>
-        <div><dt>NPI</dt><dd>{identity.npi}</dd></div>
-        <div><dt>Confirmed</dt><dd>{formatDate(identity.confirmed_at)} · self-attested from the public NPPES record</dd></div>
-      </dl>
-    </section>}
-
-    <section className="profile-section-v2" aria-labelledby="team-heading">
-      <div className="profile-section-heading"><h2 id="team-heading">Team</h2></div>
-      {!members && !error && <p className="profile-section-empty" role="status">Loading the team…</p>}
-      {members && <div className="profile-item-list">{members.map((member) => <div className="profile-item-row pilot-member" key={member.id}>
-        <div><strong>{member.label ?? (member.role === 'physician' ? 'Physician' : 'Staff member')}</strong><p>{member.role === 'physician' ? 'Physician' : 'Staff'}{member.is_admin ? ' · admin' : ''}{member.is_you ? ' · you' : ''}</p><small>Joined {formatDate(member.joined_at)}</small></div>
-        {admin && <div className="pilot-member-actions">
-          {member.role === 'physician' && !member.is_admin && <button className="text-button" disabled={busy} onClick={() => changeAdmin(member, true)}>Make admin</button>}
-          {member.role === 'physician' && member.is_admin && members.filter((item) => item.is_admin).length > 1 && <button className="text-button" disabled={busy} onClick={() => changeAdmin(member, false)}>{member.is_you ? 'Step down as admin' : 'Remove admin'}</button>}
-          {member.can_deactivate && deactivating !== member.id && <button className="text-button danger-text" disabled={busy} onClick={() => setDeactivating(member.id)}>Deactivate…</button>}
-        </div>}
-        {deactivating === member.id && <div className="pilot-panel pilot-deactivate" role="group" aria-label={`Deactivate ${member.label ?? 'this member'}`}>
-          <p><strong>Deactivate {member.label ?? 'this member'}?</strong> Their access ends now, on every device. Their past work stays in the history under their name. To bring them back, invite them again.</p>
-          <div className="pilot-actions"><button className="button-primary" disabled={busy} onClick={() => void deactivate(member)}>{busy ? 'Deactivating…' : 'Deactivate'}</button><button className="text-button" disabled={busy} onClick={() => setDeactivating(null)}>Cancel</button></div>
-        </div>}
-      </div>)}
-      {admin && pending.map((item) => <div className="profile-item-row pilot-invitation" key={item.id}>
-        <div><strong>{item.email ?? item.label ?? 'Invitation'}</strong><p>Invited as {item.role === 'physician' ? 'a physician' : 'staff'}{item.label && item.email ? ` · ${item.label}` : ''} · pending</p><small>Expires {formatDate(item.expires_at)}{item.invited_by_name ? ` · invited by ${item.invited_by_name}` : ''}</small></div>
-        <button className="text-button" disabled={busy} onClick={() => void revokeInvitation(item.id).then(load).catch((err) => setError(errorText(err, 'Could not revoke.')))}>Revoke</button>
-      </div>)}</div>}
-      {members && admin && pending.length === 0 && members.length === 1 && <p className="profile-section-empty">It’s just you so far. Invite your staff or another physician below.</p>}
-    </section>
-
-    {!admin && <p className="profile-section-explainer">A practice admin manages the team and practice details.{physician ? ' You still confirm clinical statements and decide referrals.' : ''}</p>}
-    {admin && <section className="profile-section-v2" aria-labelledby="invite-heading">
-      <div className="profile-section-heading"><h2 id="invite-heading">Invite someone</h2></div>
-      <p className="profile-section-explainer">Staff can enter referrals, attach documents, and review triage. Physicians confirm their own professional profile, have their own agent, and decide referrals; they aren’t admins unless you make them one. Each person signs up with their own account and sets up two-step sign-in — never share a login.</p>
-      <form className="auth-form pilot-form pilot-invite" onSubmit={(event) => void invite(event)} aria-busy={busy}>
-        <fieldset className="pilot-role-choice"><legend>Invite as</legend>
-          <label className="pilot-check"><input type="radio" name="invite-role" checked={role === 'staff'} onChange={() => setRole('staff')} disabled={busy} /> Staff</label>
-          <label className="pilot-check"><input type="radio" name="invite-role" checked={role === 'physician'} onChange={() => setRole('physician')} disabled={busy} /> Physician</label>
-        </fieldset>
-        <label><span>Their email address</span><input type="email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} disabled={busy} placeholder="name@practice.org" /></label>
-        <label><span>Name or role (optional, for your reference)</span><input value={label} onChange={(event) => setLabel(event.target.value)} disabled={busy} placeholder="e.g. Maria — front desk" /></label>
-        <button className="button-primary" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create invitation'}</button>
-      </form>
-      {created && <div className="pilot-panel pilot-invite-created" role="status">
-        <p><strong>Send this link to {created.email}.</strong> Only that email address can use it, once, until {formatDate(created.expires_at)} ({INVITATION_DAYS} days). It won’t be shown again — if it’s lost, revoke it and invite again.</p>
-        <label className="pilot-link-field"><span className="sr-only">Invitation link</span><input readOnly value={created.link} onFocus={(event) => event.currentTarget.select()} /></label>
-        <div className="pilot-actions"><button className="text-button" onClick={() => void navigator.clipboard?.writeText(created.link)}>Copy link</button><button className="button-secondary" onClick={() => setCreated(null)}>Done — hide the link</button></div>
-      </div>}
-    </section>}
-
-    <SecuritySection status={status} navigate={navigate} onSettingsChanged={reload} />
-  </main>
-}

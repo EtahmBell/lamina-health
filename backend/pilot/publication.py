@@ -62,7 +62,8 @@ class PublicationService:
         referral_types = []
         modalities: set[str] = set()
         for rule in self.rules.list(context.practice_id):
-            if not rule.publishable:
+            # ux-agent: only what a physician confirmed is ever public (never an inferred-active rule).
+            if not rule.publishable or rule.operational_status != "confirmed":
                 continue
             if rule.content.modality != "unspecified":
                 modalities.add(rule.content.modality)

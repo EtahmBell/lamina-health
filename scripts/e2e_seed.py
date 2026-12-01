@@ -207,6 +207,9 @@ def reset() -> None:
                     {"label": "Front desk (E2E)", "email": "seed-staff@example.test"})
     s.call("POST", "/api/me/practice/invitations/accept", "staff", {"token": invite["token"]})
     s.call("POST", "/api/me/practice/representation/confirm", "physician")  # agent enters shadow
+    # ux-agent: a (fictional) practice phone, which the public agent gives when something isn't published.
+    s.call("PUT", "/api/me/practice", "physician", {"name": "Northfield Endocrinology (E2E)", "specialty": "Endocrinology",
+                                                    "phone": "(555) 010-0100"})
     slug = "northfield-endocrinology-e2e"
     s.call("PUT", "/api/me/practice/public-profile", "physician", {
         "slug": slug, "intro": "Fictional endocrinology practice used for automated tests (E2E).",
@@ -586,7 +589,34 @@ def intake_inbox() -> None:
     print("step intake-inbox: done")
 
 
+def rule_refines() -> None:
+    """Screens only (ux-agent): the Thyroid nodule rule gains a statement the physician confirmed as
+    narrowing another ("More specific"), through the real statement-edit API (a new rule version).
+    Idempotent."""
+    guard()
+    s = Seeder(_accounts())
+    rules = s.call("GET", "/api/me/practice/rules", "physician")
+    thyroid = next(rule for rule in rules if rule["referral_type"] == "Thyroid nodule")
+    if thyroid.get("refines"):
+        print("step rule-refines: already done")
+        return
+    judgment = list(thyroid["content"].get("judgment") or [])
+    narrower = "Even when everything else is complete (E2E)"
+    if narrower not in judgment:
+        content = thyroid["content"]
+        update = {"referral_type": "Thyroid nodule", "good_fit": content["good_fit"], "outside_scope": content["redirect"],
+                  "required": content["required"], "helpful": content["helpful"], "urgent_signals": content["urgent_signals"],
+                  "judgment": [*content["judgment"], narrower], "modality": content["modality"], "aliases": content.get("aliases", [])}
+        thyroid = s.call("PUT", f"/api/me/practice/rules/{thyroid['id']}", "physician", update)
+    index = thyroid["content"]["judgment"].index(narrower)
+    s.call("POST", f"/api/me/practice/rules/{thyroid['id']}/statements/edit", "physician",
+           {"field": "judgment", "index": index, "text": narrower,
+            "refines": {"field": "judgment", "text": thyroid["content"]["judgment"][0]}})
+    print("step rule-refines: done")
+
+
 SEEDER_STEPS = {
+    "rule-refines": lambda: rule_refines(),
     "intake-scenarios": lambda: intake_scenarios(),
     "intake-inbox": lambda: intake_inbox(),
     "shadow-second-physician": lambda: shadow_second(),

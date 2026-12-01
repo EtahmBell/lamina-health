@@ -7,7 +7,8 @@ import { pilotPaths, resolvePilotRoute } from '../src/pilotState.ts'
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const pilot = source('Pilot.tsx')
 const parts = source('quiet/referralParts.tsx')
-const agent = source('PilotAgent.tsx')
+// ux-agent: Your agent's tabs are in quiet/AgentPages.tsx; the shared cards stay in PilotAgent.tsx.
+const agent = source('PilotAgent.tsx') + '\n' + source('quiet/AgentPages.tsx')
 const publicPages = source('PublicPages.tsx')
 const api = source('pilotApi.ts')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
@@ -68,8 +69,8 @@ test('teaching shows the interpretation and offers confirm, edit, reject, and cl
   assert.ok(agent.includes(String.raw`.replace(/\bin_person\b/g, 'in-person')`), 'in_person is humanized')
   assert.ok(!/[\u0000-\u0008]/.test(agent), 'no control characters in the source')
   // Staff see the physician's question as an attributed quote, not addressed to them.
-  assert.match(agent, /’s agent asked \{doctor\}:/)
-  const question = slice(agent, 'export function QuestionCard', 'export function AgentPage')
+  assert.match(agent, /`\$\{doctor\}’s agent asked \$\{doctor\}`/)
+  const question = slice(agent, 'export function QuestionCard', 'export function RuleEditor')
   for (const label of ['Yes', 'Edit', 'Not always / Depends', 'Ignore', 'at most one question like this a day']) assert.ok(question.includes(label), label)
 })
 
@@ -105,10 +106,13 @@ test('signup passes the confirmation redirect to Supabase', () => {
 })
 
 test('publishing includes on-screen public-page edits and rule toggles keep them', () => {
-  const settings = slice(agent, 'export function PublicSettingsPage', '/* ----------------------------------------------------------------- metrics')
+  // ux-agent: Your agent → Public agent (the public physician profile moved here).
+  const settings = slice(agent, 'function PublicTab', 'export type')
   assert.match(settings, /const saveThenPublish = async \(\) => \{ if \(unsaved\) await saveSettings\(\); return publishPublicProfile\(\) \}/)
   assert.match(settings, /onClick=\{\(\) => void run\(saveThenPublish\)\}/)
-  assert.match(settings, /setRulePublishable\(rule\.id, event\.target\.checked\), true\)/)
+  assert.match(settings, /for \(const rule of type\.rules\) await setRulePublishable\(rule\.id, event\.target\.checked\) \}, true\)/)
+  // "Talk to it as a referring office" uses the public agent's own answer over what's shared.
+  assert.match(settings, /const answer = await askPublicPreview\(value\)/)
   assert.match(settings, /Unsaved changes/)
 })
 

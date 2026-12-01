@@ -110,3 +110,10 @@ export async function openReferral(page: Page, id: string): Promise<void> {
   await page.goto(referralPath(id))
   await expect(nextStep(page)).toBeVisible()
 }
+
+/** ux-agent: staff screens name the physician in full once, then "Dr. Testwell" (same rule as pilotState.shortDoctor). */
+export function shortDoctor(name: string): string {
+  const words = name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const family = [...words].reverse().find((word) => /^[A-Za-z][A-Za-z'’-]+$/.test(word) && !/^(md|do|np|pa|phd|dr\.?|e2e|synthetic)$/i.test(word))
+  return family && words.length >= 2 && /^dr\.?$/i.test(words[0]) ? `Dr. ${family}` : name
+}

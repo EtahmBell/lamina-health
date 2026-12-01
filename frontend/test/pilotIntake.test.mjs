@@ -9,8 +9,8 @@ import {
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const intake = source('PilotIntake.tsx')
 const pilot = source('Pilot.tsx')
-const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
-const agent = source('PilotAgent.tsx')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx', 'quiet/NextStep.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
+const agent = source('PilotAgent.tsx') + String.fromCharCode(10) + source('quiet/AgentPages.tsx')  // ux-agent
 
 test('intake and patient pages have their own routes', () => {
   assert.deepEqual(resolvePilotRoute('/me/intake'), { kind: 'intake' })
@@ -71,7 +71,7 @@ test('run-3 follow-ups: decider wording, rule phrases, teach hint, evidence wind
   // ux-referral: what a recommendation relied on is listed in the "Why Lamina suggests this" pop-up.
   assert.match(referralSrc, /<h3 className="calm-label ref-dialog-label">What it relied on<\/h3>/)
   assert.doesNotMatch(referralSrc, /Relied on your confirmed representation/)
-  assert.match(agent, />Avoid patient names or identifiers\.<\/p>/)
+  assert.match(agent, / Avoid patient names or identifiers\.<\/p>/)
   assert.match(referralSrc, /requirement\.window_status === 'outside' && <p className="pilot-window-flag" role="note"><strong>Outside the window\.<\/strong> This result is older than the rule allows/)
   assert.match(referralSrc, /useState\(requirement\.evidence_date \?\? ''\)/, 'a dated proposal starts the confirm form with its date')
 })

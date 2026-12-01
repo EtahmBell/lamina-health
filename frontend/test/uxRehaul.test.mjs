@@ -41,7 +41,8 @@ test('shell: three destinations, a Home badge read without side effects, and the
   assert.match(shell, /aria-label=\{`\$\{count\} waiting on you`\}/)
   assert.match(shell, /const count = item\.id === 'home' && !current && waiting \? waiting : 0/, 'the badge is on Home, where everything waiting now lives')
   assert.match(shell, /countRead\.read\('home:counts', getHomeCounts,/)
-  assert.match(shell, /\{ label: 'Received documents \(Intake\)', path: pilotPaths\.intake \}/, 'Intake stays one click away (avatar menu)')
+  // ux-agent: Received documents left the menu; Activity's Documents filter (and staff's Home tasks) reach Intake.
+  assert.match(quiet('ActivityPage.tsx'), /\{filter === 'documents' && <p className="calm-documents-note">[^\n]*<QuietLink to=\{pilotPaths\.intake\}/, 'Intake stays one click away (Activity)')
   assert.match(shell, /aria-haspopup="menu" aria-expanded=\{open\}/)
   assert.match(shell, /if \(event\.key === 'Escape'\) \{ setOpen\(false\); button\.current\?\.focus\(\) \}/)
   // No sidebar any more.
@@ -84,7 +85,9 @@ test('Patients search is a plain filter; questions go through the ask bar', () =
 
 test('Home: the narrative comes from the list it shows; Later sets a row aside for this visit and keeps it listed', () => {
   assert.match(home, /const story = narrativeOf\(calm, voice\)/)
-  assert.match(home, /\{calm\.setAside\} set aside for later/)
+  // ux-agent: "Also waiting" stays on one line: two phrases, then "N more" (set-aside rows included) in See all.
+  assert.match(home, /const alsoShown = calm\.also\.slice\(0, phone \? 1 : 2\)/)
+  assert.match(home, /\+ calm\.setAside/)
   assert.match(quiet('SeeAll.tsx'), /\{aside \? 'Bring back' : 'Later'\}/, 'set-aside rows stay in See all')
   assert.doesNotMatch(home, /localStorage|sessionStorage/, 'nothing about patients is stored in the browser')
 })

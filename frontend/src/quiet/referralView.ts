@@ -93,7 +93,13 @@ export type NextStepModel = {
   stage: string; dot: Dot; question: string
   /** "Lamina suggests **accept**: routine priority, in-person visit." -- `strong` is the bold word. */
   suggestion: { lead: string; strong?: string; rest?: string } | null
-  why: boolean; settle: SettleLine | null; actions: NextAction[]; footnote: string | null; then: string | null
+  /** ux-agent: the card's ONE line under the question ("Lamina: accept · routine · in-person."). */
+  line?: string
+  /** A person's correction to Lamina's suggestion, on its own quiet line ("Corrected to in-person."). */
+  note?: string | null
+  why: boolean; settle: SettleLine | null; actions: NextAction[]
+  /** Not shown on the card (ux-agent): what happens and what doesn't, said in the pop-ups and confirmations. */
+  footnote: string | null; then: string | null
 }
 
 const MODALITY_WORDS: Record<Modality, string> = { in_person: 'in-person visit', econsult: 'eConsult', either: 'in-person or eConsult', unspecified: 'visit type not set' }
@@ -116,6 +122,7 @@ export const officeOf = (detail: Pick<ReferralDetail, 'referral'>) => {
   return /^dr\.?$/i.test(words[0] ?? '') && last ? `Dr. ${last}’s office` : (detail.referral.sender.practice || 'the referring office')
 }
 const lowerType = (type: string) => type.charAt(0).toLowerCase() + type.slice(1)
+const capitalFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** The settle line: a correction and a newer rule disagree (one line; the choice opens as a pop-up). */
 export function settleLine(conflicts: CorrectionConflict[] | undefined, reader: Reader): SettleLine | null {
@@ -123,11 +130,13 @@ export function settleLine(conflicts: CorrectionConflict[] | undefined, reader: 
   if (!conflict) return null
   const field = fieldWord(conflict.field)
   const more = (conflicts?.length ?? 0) > 1 ? ` (and ${conflicts!.length - 1} more)` : ''
+  const Field = field.charAt(0).toUpperCase() + field.slice(1)
   if (!reader.physician) {
-    return { full: `A correction and a newer rule disagree on the ${field}${more}.`, slim: `${reader.doctor} is settling the ${field}.`, canResolve: false }
+    return { full: `${Field}: a correction and a newer rule disagree${more}.`, slim: `${reader.doctor} is settling the ${field}.`, canResolve: false }
   }
-  // One line: what to settle; who said what is in the pop-up.
-  return { full: `One thing to settle first: the ${field}${more}.`, slim: `Settle the ${field} first.`, canResolve: conflict.can_resolve !== false }
+  // One line (ux-agent): what differs; who said what, and the choice, are in the Settle pop-up.
+  const rule = conflict.rule_by_you === false ? 'the newer rule' : 'your newer rule'
+  return { full: `${Field} differs from ${rule}${more}.`, slim: `Settle the ${field} first.`, canResolve: conflict.can_resolve !== false }
 }
 
 function suggestionOf(detail: ReferralDetail, reader: Reader): NextStepModel['suggestion'] {
@@ -179,6 +188,24 @@ export function paperworkTask(detail: ReferralDetail, reader: Reader): Task | nu
     return { question: 'Which of the referral types is this?', suggestion: { lead: `Submitted as “${referral.submitted_referral_type ?? referral.referral_type}”. Confirming it lets Lamina use the right rule.` },
       actions: [{ id: 'type', label: 'Confirm referral type', primary: true }], footnote: 'The original wording is kept.', then: 'Then: Lamina re-checks the referral against that rule.' }
   }
+  if (partial) {
+    // ux-agent (mockup 03): a partial reply opens first; Mark complete and Ask again sit side by side.
+    const notIn = missing.filter((item) => !reported.some((r) => r.label === item))
+    const lead = notIn.length ? `${capitalFirst(itemsText(notIn))} ${notIn.length === 1 ? 'is' : 'are'} still missing.`
+      : reported.length ? `${capitalFirst(itemsText(reported.map((item) => item.label)))} came in, not verified yet.` : 'The reply came in.'
+    return {
+      question: `Check the reply from ${office}`,
+      suggestion: { lead },
+      actions: [
+        { id: 'open_reply', label: 'Open the reply', primary: true },
+        { id: 'mark_complete', label: 'Mark complete', primary: false },
+        ...(can(actions, 'request_information') ? [{ id: 'ask_again' as const, label: 'Ask again', primary: false }] : []),
+        // What came in still needs a person to check it: Verify stays one click away.
+        ...(can(actions, 'verify_item') ? reported.map((item): NextAction => ({ id: `verify:${item.key}`, label: `Verify ${item.label}`, primary: false })) : []),
+      ],
+      footnote: askAgainNote, then: decides,
+    }
+  }
   if (reported.length > 0 && can(actions, 'verify_item')) {
     return {
       question: `Check the reply from ${office}`,
@@ -189,19 +216,6 @@ export function paperworkTask(detail: ReferralDetail, reader: Reader): Task | nu
         ...(partial && can(actions, 'request_information') && missing.filter((item) => !reported.some((r) => r.label === item)).length ? [{ id: 'ask_again' as const, label: 'Ask again', primary: false }] : []),
       ],
       footnote: 'Verifying records that you checked it. Nothing is sent.', then: decides,
-    }
-  }
-  if (partial) {
-    const still = missing.length ? `, but ${itemsText(missing)} ${missing.length === 1 ? 'is' : 'are'} still missing` : ''
-    return {
-      question: `Check the reply from ${office}`,
-      suggestion: { lead: `The reply came in${still}.` },
-      actions: [
-        { id: 'mark_complete', label: 'Mark complete', primary: true },
-        ...(can(actions, 'request_information') ? [{ id: 'ask_again' as const, label: 'Ask again', primary: false }] : []),
-        { id: 'open_reply', label: 'Open the reply', primary: false },
-      ],
-      footnote: askAgainNote, then: decides,
     }
   }
   if (draft) {
@@ -243,24 +257,56 @@ export function paperworkTask(detail: ReferralDetail, reader: Reader): Task | nu
   return null
 }
 
-/** The one Next step for this reader. */
+/** The one Next step for this reader, with the card's one line (ux-agent). */
 export function nextStepModel(detail: ReferralDetail, reader: Reader): NextStepModel {
+  const model = nextStepBase(detail, reader)
+  return { ...model, line: cardLine(detail, model), note: correctionNote(detail, model) }
+}
+
+const LINE_VERB: Record<string, string> = { strong: 'accept', possible: 'a closer look', outside_scope: 'redirect' }
+const LINE_MODALITY: Record<Modality, string> = { in_person: 'in-person', econsult: 'eConsult', either: 'in-person or eConsult', unspecified: 'visit type not set' }
+
+/** "Lamina: accept · routine · in-person." for a decision; otherwise the task's own short sentence. */
+export function cardLine(detail: ReferralDetail, model: NextStepModel): string {
+  const triage = detail.effective_triage
+  // What LAMINA suggested (its recommendation), never a person's correction presented as Lamina's.
+  const own = detail.recommendation
+  const decision = model.actions[0]?.id === 'accept'
+  if (decision && triage && own && LINE_VERB[own.fit] && triage.next_step !== 'confirm_referral_type') {
+    const line = `Lamina: ${LINE_VERB[own.fit]} · ${own.suggested_priority} · ${LINE_MODALITY[own.suggested_modality]}.`
+    return line
+  }
+  const suggestion = model.suggestion
+  return suggestion ? `${suggestion.lead}${suggestion.strong ?? ''}${suggestion.rest ?? ''}` : ''
+}
+
+/** When the triage in force differs from Lamina's suggestion: "Corrected to soon priority, in-person." (its own line). */
+export function correctionNote(detail: ReferralDetail, model: NextStepModel): string | null {
+  const triage = detail.effective_triage
+  const own = detail.recommendation
+  if (!triage || !own || model.actions[0]?.id !== 'accept') return null
+  const changed = [
+    own.suggested_priority !== triage.suggested_priority ? `${triage.suggested_priority} priority` : null,
+    own.suggested_modality !== triage.suggested_modality ? LINE_MODALITY[triage.suggested_modality] : null,
+  ].filter(Boolean)
+  return changed.length ? `Corrected to ${changed.join(', ')}.` : null
+}
+
+function nextStepBase(detail: ReferralDetail, reader: Reader): NextStepModel {
   const { referral, allowed_actions: actions } = detail
   const first = firstName(referral.patient.name)
   const phase = detail.phase
   const partialIn = (detail.information_requests ?? []).some((request) => request.status === 'partially_resolved') && (detail.sender_responses ?? []).length > 0
   // The shared phase words, plus what the reader needs to read them right: a physician can decide while staff
   // are still checking; a partial reply has come in while the office still owes the rest.
-  // A physician reading a referral staff are still checking: their decision is open now, staff's check continues.
-  const decideNow = reader.physician && phase?.owner === 'staff' && ['triaged', 'needs_information', 'received'].includes(referral.status)
-  const stage = (decideNow ? 'Your decision · staff still checking' : (phase?.label ?? referral.status))
-    + ''
-    + (partialIn && phase?.key === 'waiting_office' ? ' · partial reply in' : '')
+  // ux-agent: one phrase everywhere. A physician reading a referral staff are still checking sees the
+  // shared phase words ("Staff checking · then your decision"), as on Home, Patients and the record.
+  const stage = (phase?.label ?? referral.status) + (partialIn && phase?.key === 'waiting_office' ? ' · partial reply in' : '')
   const key = phase?.key ?? ''
   const dot: Dot = key === 'verify_reply' || (partialIn && key === 'waiting_office') ? 'received' : key === 'request_to_send' ? 'prepared' : 'done'
   const settle = CLOSED.has(referral.status) ? null : settleLine(detail.correction_conflicts, reader)
   const hasStaff = detail.has_staff ?? false
-  const base = { stage, dot, settle, why: reader.physician && Boolean(detail.recommendation) }
+  const base = { stage, dot, settle, why: Boolean(detail.recommendation) }
   const notice = detail.office_notification
   if (CLOSED.has(referral.status)) {
     const decided = referral.disposition
@@ -457,6 +503,13 @@ export type ChecklistRow = { key: string; label: string; word: 'Received' | 'Par
 
 /** The rule's required (and helpful) items, each received / partly received / missing, with how it was resolved. */
 export function checklistRows(detail: ReferralDetail): ChecklistRow[] {
+  // ux-agent: the words come from the server's Checklist rows when present -- the SAME rows the
+  // assistant reads, so its answer can never disagree with this section.
+  const server = new Map((detail.checklist ?? []).map((row) => [row.key, row.word]))
+  return checklistRowsLocal(detail).map((row) => server.has(row.key) ? { ...row, word: server.get(row.key)! } : row)
+}
+
+function checklistRowsLocal(detail: ReferralDetail): ChecklistRow[] {
   const requests = detail.information_requests ?? []
   return (detail.recommendation?.requirements ?? []).map((requirement) => {
     const asked = requests.find((request) => request.status !== 'cancelled' && request.items.some((item) => item.key === requirement.key || item.label === requirement.label))
@@ -592,6 +645,7 @@ export function historyRows(history: History[], reader: Reader, now: Date = new 
   const rows: HistoryRow[] = []
   const seen = new Set<string>()
   const newest = [...history].reverse().filter((event) => !['document_viewed', 'document_link_issued', 'referral_status_changed'].includes(event.event_type))
+    .map((event, index) => ({ event, index })).sort((a, b) => b.event.created_at.localeCompare(a.event.created_at) || a.index - b.index).map((entry) => entry.event)
   for (const [index, event] of newest.entries()) {
     // Lamina's own bookkeeping: "prepared its suggestion" in the same minute as "triaged" is one step.
     if (event.event_type === 'recommendation_generated' && newest.some((other) => other.event_type === 'referral_triaged' && minute(other.created_at) === minute(event.created_at))) continue

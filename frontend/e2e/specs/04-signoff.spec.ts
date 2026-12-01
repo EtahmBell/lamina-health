@@ -1,6 +1,6 @@
 /* The physician's correction + accept / redirect / decline is the sign-off; the stored sign-off
  * is the physician's alone, separate from anything staff did. */
-import { expect, inspect, nextStep, openReferral, test } from '../support/fixtures.ts'
+import { expect, inspect, nextStep, openReferral, shortDoctor, test } from '../support/fixtures.ts'
 
 type Signoff = { decision: string; actor_role: string; actor_is_physician: boolean; redirect_to: string | null
   corrections: Array<{ field: string; from_value: string; to_value: string; agent_value: string; actor_role: string }>; staff_rows: number }
@@ -12,7 +12,7 @@ test('correction then accept is the sign-off', async ({ as, seed }) => {
   await expect(physician.getByText('Approve triage')).toHaveCount(0)
   // Adjusting triage sits in a collapsed "Adjust triage" disclosure below the decision.
   // ux-referral: physicians adjust the triage from the "Why Lamina suggests this" pop-up.
-  await nextStep(physician).getByRole('button', { name: 'Why Lamina suggests this' }).click()
+  await nextStep(physician).getByRole('button', { name: /^Why/ }).click()
   const why = physician.getByRole('dialog', { name: 'How Lamina triaged this' })
   await why.getByText('Adjust triage', { exact: true }).click()
   await why.getByRole('button', { name: 'Correct fit, priority or visit type' }).click()
@@ -21,7 +21,7 @@ test('correction then accept is the sign-off', async ({ as, seed }) => {
   await panel.getByLabel(/Why/).fill('Rising HbA1c (E2E).')
   await panel.getByRole('button', { name: 'Save correction' }).click()
   // ux-referral: the suggestion shows the corrected priority; History says who corrected it.
-  await expect(nextStep(physician)).toContainText('soon priority')
+  await expect(nextStep(physician)).toContainText('Corrected to soon priority.')  // ux-agent: Lamina's own line, then your correction
   await expect(physician.locator('.ref-history-row').first()).toContainText(`You corrected the priority to soon · ${doctor}`)
   await nextStep(physician).getByRole('button', { name: 'Accept', exact: true }).click()
   await physician.getByLabel('Note (optional)').fill('Accepted (E2E).')
@@ -35,7 +35,7 @@ test('correction then accept is the sign-off', async ({ as, seed }) => {
   // Staff see the outcome and who decided; they never get decision controls.
   const staff = await as('staff')
   await openReferral(staff, seed.referrals.signoff)
-  await expect(nextStep(staff)).toContainText(`Accepted by ${doctor}`)
+  await expect(nextStep(staff)).toContainText(`Accepted by ${shortDoctor(doctor)}`)  // staff: the short name after the first mention
   await expect(staff.getByRole('button', { name: /^Accept$|Confirm accept/ })).toHaveCount(0)
 })
 

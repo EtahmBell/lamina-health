@@ -588,3 +588,214 @@ Backend on Postgres 956 passed · frontend tests 1190 passed · typecheck (app a
 list-question pattern held literal backspace characters, so "Which referrals have a blood pressure?" was
 answered about the patient on screen) · build and bundle check clean · lockfiles in sync · e2e 33/33 passed
 three runs in a row (1 worker).
+
+
+## Your agent and menu (branch `ux-agent`)
+
+Target: `design_references/agent_mockups/` (eleven boards + README), then `referral_mockups/` and `calm_mockups/`.
+Why: in the browser the left Next step card was hard to read, Home's Review navigated away, the account menu
+held nine items, and the Your agent pages were left over from the old app (dense, mixed type, nothing
+editable, a Readiness page full of tables). This run fixes the structure; every function is kept and moved.
+
+### The new map
+
+| Where | What |
+|---|---|
+| Top nav | Home · Patients · Activity (unchanged) |
+| Avatar menu | **Your agent · Network · Settings**, then "name · practice", then Sign out |
+| Settings (one pop-up) | **You** (name, role, contact, NPI) · **Practice** (name, time zone, referral fax, location, phone, contact email, specialty, website) · **Team** (members, admin rights, deactivate, invitations, invite) · **Sign-in and security** (account, password note, two-step, idle sign-out, sign out everywhere) |
+| Your agent | **Overview · Rules · Capabilities · Public agent** (one header: "Your agent", "Dr. X's agent", one mode line) |
+| Referral page | Sections on the left; ONE compact Next step card on the right (300 px, sticky). Chat open: a "Next step" tray above the chat input. Phones: card above the sections, then a "Next step" chip by the ask bar that opens the card as a sheet |
+| Home | Review / Verify / Resolve on a referral opens a pop-up over Home with the same card |
+
+### What changed, by part
+
+**A. Referral page.** `quiet/NextStep.tsx` is the one card (`NextStepCard`), its tray (`NextStepTray`) and its
+controller (`useNextStep`: the same endpoints and pop-ups as before: Why, Settle, accept/redirect/decline, ready,
+flag, request, ask again, type, correct, tell the office). The card holds, in order: the stage and dot, one serif
+question, ONE Lamina line ("Lamina: accept · routine · in-person." for a decision, else the task's own sentence)
+with **Why**, the conflict as one line ("Visit type differs from your newer rule. **Settle**"), the main button at
+full width and the secondary buttons two to a row. The boxed "One thing to settle first", the long suggestion, the
+footnote and "Then:" left the card: the footnote and "Then" are said in the pop-up where the choice is made (Accept,
+Ready, Prepare a request / Ask again), the hand-off note, "changed since you last looked" and "Still open" are quiet
+lines under the header, and staff's "Fix intake details" (and the physician's "Adjust triage") are in the Why
+pop-up. Staff can read Why too (read-only). Chat open: the card leaves the page and the panel shows the tray directly
+above its input (a slot the shell owns, `quiet/slots.ts`); collapsed it is one line ("Next step · See Ruth for
+osteoporosis?" + "Show ▴"), expanded it is the same card; it keeps its state while the panel stays open. The slim
+mode and "Show details" are gone. A partial reply (staff): **Open the reply** is the main button, Mark complete and
+Ask again sit beside each other; Ask again only prepares. Phones: the card is first in reading order and above the
+sections; once it scrolls away a "Next step" chip sits on the left of the ask bar row and opens the card as a bottom
+sheet (the separate pinned button is gone, so one bottom bar plus the tab bar).
+
+**B. Home.** Review / Verify / Resolve on a referral row (and in See all) opens `quiet/ReviewPopup.tsx` over Home:
+the name and one line ("74 · Female · from Dr. … · received today"), the same card, Reason for referral, up to three
+packet facts with their page chips, and "Open <first name>'s full referral →". Decisions use the same endpoints;
+Home re-reads after every write (pilotSync). A pop-up the card opens replaces the review pop-up while it is open and
+returns to it after (dialogs never nest). Items that aren't a referral (intake, duplicates, agent notes) still navigate.
+
+**C. Menu and Settings.** Five entries (above). `quiet/Settings.tsx` replaces the Profile & practice, Team and
+Settings pages; `/me/practice`, `#team` and `#security` open the pop-up at that section (the fragment is read before
+the sign-in client can clear it, `initialHash.ts`). Received documents left the menu: staff reach them from their
+Home tasks and from Activity's new **Documents** filter (with a link to Received documents); `/me/intake` stays.
+Pilot metrics are operator data: `GET /api/me/practice/metrics` now answers only a Lamina operator (the allow-list;
+everyone else a non-disclosing 404), `status.is_operator` tells the app, and `/me/metrics` sends practice users Home.
+
+**D. Your agent** (`quiet/AgentPages.tsx`, `quiet/agent.css`: calm tokens only; a test fails on a raw font size).
+- *Overview*: **Teach your agent** (serif box + Add) on the existing natural-language path: the text becomes a proposed
+  rule that opens for the physician to confirm; nothing is used until then (staff: "Suggest a change to Dr. X", the
+  existing suggest flow). **Waiting for you**: today's learning question and pending learnings as rows that open as
+  pop-ups (the old Train tab), the queued-questions note and setup answers. One agreement sentence from the existing
+  readiness numbers ("Since your current rules, it matched you completely on 9 of 12 decisions. See the 3 differences" →
+  Capabilities → Details; the same counts as Details). **Referrals you take**: one row per type with a plain summary built on the server from
+  its confirmed statements and a rule count, linking to that type in Rules.
+- *Rules*: search; one collapsible card per referral type; sections **Sees** ("What this practice takes"), **Needs
+  before review**, **Urgent if**, **Always comes to you** (staff: "Always goes to Dr. X"), **Preferences**; each
+  statement a row with Edit (staff: Suggest). The existing statement kinds are mapped in `backend/pilot/statements.py`:
+  scope / good fit / not seen / other names → Sees; required → Needs; urgency signals → Urgent if; judgment and
+  case-by-case → Always comes to you; visit type, preferences, helpful items, exceptions, make-optional, notes →
+  Preferences. "Edit names, scope and notes" opens the existing whole-rule editor; "+ Add a referral type" and
+  "Review everything in setup" stay.
+- *Edit rule pop-up*: the text (and "within N days" for an item), "Narrows another rule (optional)", where it
+  applies (type, practice or just you), how often it was used (referrals whose triage cited any version of the rule,
+  since when), **Save** (a new version through `PracticeRules.create(…, supersedes=…)`, audited as
+  `rule_statement_edited`, new triage only; past recommendations keep citing the version they used), **Retire**
+  (a new version without the statement, `rule_statement_retired`; the type's own scope row retires the whole rule
+  through the existing retire path), Cancel. Requirement keys are kept on edit, so values already received still
+  count. Physicians edit (practice-wide rules need an admin, as before); staff see rules read-only and suggest.
+- *Capabilities* (replaces Readiness): one card per capability (triage, drafting requests, learning questions) with
+  the name in serif, one plain sentence, an **Off / Shadow / On** switch, one line on how it's doing and **Details**.
+  On stays disabled until the existing eligibility allows it and says what's left from the existing thresholds
+  ("On unlocks after 3 days in shadow and 10 decided referrals, for each referral type with at least 3…"); triage
+  has no On behaviour in the pilot, so its On reads "isn't available in the pilot yet". Turning On asks for the
+  existing confirmation in a pop-up. Details is the old readiness content in plain words: what it would have done
+  (per dimension, "since your current rules" / "all time"), where you disagreed (each linking to its referral), "a
+  closer look" you declined, which types don't have enough cases, the shadow examples, will / never, flags with
+  Resolve (a note), frequency for learning questions. Notices ("Got it"), Pause everything, Always yours and the
+  admin's practice limits are on the page. No tables. Staff read the modes as text (no switch).
+- *Public agent* (the public physician profile moved here): on the left the published status, a checkbox per
+  referral type to share, the one-line introduction, the link, "More on the page" (address, locations, hours,
+  insurance, how to refer), Publish / Unpublish; on the right **Talk to it as a referring office** with suggestion
+  chips, answered by the public agent itself (`public_agent.answer_question`) over the snapshot Publish would make
+  now (`POST /api/me/practice/public-profile/ask`; nothing stored, nothing logged); "See the page as offices see
+  it" keeps the page preview. Hardening: only physician-**confirmed** rules are ever published (an inferred-active
+  rule never is), and anything not published is answered with "This page doesn't say… Please call the office at
+  <phone>". Urgency signals, "always comes to you" rules, unconfirmed statements and patient data were never in
+  the snapshot; leakage tests now prove it on both the preview and the public route.
+
+**E. Network** (`PilotNetwork.tsx`): one calm column on the tokens; rows are two lines (serif name; specialty ·
+place · Lamina status) with the number of referrals the colleague sent the practice (`referrals`, additive on
+`GET /network`) and a **Most referrals** sort (also By specialty, By name); where the relationship comes from and
+Remove open under the row; add by NPI at the bottom; "How offices reach you" is the footer line.
+
+**F. Cleanup.** One stage phrase, **"Staff checking · then your decision"** (`standing.STAFF_CHECKING`; Home,
+Patients, the record, the referral page and the assistant all read the shared phase). The assistant's referral and
+"what's missing" answers read the Checklist rows the page shows (`standing.checklist_rows`, returned as the
+referral's `checklist` and used by the page), so they can never disagree. Activity: "… and you took 12. Ten
+documents and messages came in from outside." (own sentence; spelled out up to ten). Staff screens name the
+physician in full once, then "Dr. Testwell" (`shortDoctor`); staff Home's "Also waiting" shows two phrases and "N
+more" (See all). Staff also read rule summaries and the agent's mode in the third person ("always goes to Dr. X",
+"it recommends, Dr. X decides").
+
+### `refines` (migration `0006_rule_refines`)
+
+A nullable `refines_json` on each rule version (`physician_referral_preferences`): `[{statement: {field, text},
+refines: {field, text}}]` within that version. NULL for every existing row; statements then sit flat in their
+section. It is set only when the physician confirms it in the Edit pop-up ("Narrows another rule"); hierarchy is
+never guessed. A new version keeps the links whose two statements it still holds (an edited text keeps its links);
+the column is immutable per version (a Postgres trigger and the SQLite mirror, like the rest of the content).
+
+### Where moved items went (nothing removed)
+
+| Before | Now |
+|---|---|
+| Next step on the left, slim mode, "Show details", pinned phone button | Card on the right; chat tray; phone chip + sheet |
+| Card: boxed conflict, suggestion sentence, footnote, "Then:" | One conflict line + Settle; one Lamina line; footnote/Then in the pop-ups |
+| Card: hand-off, changed-since, still-open notes | Quiet lines under the header |
+| Staff "Fix intake details" under the card | Why pop-up |
+| Home Review → the referral page | Review pop-up (+ "Open full referral") |
+| Menu: Profile & practice, Team, Settings | Settings pop-up (You, Practice, Team, Sign-in and security) |
+| Menu: Received documents (Intake) | Staff Home tasks; Activity → Documents; `/me/intake` |
+| Menu: Pilot metrics | Operator-only `/me/metrics` (direct URL) |
+| Menu: Public physician profile; `/me/public` | Your agent → Public agent |
+| Your agent → Train / Suggest | Overview: Teach your agent + Waiting for you |
+| Your agent → Overview (representation, learned this week, entry points, Test, weekly metrics) | Overview's summary rows and agreement sentence; full statements in Rules; Test = the ask bar and the Public agent chat; metrics operator-only |
+| Your agent → Rules (cards of facts, whole-rule editor) | Rules sections + Edit pop-up; whole-rule editor behind "Edit names, scope and notes" |
+| Your agent → Readiness (tables) | Capabilities cards + Details pop-up |
+| Network rail cards | Network footer line |
+| Activity footer "Received documents (Intake)", "Train", "Readiness" links | Documents filter; "Teach your agent"; "What it's allowed to do" (Capabilities) |
+| `?tab=teach`, `?tab=readiness` | Overview, Capabilities (old links resolve) |
+
+### Review (four rounds, `ui-review/agent-round-1..4`, brief `ui-review/agent-review-brief.md`)
+
+Same five reviewers, 7-category rubric and calm budgets; one independent reviewer agent per round, fresh each
+time; comparators `agent_mockups/`, then `referral_mockups/` and `calm_mockups/`. Screens (`agent-*` plus
+onboarding and two-step setup; list in `ui-review/agent-shots.txt`): Home with the Review pop-up, Patients,
+Activity (Documents), the referral page for physician and staff (chat closed; chat open with the tray collapsed and
+expanded; Why, Settle and Ask again pop-ups; the phone sheet), the patient record, the menu and Settings, all four
+Your agent tabs with the Edit pop-up and Capabilities Details, Network, setup review; physician and staff;
+1440×900, 1280×800 and 390×844. Masks cover secrets and private account details (`[data-private]`).
+
+| Reviewer (mean of 7) | Round 1 | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|---|
+| Physician | 6.14 | 6.86 | 6.86 | 7.14 |
+| Coordinator / front desk | 5.86 | 6.57 | 7.00 | 7.29 |
+| Product designer | 5.86 | 6.57 | 6.71 | 7.00 |
+| Accessibility | 5.57 | 6.29 | 6.29 | 6.71 |
+| Tired physician, 6 pm | 6.57 | 7.00 | 6.86 | 7.14 |
+| Mean of the five | 6.00 | 6.66 | 6.74 | 7.06 |
+
+Stopped after the four allowed rounds. **The target (every reviewer at 8 or above) was not met.** Round 4 budgets:
+Home fold, one filled button, one column, one bottom input and nothing-gone pass; two-lines-per-row fails on phones
+(See all, Overview's longest summary).
+
+What changed after each round:
+- **After round 1:** the phone ask-bar row (the chip and the bar share one row; no sideways scroll); staff read Your
+  agent in the third person (the learning question, Capabilities, Rules hints) and the full name once; the agreement
+  sentence uses the same data as Details ("matched you completely on 9 of 12 … See the 3 differences"); the card's
+  Lamina line shows what Lamina suggested (a correction is named as yours); one input on Public agent and the
+  practice's phone in its answers; "no referral types shared yet"; a visible Teach field; a locked On with a lock;
+  one notice per event; labelled packet facts; "Your agent → Rules" in setup; a Network count on the phone meta line.
+- **After round 2:** History newest first; the tray on phones and the question said once when it's open; the
+  correction on its own quiet line; "Ask Lamina…" for staff (one assistant name); one mode sentence for both roles
+  ("you decide, Front desk checks" / "Dr. Testwell decides, you check"); "It went back to shadow recently…"
+  instead of "Ready to turn on" while a rollback notice is open; the public chat scrolls its own thread; staff modes
+  as text with a dot; disclosures with a chevron; a steadier Settings height, short option text and a formatted fax;
+  "No referral packet is attached yet." in the Review pop-up; the "More specific" rule read as a qualifier in
+  summaries; setup review and onboarding on the calm sizes.
+- **After round 3:** the card is one Lamina line plus one conflict line; copper only for "received"; the shell's
+  window never scrolls; the "About …" scope chip yields to the Next step chip on phones; a sticky Settings Save; a
+  scroll cue on the phone section links; one "Also waiting" phrase plus "N more" on phones; a dashed locked segment;
+  the account email masked in captures (three unmasked local screenshots from rounds 1–3 were deleted).
+
+### Still open
+
+- Scores stopped at 7.06 (target 8). Recurring round-4 findings not fixed:
+  - **Phones:** on Public agent the tab bar can float when the browser scrolls the document to the chat input.
+    It's seen in the capture tool and may also happen with an on-screen keyboard.
+  - **The no-packet case:** the card and chat state a confident "accept · routine" for a referral with no packet.
+    This is the rule's honest result, but nothing on the card says "no packet yet".
+  - **The Settle and chat wording:** it says "changed from eConsult" where Lamina's original was "either". This
+    comes from the existing correction record's agent value.
+  - **"Staff checking · then your decision" next to Accept:** the physician may decide while staff check, by design,
+    but reviewers read it as a contradiction.
+  - **Wording on the record, Edit rule and Activity:** the physician's patient record still says "Next: Physician
+    review". The Edit pop-up says "confirmed by a physician" rather than "by you". Activity shows Lamina reading a
+    document with the copper "Received" stage.
+- **Staff:** the assistant's own answers (server text) and the patient record still use the full doctor name. Staff
+  Home's "Moving without you" sentence repeats its number.
+- **Multi-physician practices:** with two physicians in one practice, staff see "the physician's agent" and the
+  Capabilities review is unavailable to them. This existed before this run.
+- **Password:** changing it isn't possible inside Lamina. Settings says so; no new password flow was added.
+- **Received documents:** they're reached from Activity's Documents filter and staff Home tasks. Activity's footer
+  no longer links to them directly.
+- **Setup review and onboarding:** they took the calm sizes and list pattern through CSS only. They were not rebuilt
+  to a mockup (none exists for them).
+- **Publishing:** "inferred-active" rules are no longer published (only physician-confirmed ones). A practice that
+  relied on publishing an inferred rule must confirm it first.
+
+### Gates (final)
+
+Backend on Postgres 969 passed (13 new in `tests/test_your_agent.py`) · frontend tests 1208 passed (15 new in
+`test/yourAgent.test.mjs`) · typecheck (app and e2e harness) clean · ruff 31 (the branch baseline; the new test module joins
+the existing F811 per-file ignore for the shared fixture) · build and bundle check clean · lockfiles in sync · e2e 39/39 passed
+three runs in a row (1 worker). Every spec change and its reason: `ui-review/agent-spec-changes.txt`.

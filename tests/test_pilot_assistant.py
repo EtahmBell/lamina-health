@@ -395,7 +395,8 @@ def test_screen_context_answers_about_the_referral_on_screen(agent: Pilot) -> No
     assert why["focus_referral_id"] == alex and "Alex Example" in json.dumps(why["reply"])
     missing = say(agent, "What's missing?", referral_id=alex)
     assert missing["focus_referral_id"] == alex
-    assert missing["reply"]["bullets"][:2] == ["Recent HbA1c", "Renal function"]
+    # ux-agent: the Checklist's own rows and words (the same rows the referral page shows).
+    assert missing["reply"]["bullets"][:2] == ["Recent HbA1c — Missing", "Renal function — Missing"]
     request = say(agent, "Prepare a request for the missing information.", referral_id=alex)
     assert request["reply"]["cards"][0]["execute"]["referral_id"] == alex
     summary = say(agent, "Summarize what happened.", referral_id=alex)

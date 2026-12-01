@@ -22,6 +22,8 @@
  *   --t-chat-ui-size         14px                        .agent-msg (the person's own bubble)
  *   --t-wordmark-*           1.45rem / 700 / .085em      .wordmark  "LAMINA", uppercase
  *   --t-mark-size            35px (cropped source logo)  .brand-symbol + img transform
+ *   --t-title-size           21px / 1.3 serif            ux-agent: card titles      (phones: 19px)
+ *   --t-sentence-size        19px / 1.5 serif            ux-agent: summary sentence (phones: 17px)
  *
  * Serif: headings, patient names, narrative sentences, both chat inputs and the agent's answers.
  * Sans: navigation, details, labels and buttons.
@@ -41,8 +43,12 @@
   --t-button-size: 13px;
   --t-chat-size: 16px; --t-chat-line: 1.5; --t-chat-ui-size: 14px;
   --t-wordmark-size: 1.45rem; --t-wordmark-weight: 700; --t-wordmark-track: .085em;
+  /* ux-agent: two serif steps between the name and the narrative, for Your agent, Network and the
+     Next step card (agent_mockups): card and section titles, and one-sentence summaries / row names. */
+  --t-title-size: 21px; --t-title-line: 1.3;
+  --t-sentence-size: 19px; --t-sentence-line: 1.5;
   --t-mark-size: 35px;
 }
 @media (max-width: 640px) {
-  .quiet, .calm-backdrop { --t-h1-size: 32px; --t-narrative-size: 20px; --t-wordmark-size: 1.2rem; }
+  .quiet, .calm-backdrop { --t-h1-size: 32px; --t-narrative-size: 20px; --t-wordmark-size: 1.2rem; --t-title-size: 19px; --t-sentence-size: 17px; }
 }

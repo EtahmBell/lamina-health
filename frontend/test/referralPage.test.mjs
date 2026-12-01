@@ -13,6 +13,8 @@ import { getPanelOpen, setPanelOpen, subscribePanelOpen } from '../src/quiet/ask
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
 const page = read('../src/quiet/ReferralPage.tsx')
+// ux-agent: the Next step card, its controller and the pop-ups it opens live in one shared kit.
+const kit = read('../src/quiet/NextStep.tsx')
 const css = read('../src/quiet/referral.css')
 const physician = { physician: true, doctor: 'Dr. Avery Testwell' }
 const staff = { physician: false, doctor: 'Dr. Avery Testwell' }
@@ -75,15 +77,17 @@ test('a correction vs a newer rule is one line in Next step ("Settle it" opens t
   const conflicts = [{ field: 'suggested_modality', corrected_value: 'in_person', rule_value: 'either', referral_type: 'Osteoporosis', rule_id: 'rule1', rule_version: 2,
     corrected_by_name: 'Dr. Avery Testwell', rule_by_name: 'Dr. Avery Testwell', corrected_by_you: true, rule_by_you: true, can_resolve: true }]
   const model = nextStepModel(detail({ correction_conflicts: conflicts, phase: { key: 'conflict', owner: 'you', label: 'Correction to resolve', needs_you: true } }), physician)
-  assert.equal(model.settle.full, 'One thing to settle first: the visit type.')
+  // ux-agent (agent_mockups 01): one line on the card, "Settle" opens the existing pop-up.
+  assert.equal(model.settle.full, 'Visit type differs from your newer rule.')
   assert.equal(model.settle.slim, 'Settle the visit type first.')
   assert.equal(model.settle.canResolve, true)
   assert.equal(settleLine(conflicts, staff).canResolve, false, 'staff see it, never choose')
-  assert.equal(settleLine(conflicts, staff).full, 'A correction and a newer rule disagree on the visit type.')
+  assert.equal(settleLine(conflicts, staff).full, 'Visit type: a correction and a newer rule disagree.')
+  assert.match(kit, /\{model\.settle\.canResolve \? 'Settle' : 'See both'\}/)
   // The pop-up uses the existing endpoint and says it changes this referral only.
-  assert.match(page, /resolveCorrectionConflict\(referral\.id, conflict\.field, choice\)/)
-  assert.match(page, /This only changes \{first\}’s referral\. The rule stays as it is/)
-  assert.doesNotMatch(page, /className="pilot-conflict" role="region"/, 'no nested conflict block inside Next step')
+  assert.match(kit, /resolveCorrectionConflict\(detail\.referral\.id, conflict\.field, choice\)/)
+  assert.match(kit, /This only changes \{first\}’s referral\. The rule stays as it is/)
+  assert.doesNotMatch(kit + page, /className="ref-settle pilot-conflict"|One thing to settle first/, 'no boxed settle block on the card')
 })
 
 test('staff: a partial reply is Mark complete / Ask again / Open the reply, and Ask again is prepared, not sent', () => {
@@ -96,9 +100,13 @@ test('staff: a partial reply is Mark complete / Ask again / Open the reply, and 
   })
   const model = nextStepModel(d, staff)
   assert.equal(model.question, 'Check the reply from Dr. Placeholder’s office')
-  assert.deepEqual(model.actions.map((action) => [action.label, action.primary]), [['Mark complete', true], ['Ask again', false], ['Open the reply', false]])
+  // ux-agent (agent_mockups 03): "Open the reply" is the main button; Mark complete / Ask again side by side.
+  assert.deepEqual(model.actions.map((action) => [action.label, action.primary]), [['Open the reply', true], ['Mark complete', false], ['Ask again', false]])
+  assert.equal(model.line, 'Thyroid ultrasound is still missing.')
+  // The footnote is no longer on the card; its meaning is said where the request is prepared.
   assert.equal(model.footnote, '“Ask again” prepares a request for you to check. Nothing is sent until you send it.')
-  assert.equal(model.why, false, '"Why Lamina suggests this" is physician-only')
+  assert.match(kit, /Lamina prepares the request for \{detail\.referral\.sender\.name\}\. Nothing is sent until you check it and send it\./)
+  assert.equal(model.why, true, 'staff can read why (read-only; only the physician adjusts)')
   assert.ok(!model.actions.some((action) => ['accept', 'redirect', 'decline'].includes(action.id)), 'decision buttons stay physician-only')
 })
 
@@ -139,7 +147,7 @@ test('"Why Lamina suggests this": one line, 2–4 plain sentences, what it relie
   assert.ok(why.reliedOn.some((line) => line.startsWith('Your correction to Ruth’s visit type · today')))
   assert.ok(why.reliedOn.includes('referral-fax.pdf, pages 1–4'))
   assert.equal(why.technical, 'Rules snapshot rs_a9408ea54f1afeb1 · deterministic rule checks · no model used for this triage')
-  assert.match(page, /<details className="ref-technical"><summary>Technical details<\/summary>/)
+  assert.match(kit, /<details className="ref-technical"><summary>Technical details<\/summary>/)
   assert.equal(whyModel(detail({ recommendation: null, effective_triage: null }), physician), null)
 })
 
@@ -191,16 +199,32 @@ test('History: plain sentences with who did it, newest first, exact duplicates o
 
 // ------------------------------------------------------------------ layout, slim mode, phones
 
-test('layout: Next step sticky at 320 px, slimming to 228 px with the same 380 ms transition; phones pin a Next step button', () => {
-  assert.match(css, /\.ref-next \{ position: sticky; top: 24px;[^}]*flex: 0 0 320px;[^}]*transition: flex-basis 380ms cubic-bezier\(\.2, \.7, \.2, 1\)/)
-  assert.match(css, /\.ref-layout\.slim \.ref-next \{ flex-basis: 228px; \}/)
-  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.ref-pinned \{ display: flex; position: sticky; bottom: 10px;/)
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.ref-next \{ transition: none; \}/)
-  assert.match(page, /<div className=\{`ref-layout \$\{panelOpen \? 'slim' : ''\}`\}>/)
-  assert.match(page, /\{mode === 'slim' && <button type="button" className="ref-link ref-show" onClick=\{onShowDetails\}>Show details<\/button>\}/)
-  // "Show details" is a pop-up; the conversation panel stays open (nothing closes it).
-  assert.doesNotMatch(page, /closePanel|dispatch\(\{ type: 'close' \}\)/)
+test('layout (ux-agent): a compact card on the right, 300 px and sticky; no slim mode; chat open moves it to the tray; phones get a chip', () => {
+  assert.match(css, /\.ref-next \{ order: 2; position: sticky; top: 24px;[^}]*flex: 0 0 300px;/)
+  assert.doesNotMatch(css, /ref-layout\.slim|ref-pinned|ref-show/, 'the slim mode, "Show details" and the pinned button are gone')
+  assert.doesNotMatch(page, /Show details|ref-pinned/)
+  // The card is first in reading order and shown on the right; it leaves the page while the chat is open.
+  assert.match(page, /\{!inTray && <aside className="ref-next" aria-label="Next step" ref=\{nextRef\}>\{kit\.card\('page'\)\}<\/aside>\}/)
+  assert.match(page, /\{inTray && traySlot && createPortal\(<NextStepTray model=\{model\} open=\{trayOpen\}/)
+  assert.match(page, /useEffect\(\(\) => \{ if \(!panelOpen\) setTrayOpen\(false\) \}, \[panelOpen\]\)/, 'the tray remembers its state while the panel stays open')
+  // Phones: a "Next step" chip on the left of the ask bar opens the card as a bottom sheet.
+  assert.match(page, /phone && !panelOpen && !nextInView && chipSlot/)
+  assert.match(read('../src/quiet/AskLamina.tsx'), /<div className="calm-askbar-lead" ref=\{slotRef\('askbar-lead'\)\} \/>/)
+  assert.match(read('../src/quiet/ConversationPanel.tsx'), /<div className="calm-panel-tray" ref=\{slotRef\('panel-tray'\)\} \/>\s*<div className="calm-panel-foot">/)
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.ref-next \{ order: 0; \}/, 'phones: the card sits above the sections')
   for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(page.includes(`'${id}'`), id)
+})
+
+test('the card, in order: stage + dot, one serif question, one Lamina line with Why, the one-line conflict, the main button, two secondary', () => {
+  const card = kit.slice(kit.indexOf('export function NextStepCard'), kit.indexOf('/** The conversation panel'))
+  const order = ['className="ref-stage"', 'className="ref-question"', 'className="ns-line"', '>Why</button>', 'className="ns-conflict"', 'ns-main', 'className="ns-secondary"']
+  let last = -1
+  for (const marker of order) { const at = card.indexOf(marker); assert.ok(at > last, marker); last = at }
+  assert.doesNotMatch(card, /footnote|model\.then|Then:/, 'no footnote and no "Then:" on the card')
+  assert.match(css, /\.ns-secondary \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+  const model = nextStepModel(detail(), physician)
+  assert.equal(model.line, 'Lamina: accept · routine · in-person.')
+  assert.deepEqual(model.actions.map((action) => action.label), ['Accept', 'Redirect', 'Decline'])
 })
 
 test('the shell publishes whether the panel is open', () => {

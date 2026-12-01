@@ -478,7 +478,7 @@ def test_public_page_closes_when_the_practice_loses_approval(pilot: Pilot) -> No
 # ----------------------------------------------------------------- step 12
 
 
-def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot) -> None:
+def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot, monkeypatch: pytest.MonkeyPatch) -> None:
     _ready(pilot)
     slug = _publish(pilot)
     pilot.client.get(f"/api/public/p/{slug}")
@@ -492,6 +492,9 @@ def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot) -> N
         pilot.post(f"/api/me/practice/referrals/{rid}/items/{key}/verify", "user-a", {})
     decided = pilot.referral()["referral"]["id"]
     pilot.post(f"/api/me/practice/referrals/{decided}/disposition", "user-a", {"decision": "accept"})
+    # ux-agent: pilot metrics are operator data -- a practice physician gets a non-disclosing 404.
+    assert pilot.get("/api/me/practice/metrics", "user-a").status_code == 404
+    monkeypatch.setenv("LAMINA_PILOT_ADMIN_USER_IDS", "admin,user-a")
     data = pilot.get("/api/me/practice/metrics", "user-a").json()
     all_time = data["all_time"]
     assert all_time["usage"]["referrals_received"] == 3
@@ -506,7 +509,8 @@ def test_metrics_and_weekly_summary_come_from_recorded_events(pilot: Pilot) -> N
     assert "time_saved" not in json.dumps(all_time)
     assert data["weekly"]["text"].startswith("This week Lamina processed 3 referrals.")
     pilot.add_staff()
-    assert pilot.get("/api/me/practice/metrics", "user-c").status_code == 403
+    assert pilot.get("/api/me/practice/metrics", "user-c").status_code == 404
+    monkeypatch.setenv("LAMINA_PILOT_ADMIN_USER_IDS", "admin")
     internal = pilot.get("/api/internal/pilot-metrics", "admin")
     assert internal.status_code == 200 and internal.json()[0]["all_time"]["usage"]["referrals_received"] == 3
     assert pilot.get("/api/internal/pilot-metrics", "user-a").status_code == 404

@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ApiError } from '../api.ts'
+import { createPortal } from 'react-dom'
 import {
-  correctTriage, decideReferral, escalateReferral, getPracticeRules, getReferral, markOfficeNotified, markReferralReady, markReferralSeen,
-  openReferralDocument, requestInformation, resolveCorrectionConflict, resolveInformationRequest, retriageReferral, setReferralType,
-  uploadReferralDocument, verifyReferralItem, type CorrectionConflict, type EffectiveTriage, type Fit, type Modality, type PilotStatus,
-  type Priority, type ReferralDetail, type TriageChange,
+  getReferral, markReferralSeen, openReferralDocument, uploadReferralDocument, type PilotStatus, type ReferralDetail, type TriageChange,
 } from '../pilotApi.ts'
 import {
-  actorText, canUse, changeText, conflictDecider, eventLabel, FIT_LABELS, isClosed, itemLabel, MODALITY_LABELS, physicianLabel, pilotPaths,
-  PRIORITY_LABELS, readyAnywayLine, readyCheck,
+  actorText, canUse, changeText, eventLabel, isClosed, itemLabel, physicianLabel, pilotPaths, shortDoctor,
 } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { PageError, PageLoading } from '../pilotUi.tsx'
@@ -16,14 +12,15 @@ import { AskScopeFor } from './AskLamina.tsx'
 import { getPanelOpen, subscribePanelOpen } from './askState.ts'
 import { shortDateTimeLabel, whenLabel } from './dates.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
+import { NextStepTray, useNextStep } from './NextStep.tsx'
 import { errorText, InformationRequestPanel, RequirementRow } from './referralParts.tsx'
 import {
-  checklistRows, fieldWord, firstName, HISTORY_VISIBLE, historyRows, identityLine, nextStepModel, packetGroups, practiceToday, receivedDetail,
-  referredLine, referrerQuestion, requestRows, urgencyText, valueWord, whyModel, type ActionId, type NextStepModel, type PacketFact, type Reader,
+  checklistRows, firstName, HISTORY_VISIBLE, historyRows, identityLine, packetGroups, practiceToday, receivedDetail,
+  referredLine, referrerQuestion, requestRows, urgencyText, type PacketFact, type Reader,
 } from './referralView.ts'
+import { usePhone, useSlot } from './slots.ts'
 
 type Navigate = (path: string) => void
-type DialogKind = null | 'why' | 'settle' | 'details' | 'accept' | 'redirect' | 'decline' | 'ready' | 'flag' | 'request' | 'ask_again' | 'type' | 'correct' | 'tell'
 
 const SECTIONS = [
   { id: 'ref-reason', label: 'Reason' }, { id: 'ref-clinical', label: 'Clinical summary' }, { id: 'ref-checklist', label: 'Checklist' },
@@ -42,112 +39,91 @@ function jumpTo(id: string) {
 }
 
 /**
- * The referral page (design_references/referral_mockups): the header, then two columns -- ONE
- * clear Next step on the left (320 px, sticky while the sections scroll) and the organised
- * referral on the right (Reason, Clinical summary, Checklist, Requests, Documents, Contacts,
- * History; the same order for every role). Corrections, conflicts and reasoning never sit inside
- * Next step: they open as pop-ups. With the conversation open, Next step slims (~228 px) instead
- * of disappearing; "Show details" opens it whole as a pop-up without closing the chat. Phones: Next
- * step above the sections, reachable from a pinned "Next step" button above the ask bar.
- * Lamina is not an EHR: this page holds context for this referral only.
+ * The referral page (design_references/agent_mockups 01-03; sections from referral_mockups): the
+ * header, then the organised referral on the left (Reason, Clinical summary, Checklist, Requests,
+ * Documents, Contacts, History; the same order for every role) and ONE compact Next step card on the
+ * right (300 px, sticky). Corrections, conflicts and reasoning open as pop-ups. With the conversation
+ * open the card leaves the page: the panel shows a "Next step" tray above its input (one line, or the
+ * same card), which remembers its state while the panel stays open. Phones: the card sits above the
+ * sections; once it scrolls away a "Next step" chip on the left of the ask bar opens it as a bottom
+ * sheet. Lamina is not an EHR: this page holds context for this referral only.
  */
 export function ReferralPage({ id, status, navigate }: { id: string; status: PilotStatus; navigate: Navigate }) {
   const [detail, setDetail] = useState<ReferralDetail | null>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [dialog, setDialog] = useState<DialogKind>(null)
-  const [notice, setNotice] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [openRequest, setOpenRequest] = useState<string | null>(null)
-  const [practiceTypes, setPracticeTypes] = useState<string[]>([])
   const panelOpen = useSyncExternalStore(subscribePanelOpen, getPanelOpen, getPanelOpen)
+  const phone = usePhone()
+  const traySlot = useSlot('panel-tray')
+  const chipSlot = useSlot('askbar-lead')
   const nextRef = useRef<HTMLElement>(null)
   const [nextInView, setNextInView] = useState(true)
-  useEffect(() => { getPracticeRules().then((rules) => setPracticeTypes([...new Set(rules.map((rule) => rule.referral_type))].sort())).catch(() => setPracticeTypes([])) }, [])
+  const [trayOpen, setTrayOpen] = useState(false)
+  const [sheet, setSheet] = useState(false)
+  // The tray remembers its state while the panel stays open; closing the panel resets it.
+  useEffect(() => { if (!panelOpen) setTrayOpen(false) }, [panelOpen])
   // "Changed since you last looked" is taken from the FIRST load of this visit, then the visit is recorded.
   const seen = useRef('')
   const [visitChanges, setVisitChanges] = useState<TriageChange[]>([])
   const load = useCallback(() => getReferral(id).then((next) => {
-    setDetail(next); setError('')
+    setDetail(next); setLoadError('')
     if (seen.current !== id) {
       seen.current = id
       setVisitChanges(next.changes_since_seen ?? [])
       void markReferralSeen(id).catch(() => undefined)
     }
-  }).catch((err) => setError(errorText(err, 'Could not load this referral'))), [id])
+  }).catch((err) => setLoadError(errorText(err, 'Could not load this referral'))), [id])
   useEffect(() => { void load() }, [load])
   useOnPilotDataChange(() => void load())
-  // Phones: the pinned "Next step" button shows once Next step has scrolled out of view.
+  // Phones: the "Next step" chip shows once the card has scrolled out of view.
   useEffect(() => {
     const node = nextRef.current
     if (!node || typeof IntersectionObserver === 'undefined') return undefined
     const observer = new IntersectionObserver(([entry]) => setNextInView(entry.isIntersecting), { root: node.closest('.calm-scroll'), threshold: 0.05 })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [detail !== null]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [detail !== null, panelOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const act = async (action: () => Promise<ReferralDetail | unknown>, done = '') => {
-    setBusy(true); setError(''); setNotice('')
-    try {
-      const result = await action()
-      if (result && typeof result === 'object' && 'referral' in result) setDetail(result as ReferralDetail)
-      else await load()
-      setDialog(null)
-      if (done) setNotice(done)
-    } catch (err) {
-      setError(errorText(err, 'That action could not be completed.'))
-      if (err instanceof ApiError && (err.code === 'stale_referral' || err.code === 'referral_closed')) void load()
-    } finally { setBusy(false) }
+  const requestsOf = (current: ReferralDetail | null) => (current?.information_requests ?? []).filter((request) => request.status !== 'cancelled')
+  const openOnPage = (action: 'open_reply' | 'open_request' | 'check_records') => {
+    if (!detail) return
+    setSheet(false)
+    if (action === 'check_records') { if (detail.referral.patient_id) navigate(pilotPaths.patient(detail.referral.patient_id)); return }
+    if (action === 'open_reply') {
+      const reply = [...(detail.sender_responses ?? [])].pop()
+      setOpenRequest(reply ? reply.id : null)
+    } else {
+      const requests = requestsOf(detail)
+      const target = requests.find((request) => request.status === 'draft') ?? requests.find((request) => ['sent', 'approved', 'partially_resolved'].includes(request.status))
+      setOpenRequest(target?.id ?? null)
+    }
+    window.setTimeout(() => jumpTo('ref-requests'), 30)
   }
+  const kit = useNextStep({ detail, status, navigate, onDetail: setDetail, reload: load, onPageAction: openOnPage })
+  // Opened from Home's pop-up ("Open the reply" / "Open the request"): show it once the page has loaded.
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!detail || opened.current) return
+    const want = new URLSearchParams(window.location.search).get('open')
+    if (want === 'reply' || want === 'request') { opened.current = true; openOnPage(want === 'reply' ? 'open_reply' : 'open_request') }
+  }, [detail]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
-  if (error && !detail) return <main className="ref-page">{back}<PageError title="Couldn’t open this referral" detail={error} onRetry={() => { setError(''); void load() }}>
+  if (loadError && !detail) return <main className="ref-page">{back}<PageError title="Couldn’t open this referral" detail={loadError} onRetry={() => { setLoadError(''); void load() }}>
     <button className="calm-pill" onClick={() => navigate(pilotPaths.patients)}>Back to patients</button></PageError></main>
-  if (!detail) return <main className="ref-page">{back}<PageLoading label="Opening referral…" /></main>
+  if (!detail || !kit.model) return <main className="ref-page">{back}<PageLoading label="Opening referral…" /></main>
 
-  const { referral, allowed_actions: actions } = detail
+  const { referral } = detail
   const physician = status.role === 'physician'
-  const doctor = physicianLabel(detail.physician_name ?? status.physician_name)
+  const doctor = physician ? physicianLabel(detail.physician_name ?? status.physician_name) : shortDoctor(detail.physician_name ?? status.physician_name)
   const reader: Reader = { physician, doctor }
   const first = firstName(referral.patient.name)
-  const model = nextStepModel(detail, reader)
+  const model = kit.model
   const closed = isClosed(referral.status)
-  const requests = (detail.information_requests ?? []).filter((request) => request.status !== 'cancelled')
+  const requests = requestsOf(detail)
+  const error = kit.error || loadError
 
-  const onAction = (action: ActionId) => {
-    if (action.startsWith('verify:')) {
-      const key = action.slice('verify:'.length)
-      void act(() => verifyReferralItem(referral.id, key))
-      return
-    }
-    switch (action) {
-      case 'accept': case 'redirect': case 'decline': case 'ready': case 'flag': case 'request': case 'ask_again': case 'type': case 'tell':
-        setDialog(action); return
-      case 'mark_complete': {
-        const partial = requests.find((request) => request.status === 'partially_resolved')
-        if (partial) void act(() => resolveInformationRequest(partial.id), 'Marked complete.')
-        return
-      }
-      case 'open_reply': {
-        setDialog(null)
-        const reply = [...(detail.sender_responses ?? [])].pop()
-        setOpenRequest(reply ? reply.id : null)
-        window.setTimeout(() => jumpTo('ref-requests'), 30)
-        return
-      }
-      case 'open_request': {
-        setDialog(null)
-        const target = requests.find((request) => request.status === 'draft') ?? requests.find((request) => ['sent', 'approved', 'partially_resolved'].includes(request.status))
-        setOpenRequest(target?.id ?? null)
-        window.setTimeout(() => jumpTo('ref-requests'), 30)
-        return
-      }
-      case 'check_records':
-        if (referral.patient_id) navigate(pilotPaths.patient(referral.patient_id))
-        return
-    }
-  }
-
-  // Quiet context lines under the suggestion: what changed since you looked, the hand-off, what's still open.
+  // Quiet context lines under the header (moved out of the card): what changed since you looked, the hand-off, what's still open.
   const notes: ReactNode[] = []
   if (!closed && visitChanges.length > 0) notes.push(<p key="changes" className="pilot-change-note ref-note" role="status">Changed since you last looked: {visitChanges.map(changeText).join('; ')}</p>)
   const handoff = referral.handoff
@@ -157,24 +133,15 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   } else if (!closed && referral.escalated_at) {
     notes.push(<p key="flag" className="ref-note">Flagged for {doctor}{referral.escalation_note ? ` — “${referral.escalation_note}”` : ''}</p>)
   }
-  // "Still open" unless the task above already names what is missing (said once).
-  if (!closed && detail.standing?.still_open && !/still missing|^Missing:/.test(model.suggestion?.lead ?? '')) notes.push(<p key="open" className="pilot-still-open ref-note">{detail.standing.still_open}</p>)
+  // "Still open" unless the card's own line already names what is missing (said once).
+  if (!closed && detail.standing?.still_open && !/still missing|^Missing:/.test(model.line ?? '')) notes.push(<p key="open" className="pilot-still-open ref-note">{detail.standing.still_open}</p>)
 
-  const adjust = !closed && ((physician && canUse(actions, 'correct') && detail.effective_triage) || canUse(actions, 'retriage') || (canUse(actions, 'set_referral_type') && practiceTypes.length > 0))
-    ? <details className="ref-adjust">
-      <summary>{physician ? 'Adjust triage' : 'Fix intake details'}</summary>
-      <div className="ref-adjust-actions" role="group" aria-label={physician ? 'Adjust triage' : 'Fix intake details'}>
-        {physician && canUse(actions, 'correct') && detail.effective_triage && <button type="button" className="calm-text-button" disabled={busy} onClick={() => setDialog('correct')}>Correct fit, priority or visit type</button>}
-        {canUse(actions, 'retriage') && <button type="button" className="calm-text-button" disabled={busy} onClick={() => void act(() => retriageReferral(referral.id), 'Lamina re-checked the referral.')}>Re-run triage</button>}
-        {canUse(actions, 'set_referral_type') && practiceTypes.length > 0 && <button type="button" className="calm-text-button" disabled={busy} onClick={() => setDialog('type')}>Change referral type</button>}
-      </div>
-    </details> : null
+  const inTray = panelOpen
+  const chip = phone && !panelOpen && !nextInView && chipSlot
+    ? createPortal(<button type="button" className="ns-chip" aria-haspopup="dialog" onClick={() => setSheet(true)}>
+      <span className={`calm-dot ${model.dot}`} aria-hidden="true" />Next step</button>, chipSlot) : null
 
-  // Physicians adjust the triage from the Why pop-up (next to the reasons); staff keep "Fix intake details" under Next step.
-  const nextStep = (mode: 'full' | 'slim' | 'dialog') => <NextStep model={model} mode={mode} busy={busy} notes={notes} adjust={mode === 'full' && !physician ? adjust : null}
-    onAction={onAction} onWhy={() => setDialog('why')} onSettle={() => setDialog('settle')} onShowDetails={() => setDialog('details')} />
-
-  return <main className="ref-page">
+  return <main className={`ref-page ${inTray ? 'chat-open' : ''}`}>
     {back}
     <header className="ref-head calm-in">
       <h1 className="calm-h1">{referral.patient.name}</h1>
@@ -186,6 +153,7 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
         const at = practice ? line.indexOf(practice) : -1
         return at < 0 ? line : <>{line.slice(0, at)}<span className="ref-referred-practice">{practice}</span>{line.slice(at + practice.length)}</>
       })()}</p>
+      {notes.length > 0 && <div className="ref-notes">{notes}</div>}
     </header>
     <AskScopeFor page="referral" placeholder={`Ask about ${first}…`}
       subject={{ referralId: referral.id, patientName: referral.patient.name, referralType: referral.referral_type }}
@@ -193,78 +161,34 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
         : (requests.length === 0 && (detail.recommendation?.missing_items.length ?? 0) > 0) ? ['What’s missing for this referral?', 'Why this recommendation?', 'Prepare a request for the missing information.']
         : ['Why this recommendation?', 'Summarize what happened.', 'What’s missing for this referral?']} />
     {error && <p className="quiet-state error ref-banner" role="alert">{error}</p>}
-    {notice && <p className="ref-banner ref-notice" role="status">{notice}</p>}
+    {kit.notice && <p className="ref-banner ref-notice" role="status">{kit.notice}</p>}
 
-    <div className={`ref-layout ${panelOpen ? 'slim' : ''}`}>
-      <aside className="ref-next" aria-label="Next step" ref={nextRef}>{nextStep(panelOpen ? 'slim' : 'full')}</aside>
+    <div className="ref-layout">
+      {/* First in reading order; on the right on wide screens (CSS order). The card leaves the page
+          while the chat is open (it is in the panel's tray instead). */}
+      {!inTray && <aside className="ref-next" aria-label="Next step" ref={nextRef}>{kit.card('page')}</aside>}
       <div className="ref-sections">
         <nav className="ref-onpage" aria-label="On this page">
           {SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} onClick={(event) => { event.preventDefault(); jumpTo(section.id) }}>{section.label}</a>)}
         </nav>
         <ReasonSection detail={detail} />
-        <ClinicalSection detail={detail} onError={setError} />
+        <ClinicalSection detail={detail} onError={kit.setError} />
         <ChecklistSection detail={detail} reader={reader} navigate={navigate} onDetail={setDetail} />
         <RequestsSection detail={detail} physician={physician} openId={openRequest} onToggle={setOpenRequest} onChanged={() => void load()} />
-        <DocumentsSection detail={detail} busy={busy} onUpload={(file) => void act(() => uploadReferralDocument(referral.id, file), 'Document attached.')} onError={setError} />
+        <DocumentsSection detail={detail} busy={kit.busy} onUpload={(file) => void kit.act(() => uploadReferralDocument(referral.id, file), 'Document attached.')} onError={kit.setError} />
         <ContactsSection detail={detail} navigate={navigate} />
         <HistorySection detail={detail} reader={reader} />
       </div>
     </div>
-    {/* Phones: Next step stays one tap away while the sections scroll. */}
-    {!nextInView && <div className="ref-pinned"><button type="button" className="calm-pill" onClick={() => { nextRef.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); nextRef.current?.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true }) }}>
-      Next step · {model.question}</button></div>}
-
-    {dialog === 'details' && <Dialog label={`Next step for ${first}`} onClose={() => setDialog(null)}>
-      <DialogHead title={`Next step for ${first}`} onClose={() => setDialog(null)} />
-      {nextStep('dialog')}
+    {inTray && traySlot && createPortal(<NextStepTray model={model} open={trayOpen} onToggle={() => setTrayOpen((value) => !value)}>
+      {kit.card('tray')}</NextStepTray>, traySlot)}
+    {chip}
+    {sheet && kit.dialog === null && <Dialog label={`Next step for ${first}`} onClose={() => setSheet(false)}>
+      <DialogHead title={`Next step for ${first}`} onClose={() => setSheet(false)} />
+      {kit.card('sheet', 'h3', () => setSheet(false))}
     </Dialog>}
-    {dialog === 'why' && <WhyDialog detail={detail} reader={reader} onClose={() => setDialog(null)} adjust={physician ? adjust : null} />}
-    {dialog === 'settle' && <SettleDialog detail={detail} reader={reader} busy={busy} onClose={() => setDialog(null)}
-      onChoose={(conflict, choice) => void act(() => resolveCorrectionConflict(referral.id, conflict.field, choice), choice === 'keep_correction' ? 'Kept your correction for this referral.' : 'Applied the rule to this referral.')} />}
-    {(dialog === 'accept' || dialog === 'redirect' || dialog === 'decline') && <DecisionDialog kind={dialog} detail={detail} reader={reader} busy={busy} onClose={() => setDialog(null)}
-      onConfirm={(note, redirectTo) => void act(() => decideReferral(referral.id, dialog, note, redirectTo))} />}
-    {dialog === 'ready' && <ReadyDialog detail={detail} doctor={doctor} busy={busy} onClose={() => setDialog(null)}
-      onConfirm={(note, confirm) => void act(() => markReferralReady(referral.id, note, confirm), `Marked ready for ${doctor}.`)} />}
-    {dialog === 'flag' && <NoteDialog title={`Flag for ${doctor}`} label={`What should ${doctor} look at?`} confirm="Flag" busy={busy} onClose={() => setDialog(null)}
-      onConfirm={(note) => void act(() => escalateReferral(referral.id, note), `Flagged for ${doctor}.`)} />}
-    {(dialog === 'request' || dialog === 'ask_again') && <RequestDialog detail={detail} again={dialog === 'ask_again'} busy={busy} onClose={() => setDialog(null)}
-      onConfirm={(items, note) => void act(() => requestInformation(referral.id, items, note), 'Request prepared · not sent. Open it under Requests to check and send it.')} />}
-    {dialog === 'type' && <TypeDialog detail={detail} types={practiceTypes} busy={busy} onClose={() => setDialog(null)}
-      onConfirm={(type) => void act(() => setReferralType(referral.id, type))} />}
-    {dialog === 'correct' && detail.effective_triage && <CorrectDialog triage={detail.effective_triage} busy={busy} onClose={() => setDialog(null)}
-      onConfirm={(edit, note) => void act(() => correctTriage(referral.id, { ...edit, reason: note || null }), 'Correction saved. Your decision is still the sign-off.')} />}
-    {dialog === 'tell' && <TellDialog detail={detail} busy={busy} onClose={() => setDialog(null)} onMarked={() => void act(() => markOfficeNotified(referral.id), 'Marked as sent to the referring office.')} />}
+    {kit.dialogs}
   </main>
-}
-
-/* ------------------------------------------------------------------ Next step */
-
-function NextStep({ model, mode, busy, notes, adjust, onAction, onWhy, onSettle, onShowDetails }: {
-  model: NextStepModel; mode: 'full' | 'slim' | 'dialog'; busy: boolean; notes: ReactNode[]; adjust: ReactNode
-  onAction: (id: ActionId) => void; onWhy: () => void; onSettle: () => void; onShowDetails: () => void
-}) {
-  const full = mode !== 'slim'
-  return <>
-    <div className={`ref-next-card ${mode}`}>
-      {mode !== 'dialog' && <div className="calm-label ref-next-label">Next step</div>}
-      <div className="ref-stage"><span className={`calm-dot ${model.dot}`} aria-hidden="true" />{model.stage}</div>
-      <h2 className="ref-question" tabIndex={-1}>{model.question}</h2>
-      {full && model.suggestion && <p className="ref-suggestion">{model.suggestion.lead}{model.suggestion.strong && <strong>{model.suggestion.strong}</strong>}{model.suggestion.rest}</p>}
-      {full && model.why && <button type="button" className="ref-link" onClick={onWhy}>Why Lamina suggests this</button>}
-      {full && notes}
-      {model.settle && <div className="ref-settle pilot-conflict" role="note">
-        <p><span className="calm-dot received" aria-hidden="true" />{full ? model.settle.full : model.settle.slim}</p>
-        <button type="button" className="ref-link strong" onClick={onSettle}>{model.settle.canResolve ? 'Settle it' : 'See both'}</button>
-      </div>}
-      {model.actions.length > 0 && <div className="ref-actions" role="group" aria-label="Next step actions">
-        {model.actions.map((action) => <button key={action.id} type="button" className={`calm-pill ${action.primary ? 'primary' : ''}`} disabled={busy} onClick={() => onAction(action.id)}>{action.label}</button>)}
-      </div>}
-      {mode === 'slim' && <button type="button" className="ref-link ref-show" onClick={onShowDetails}>Show details</button>}
-      {full && model.footnote && <p className="ref-footnote">{model.footnote}</p>}
-    </div>
-    {full && model.then && <p className="ref-then">{model.then}</p>}
-    {adjust}
-  </>
 }
 
 /* ------------------------------------------------------------------ sections */
@@ -438,183 +362,4 @@ function HistorySection({ detail, reader }: { detail: ReferralDetail; reader: Re
       <ul className="record-rows">{[...detail.history].reverse().map((event, index) => <li key={index}>{shortDateTimeLabel(event.created_at)} · {eventLabel(event)} · by {actorText(event)}</li>)}</ul>
     </details>}
   </Section>
-}
-
-/* ------------------------------------------------------------------ pop-ups */
-
-function WhyDialog({ detail, reader, onClose, adjust }: { detail: ReferralDetail; reader: Reader; onClose: () => void; adjust: ReactNode }) {
-  const why = whyModel(detail, reader)
-  return <Dialog label="How Lamina triaged this" onClose={onClose}>
-    <DialogHead title="How Lamina triaged this" onClose={onClose} />
-    {!why ? <p className="ref-dialog-text">Lamina hasn’t triaged this referral yet.</p> : <>
-      <p className="ref-dialog-lead">{why.headline}</p>
-      <h3 className="calm-label ref-dialog-label">Why</h3>
-      <ul className="ref-why">{why.why.map((sentence) => <li key={sentence}>{sentence}</li>)}</ul>
-      <h3 className="calm-label ref-dialog-label">What it relied on</h3>
-      <ul className="ref-relied">{why.reliedOn.map((line) => <li key={line}>{line}</li>)}</ul>
-      {adjust}
-      <details className="ref-technical"><summary>Technical details</summary><p>{why.technical}</p></details>
-    </>}
-  </Dialog>
-}
-
-function SettleDialog({ detail, reader, busy, onClose, onChoose }: { detail: ReferralDetail; reader: Reader; busy: boolean; onClose: () => void; onChoose: (conflict: CorrectionConflict, choice: 'keep_correction' | 'apply_rule') => void }) {
-  const first = firstName(detail.referral.patient.name)
-  const conflicts = detail.correction_conflicts ?? []
-  const title = conflicts.length === 1 ? `Settle the ${fieldWord(conflicts[0].field)} for ${first}` : `Settle ${conflicts.length} things for ${first}`
-  return <Dialog label={title} onClose={onClose} wide>
-    <DialogHead title={title} onClose={onClose} />
-    {conflicts.map((conflict) => {
-      const mine = reader.physician && conflict.corrected_by_you
-      const corrector = mine ? 'you' : conflict.corrected_by_name ?? reader.doctor
-      const ruleBy = reader.physician && conflict.rule_by_you ? 'you' : conflict.rule_by_name ?? 'the practice'
-      const correction = (detail.corrections ?? []).filter((item) => item.field === conflict.field).pop()
-      const field = fieldWord(conflict.field)
-      const canChoose = reader.physician && conflict.can_resolve !== false
-      return <div key={`${conflict.field}-${conflict.rule_version}`} className="ref-settle-block">
-        <p className="ref-dialog-text">Earlier, {corrector} changed {first}’s {field}{correction ? ` from ${valueWord(correction.agent_value)}` : ''} to <strong>{valueWord(conflict.corrected_value)}</strong>.
-          Afterwards {ruleBy} updated the {conflict.referral_type} rule (version {conflict.rule_version}), which now says <strong>{valueWord(conflict.rule_value)}</strong>.</p>
-        <div className="ref-choices">
-          <div className="ref-choice">
-            <div className="calm-label">{mine ? 'Your correction' : `${conflict.corrected_by_name ?? 'The'} correction`}</div>
-            <div className="ref-choice-value">{capital(valueWord(conflict.corrected_value))}</div>
-            <p>Keeps what {mine ? 'you' : corrector} chose for {first}. The correction still applies until someone chooses.</p>
-            {canChoose && <button type="button" className="calm-pill primary" disabled={busy} onClick={() => onChoose(conflict, 'keep_correction')}>Keep {valueWord(conflict.corrected_value)}</button>}
-          </div>
-          <div className="ref-choice">
-            <div className="calm-label">{reader.physician && conflict.rule_by_you ? 'Your newer rule' : 'The newer rule'}</div>
-            <div className="ref-choice-value">{capital(valueWord(conflict.rule_value))}</div>
-            <p>What the {conflict.referral_type} rule says now (version {conflict.rule_version}).</p>
-            {canChoose && <button type="button" className="calm-pill" disabled={busy} onClick={() => onChoose(conflict, 'apply_rule')}>Follow the rule</button>}
-          </div>
-        </div>
-        {!canChoose && <p className="ref-sub">{reader.physician ? conflictDecider(conflict) : `Only ${reader.doctor} can settle this.`}</p>}
-      </div>
-    })}
-    <p className="ref-sub ref-dialog-note">This only changes {first}’s referral. The rule stays as it is, and the choice is recorded in the history.</p>
-  </Dialog>
-}
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
-function DialogActions({ children }: { children: ReactNode }) { return <div className="ref-dialog-actions">{children}</div> }
-
-function DecisionDialog({ kind, detail, reader, busy, onClose, onConfirm }: { kind: 'accept' | 'redirect' | 'decline'; detail: ReferralDetail; reader: Reader; busy: boolean; onClose: () => void; onConfirm: (note: string, redirectTo: string) => void }) {
-  const [note, setNote] = useState('')
-  const [redirectTo, setRedirectTo] = useState('')
-  const first = firstName(detail.referral.patient.name)
-  const title = kind === 'accept' ? `Accept ${first}’s referral?` : kind === 'redirect' ? `Redirect ${first}’s referral` : `Decline ${first}’s referral`
-  const missing = detail.recommendation?.missing_items ?? []
-  const conflicts = detail.correction_conflicts ?? []
-  const corrections = detail.corrections ?? []
-  return <Dialog label={title} onClose={onClose}>
-    <DialogHead title={title} onClose={onClose} />
-    <p className="ref-dialog-text">Your {kind} signs off this triage{corrections.length ? ', including its corrections' : ''}. There’s no separate approval.{kind !== 'accept' ? ' Lamina doesn’t tell the referring office; you’ll get a draft to send yourself.' : ''}</p>
-    {conflicts.length > 0 && <p className="ref-caution">Deciding now uses {reader.physician && conflicts[0].corrected_by_you ? 'your' : `${conflicts[0].corrected_by_name ?? reader.doctor}’s`} correction ({fieldWord(conflicts[0].field)}: {valueWord(conflicts[0].corrected_value)}).</p>}
-    {missing.length > 0 && <p className="ref-caution">Still missing: {missing.join(', ')}. Accepting doesn’t request it.</p>}
-    {kind === 'redirect' && <label className="ref-field"><span>Redirect to</span><input value={redirectTo} onChange={(event) => setRedirectTo(event.target.value)} placeholder="e.g. Nephrology — Dr. Lee" /></label>}
-    <label className="ref-field"><span>{kind === 'accept' ? 'Note (optional)' : 'Reason'}</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-    <DialogActions>
-      <button type="button" className="calm-pill primary" disabled={busy || (kind !== 'accept' && !note.trim()) || (kind === 'redirect' && !redirectTo.trim())} onClick={() => onConfirm(note, redirectTo)}>Confirm {kind}</button>
-      <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>
-    </DialogActions>
-  </Dialog>
-}
-
-function ReadyDialog({ detail, doctor, busy, onClose, onConfirm }: { detail: ReferralDetail; doctor: string; busy: boolean; onClose: () => void; onConfirm: (note: string, confirm?: string[]) => void }) {
-  const [note, setNote] = useState('')
-  const [anyway, setAnyway] = useState(false)
-  const open = readyCheck(detail.recommendation?.requirements ?? [])
-  const hasDraft = (detail.information_requests ?? []).some((request) => request.status === 'draft')
-  return <Dialog label={`Ready for ${doctor}`} onClose={onClose}>
-    <DialogHead title={`Ready for ${doctor}`} onClose={onClose} />
-    <p className="ref-dialog-text">Says the paperwork is done. {doctor} still decides fit, priority and visit type.</p>
-    {open.all.length > 0 && <div className="pilot-ready-missing" role="group" aria-label="Required items not yet verified">
-      {open.missing.length > 0 && <p><strong>Still missing:</strong> {open.missing.join(', ')}.{hasDraft ? ` A request for ${open.missing.length === 1 ? 'it' : 'them'} is prepared but not sent.` : ''}</p>}
-      {open.unverified.length > 0 && <p><strong>Received, not verified:</strong> {open.unverified.join(', ')}. Verify {open.unverified.length === 1 ? 'it' : 'them'} in the Checklist first, or confirm below.</p>}
-      <label className="pilot-check"><input type="checkbox" checked={anyway} onChange={(event) => setAnyway(event.target.checked)} /> {readyAnywayLine(open, doctor)}</label>
-    </div>}
-    <label className="ref-field"><span>Note for {doctor} (optional)</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-    <DialogActions>
-      <button type="button" className="calm-pill primary" disabled={busy || (open.all.length > 0 && !anyway)} onClick={() => onConfirm(note, open.all.length ? open.all : undefined)}>Mark ready</button>
-      <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>
-    </DialogActions>
-  </Dialog>
-}
-
-function NoteDialog({ title, label, confirm, busy, onClose, onConfirm }: { title: string; label: string; confirm: string; busy: boolean; onClose: () => void; onConfirm: (note: string) => void }) {
-  const [note, setNote] = useState('')
-  return <Dialog label={title} onClose={onClose}>
-    <DialogHead title={title} onClose={onClose} />
-    <label className="ref-field"><span>{label}</span><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-    <DialogActions>
-      <button type="button" className="calm-pill primary" disabled={busy} onClick={() => onConfirm(note)}>{confirm}</button>
-      <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>
-    </DialogActions>
-  </Dialog>
-}
-
-function RequestDialog({ detail, again, busy, onClose, onConfirm }: { detail: ReferralDetail; again: boolean; busy: boolean; onClose: () => void; onConfirm: (items: string[], note: string) => void }) {
-  const missing = detail.recommendation?.missing_items ?? []
-  const [items, setItems] = useState<string[]>(missing)
-  const [note, setNote] = useState('')
-  const title = again ? 'Ask again' : 'Prepare a request'
-  return <Dialog label={title} onClose={onClose}>
-    <DialogHead title={title} onClose={onClose} />
-    <p className="ref-dialog-text">Lamina prepares the request for {detail.referral.sender.name}. Nothing is sent until you check it and send it.</p>
-    {missing.map((item) => <label key={item} className="pilot-check"><input type="checkbox" checked={items.includes(item)} onChange={(event) => setItems(event.target.checked ? [...items, item] : items.filter((value) => value !== item))} /> {item}</label>)}
-    <label className="ref-field"><span>Other item or note</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-    <DialogActions>
-      <button type="button" className="calm-pill primary" disabled={busy || (items.length === 0 && !note.trim())} onClick={() => onConfirm(items, note)}>Prepare request</button>
-      <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>
-    </DialogActions>
-  </Dialog>
-}
-
-function TypeDialog({ detail, types, busy, onClose, onConfirm }: { detail: ReferralDetail; types: string[]; busy: boolean; onClose: () => void; onConfirm: (type: string) => void }) {
-  const suggestions = detail.recommendation?.type_match?.suggestions ?? []
-  const [chosen, setChosen] = useState(suggestions[0] ?? types.find((type) => type === detail.referral.referral_type) ?? '')
-  return <Dialog label="Which referral type is this?" onClose={onClose}>
-    <DialogHead title="Which referral type is this?" onClose={onClose} />
-    <p className="ref-dialog-text">Submitted as “{detail.referral.submitted_referral_type ?? detail.referral.referral_type}”. The original wording is kept.{suggestions.length ? ` Shares words with: ${suggestions.join(', ')}.` : ''}</p>
-    <label className="ref-field"><span>Referral type</span><select value={chosen} onChange={(event) => setChosen(event.target.value)}>
-      <option value="">Choose…</option>{types.map((type) => <option key={type} value={type}>{type}</option>)}
-    </select></label>
-    <DialogActions>
-      <button type="button" className="calm-pill primary" disabled={busy || !chosen} onClick={() => onConfirm(chosen)}>Use this type</button>
-      <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>
-    </DialogActions>
-  </Dialog>
-}
-
-function CorrectDialog({ triage, busy, onClose, onConfirm }: { triage: EffectiveTriage; busy: boolean; onClose: () => void; onConfirm: (edit: Partial<Pick<EffectiveTriage, 'fit' | 'suggested_priority' | 'suggested_modality'>>, note: string) => void }) {
-  const [edit, setEdit] = useState<Partial<EffectiveTriage>>({})
-  const [note, setNote] = useState('')
-  return <Dialog label="Correct the triage" onClose={onClose}>
-    <DialogHead title="Correct the triage" onClose={onClose} />
-    <p className="ref-dialog-text">Recorded as your correction, with Lamina’s original kept. Your accept, redirect or decline is still the sign-off.</p>
-    <label className="ref-field"><span>Fit</span><select value={edit.fit ?? triage.fit} onChange={(event) => setEdit({ ...edit, fit: event.target.value as Fit })}>{(Object.keys(FIT_LABELS) as Fit[]).map((value) => <option key={value} value={value}>{FIT_LABELS[value]}</option>)}</select></label>
-    <label className="ref-field"><span>Priority</span><select value={edit.suggested_priority ?? triage.suggested_priority} onChange={(event) => setEdit({ ...edit, suggested_priority: event.target.value as Priority })}>{(Object.keys(PRIORITY_LABELS) as Priority[]).map((value) => <option key={value} value={value}>{PRIORITY_LABELS[value]}</option>)}</select></label>
-    <label className="ref-field"><span>Visit type</span><select value={edit.suggested_modality ?? triage.suggested_modality} onChange={(event) => setEdit({ ...edit, suggested_modality: event.target.value as Modality })}>{(Object.keys(MODALITY_LABELS) as Modality[]).map((value) => <option key={value} value={value}>{MODALITY_LABELS[value]}</option>)}</select></label>
-    <label className="ref-field"><span>Why (helps Lamina learn)</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-    <DialogActions>
-      <button type="button" className="calm-pill primary" disabled={busy} onClick={() => onConfirm({ fit: edit.fit, suggested_priority: edit.suggested_priority, suggested_modality: edit.suggested_modality }, note)}>Save correction</button>
-      <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>
-    </DialogActions>
-  </Dialog>
-}
-
-/** Decline / redirect: Lamina never sends this. A person sends the draft outside Lamina and marks it sent. */
-function TellDialog({ detail, busy, onClose, onMarked }: { detail: ReferralDetail; busy: boolean; onClose: () => void; onMarked: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const draft = detail.office_notification?.draft ?? ''
-  return <Dialog label="Tell the referring office" onClose={onClose}>
-    <DialogHead title="Tell the referring office" onClose={onClose} />
-    <p className="ref-dialog-text">Lamina doesn’t send this. Copy the draft, send it the usual way (fax, phone or email), then mark it sent.</p>
-    {draft && <pre className="pilot-message">{draft}</pre>}
-    <DialogActions>
-      {draft && <button type="button" className="calm-pill" onClick={() => { void navigator.clipboard?.writeText(draft); setCopied(true) }}>{copied ? 'Copied' : 'Copy the draft'}</button>}
-      <button type="button" className="calm-pill primary" disabled={busy} onClick={onMarked}>I sent it — mark as sent</button>
-    </DialogActions>
-  </Dialog>
 }

@@ -2,7 +2,9 @@ import type { ActivityEntry, ActivitySummary } from '../pilotApi.ts'
 import { dayIn } from './dates.ts'
 
 /* Activity (calm pass): stage words and dots, filters, and the practice-day grouping. Pure. */
-export type ActivityFilter = 'all' | 'lamina' | 'people' | 'sent' | 'received'
+export type ActivityFilter = 'all' | 'lamina' | 'people' | 'sent' | 'received' | 'documents'
+/** ux-agent: received documents (fax, email, upload, the referring office's files) -- Activity's way into Intake. */
+export const DOCUMENT_EVENTS = new Set(['intake_document_received', 'intake_extracted', 'sender_document_received', 'referral_document_uploaded', 'document_uploaded'])
 export type Dot = 'prepared' | 'done' | 'received'
 export const TODAY_ROWS = 6
 
@@ -32,6 +34,7 @@ export function matchesFilter(entry: ActivityEntry, filter: ActivityFilter): boo
   if (filter === 'people') return !entry.by_agent && entry.actor_role !== 'channel' && entry.actor_role !== 'referring_office'
   if (filter === 'sent') return entry.stage === 'Sent'
   if (filter === 'received') return entry.stage === 'Received'
+  if (filter === 'documents') return DOCUMENT_EVENTS.has(entry.event_type) || /document/i.test(entry.event_type)
   return true
 }
 

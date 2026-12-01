@@ -21,6 +21,10 @@ NEXT_STEP_LABELS = {
 _OPEN_REQUEST = {"draft", "approved", "sent", "partially_resolved"}
 _CLOSED = {"accepted", "redirected", "declined"}
 
+# ux-agent: the ONE phrase for a referral staff are still checking that the physician will decide
+# (Home, Patients, the patient record, the referral page and the assistant all read this label).
+STAFF_CHECKING = "Staff checking · then your decision"
+
 
 def referral_standing(*, status: str, recommendation: dict | None, next_step: str | None,
                       requests: list[dict], voice: Voice) -> dict:
@@ -182,6 +186,28 @@ def referral_phase(*, status: str, standing: dict, voice: Voice, staff_paperwork
     if standing.get("complete"):
         # Everything required is in hand; what's left is staff marking it ready.
         return phase("to_check", paperwork_owner, "Complete · mark ready" if not voice.physician else "Complete · your review",
-                     "With staff · complete, to mark ready")
+                     STAFF_CHECKING)
     return phase("to_check", paperwork_owner, "To check" if not voice.physician else "Needs your review",
-                 "With staff for checking")
+                 STAFF_CHECKING)
+
+
+# ux-agent: the referral page's Checklist, computed ONCE here. The page and the assistant both read
+# these rows, so the assistant's partial-reply answer can never disagree with the Checklist.
+CHECKLIST_WORDS = {
+    "satisfied": "Received",
+    "sender_reported": "Partly received",
+    "proposed_from_document": "Partly received",
+    "optional_missing": "Not provided",
+}
+
+
+def checklist_rows(recommendation: dict | None) -> list[dict]:
+    """One row per item the rule asks for: {key, label, state, word, required}. Words as the page
+    shows them: Received / Partly received (sent by the office or seen in a document, not verified) /
+    Missing / Not provided (a helpful item)."""
+    rows = []
+    for item in (recommendation or {}).get("requirements") or []:
+        state = item.get("state") or "missing"
+        rows.append({"key": item.get("key"), "label": item.get("label"), "state": state, "required": bool(item.get("required")),
+                     "word": CHECKLIST_WORDS.get(state, "Missing")})
+    return rows

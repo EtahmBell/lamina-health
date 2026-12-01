@@ -110,14 +110,15 @@ test('a read started later never reuses a finished request (nothing stale is ser
 })
 
 test('no page keeps its own copy of the guard: every pilot read goes through newestAnswer', () => {
-  const files = ['src/PilotIntake.tsx', 'src/PilotNetwork.tsx', 'src/PilotReadiness.tsx',
+  // ux-agent: the Readiness page is Your agent → Capabilities (quiet/AgentPages.tsx, listed with quiet/).
+  const files = ['src/PilotIntake.tsx', 'src/PilotNetwork.tsx',
     ...readdirSync('src/quiet').filter((name) => name.endsWith('.tsx')).map((name) => `src/quiet/${name}`)]
   for (const file of files) {
     const source = readFileSync(file, 'utf8')
     assert.doesNotMatch(source, /=== *(ticket|latest)\.current|mine *> *shown/, `${file} has its own newest-only guard`)
   }
   for (const file of ['src/quiet/HomePage.tsx', 'src/quiet/ActivityPage.tsx', 'src/quiet/PatientsPage.tsx', 'src/quiet/QuietShell.tsx',
-    'src/PilotIntake.tsx', 'src/PilotNetwork.tsx', 'src/PilotReadiness.tsx']) {
+    'src/PilotIntake.tsx', 'src/PilotNetwork.tsx', 'src/quiet/AgentPages.tsx']) {
     assert.match(readFileSync(file, 'utf8'), /useNewestAnswer\(\)/, `${file} uses the shared guard`)
   }
 })

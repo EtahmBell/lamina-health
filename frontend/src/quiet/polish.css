@@ -54,7 +54,6 @@
 .ref-next-card.full { padding: 20px 22px; }
 .ref-next-card.full .ref-question { font-size: 21px; }
 .ref-next-card .ref-actions { margin-top: 16px; gap: 6px; }
-.ref-next-card .ref-settle { margin-top: 12px; padding: 10px 14px 6px; }
 .ref-page .ref-page-chip { font-size: 12.5px; color: var(--q-body); }
 .ref-adjust summary { text-decoration: underline; text-underline-offset: 2px; }
 /* Small grey metadata is at least 12.5 px and dark enough (4.5:1 on the ground). */
@@ -89,3 +88,28 @@
 .calm-dialog details.ref-adjust > summary { padding: 0; border: 0; background: transparent; color: var(--q-slate); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .ref-audit summary { text-decoration: underline; text-underline-offset: 2px; font-size: 13.5px; }
 .ref-check-word { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---------------------------------------------------------------- ux-agent review: setup review and onboarding on the calm sizes
+ * Setup (inside the shell): one 760 px column, the stages as a plain vertical list with hairlines,
+ * kinds as quiet words (no tinted chips). Sign-in, onboarding and two-step setup (outside the shell):
+ * body 15 px, labels 13 px, notes 13 px, on the calm ground. */
+.quiet.calm-shell .page-shell.pilot-setup-page { max-width: 760px; }
+.quiet .pilot-setup-stages ol { grid-template-columns: 1fr; gap: 0; border-top: 1px solid var(--q-border); }
+.quiet .pilot-setup-stages li { border-bottom: 1px solid var(--q-divider); }
+.quiet .pilot-setup-stages button { border: 0; border-radius: 0; background: transparent; padding: 12px 4px; min-height: 48px; align-items: center; }
+.quiet .pilot-setup-stages li.current button { background: transparent; }
+.quiet .pilot-setup-stages li.current .pilot-setup-stage-text strong { text-decoration: underline; text-underline-offset: 3px; }
+.quiet .pilot-setup-stage-index { background: transparent; border: 1px solid var(--q-border-strong); color: var(--q-body); font-size: 12px; }
+.quiet .pilot-setup-stages li.current .pilot-setup-stage-index { background: var(--q-slate); border-color: var(--q-slate); color: #fff; }
+.quiet .pilot-setup-stage-text strong { font-size: 15px; font-weight: 500; }
+.quiet .pilot-setup-stage-text small { font-size: 13px; color: var(--q-muted); }
+.quiet .pilot-kind-tag { border: 0; background: transparent; padding: 0; color: var(--q-muted); font-family: var(--t-sans); font-size: 12px; font-weight: 600;
+  letter-spacing: .08em; text-transform: uppercase; }
+.quiet .pilot-review-section h2, .quiet .pilot-review-section h3 { font-family: var(--t-sans); font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--q-muted); font-variant: normal; }
+.claim-shell { background: #f6f4ef; }
+.claim-shell .onboarding-panel > p, .claim-shell .onboarding-panel p { font-size: 15px; line-height: 1.6; }
+.claim-shell .auth-form label > span { font-size: 13px; letter-spacing: 0; }
+.claim-shell .muted-note { font-size: 13px; line-height: 1.55; }
+.claim-shell .eyebrow { font-size: 12px; }
+.claim-shell .claim-header { background: transparent; border-bottom: 0; box-shadow: none; }

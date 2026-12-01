@@ -44,9 +44,11 @@ from .models import (
 from .network import NetworkService
 from .patients import PatientService
 from .practice import PilotError, PracticeContext, PracticeService
+from .public_agent import answer_question
 from .publication import PublicationService
 from .representation import RepresentationService
 from .rules import PracticeRules, RuleConflictError, RuleNotFoundError
+from .statements import StatementService
 from .store import PilotStore, pilot_store_for
 from .teaching import TeachingService, is_practice_admin, require_can_edit
 
@@ -77,6 +79,7 @@ class PilotServices:
     patients: PatientService | None = None
     network: NetworkService | None = None
     activity: ActivityService | None = None
+    statements: StatementService | None = None
 
     @classmethod
     def build(
@@ -122,7 +125,7 @@ class PilotServices:
             "possible_duplicate": _referral_duplicate(store, patients, context.practice_id, referral_id)})
         return cls(store, PracticeService(store), rules, intake, missing, sender, teaching, learning,
                    publication, home, assistant, representation, activation, AccountService(store),
-                   inbox, patients, NetworkService(store), ActivityService(store))
+                   inbox, patients, NetworkService(store), ActivityService(store), StatementService(store, rules))
 
 
 def _referral_duplicate(store: PilotStore, patients: PatientService, practice_id: str, referral_id: str) -> dict | None:
@@ -226,7 +229,10 @@ def practice_status(user: PilotSession, services: Services) -> dict:
     )
     status = _run(lambda: services.practice.status(
         user.id, onboarding, mfa_verified=verified, recovery=services.accounts.recovery_view(user.id)))
-    return {**status, "account": {"email": user.email, "mfa_verified": verified}}
+    # ux-agent: pilot metrics are operator data. Only a Lamina operator (allow-listed account) is told
+    # the page exists; practice users never see it in the menu or anywhere else.
+    return {**status, "account": {"email": user.email, "mfa_verified": verified},
+            "is_operator": user.id in physician_onboarding.pilot_admin_user_ids()}
 
 
 class SessionSettingsInput(_Strict):
@@ -387,6 +393,68 @@ def retire_rule(rule_id: str, context: Practice, services: Services) -> dict:
     _run(lambda: _editable_rule(context, services, rule_id))
     return _run(lambda: services.rules.retire(
         context.practice_id, rule_id, actor=context.actor
+    ).model_dump(mode="json"))
+
+
+# ux-agent: Your agent → Rules. Statements grouped by referral type and section; one statement is
+# edited or retired at a time, each change a new version of its rule (audited; new triage only).
+
+
+class StatementRef(_Strict):
+    field: str = Field(min_length=1, max_length=40)
+    index: int | None = Field(default=None, ge=0, le=100)
+
+
+class StatementRefines(_Strict):
+    field: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=600)
+
+
+class StatementEditInput(StatementRef):
+    text: str | None = Field(default=None, max_length=600)
+    value: str | None = Field(default=None, max_length=40)
+    freshness_days: int | None = None
+    # None: leave "More specific" as it is; {} clears it; {field, text}: it narrows that statement.
+    refines: StatementRefines | dict | None = None
+
+
+def _can_edit(context: PracticeContext):
+    def check(rule) -> bool:
+        try:
+            require_can_edit(context, rule)
+            return True
+        except PilotError:
+            return False
+    return check
+
+
+@router.get("/agent/rules")
+def agent_rules(context: Practice, services: Services) -> dict:
+    return _run(lambda: services.statements.view(context, _can_edit(context), services.intake.physician_name(context.practice_id)))
+
+
+@router.get("/rules/{rule_id}/usage")
+def rule_usage(rule_id: str, context: Practice, services: Services) -> dict:
+    return _run(lambda: services.statements.usage(context, rule_id))
+
+
+@router.post("/rules/{rule_id}/statements/edit")
+def edit_statement(rule_id: str, update: StatementEditInput, context: Practice, services: Services) -> dict:
+    _run(lambda: context.require_physician("change practice rules"))
+    rule = _run(lambda: _editable_rule(context, services, rule_id))
+    refines = update.refines.model_dump() if isinstance(update.refines, StatementRefines) else update.refines
+    return _run(lambda: services.statements.edit(
+        context, rule, field=update.field, index=update.index, text=update.text, value=update.value,
+        freshness_days=update.freshness_days, refines=refines, physician_key=_physician_key(context, services),
+    ).model_dump(mode="json"))
+
+
+@router.post("/rules/{rule_id}/statements/retire")
+def retire_statement(rule_id: str, update: StatementRef, context: Practice, services: Services) -> dict:
+    _run(lambda: context.require_physician("change practice rules"))
+    rule = _run(lambda: _editable_rule(context, services, rule_id))
+    return _run(lambda: services.statements.retire(
+        context, rule, field=update.field, index=update.index, physician_key=_physician_key(context, services),
     ).model_dump(mode="json"))
 
 
@@ -995,6 +1063,25 @@ def public_profile_settings(update: PublicSettingsInput, context: Practice, serv
     return _run(lambda: services.publication.update_settings(context, update.slug, settings))
 
 
+class PreviewAskInput(_Strict):
+    question: str = Field(min_length=2, max_length=500)
+
+
+@router.post("/public-profile/ask")
+def public_profile_ask(update: PreviewAskInput, context: Practice, services: Services) -> dict:
+    """Your agent → Public agent: "Talk to it as a referring office". The SAME answer function the
+    public page uses, over the snapshot Publish would make right now (the strict allow-list of
+    published fields: never urgency signals, "always comes to you" rules, unconfirmed statements,
+    or anything about patients). Nothing is stored; the question is not logged."""
+    def ask() -> dict:
+        snapshot = services.publication.build_snapshot(context)
+        answer = answer_question(snapshot, update.question)
+        return {"answer": answer["answer"], "category": answer["category"], "in_scope": answer["in_scope"],
+                "suggest_referral": bool(answer.get("suggest_referral")), "fit": answer.get("fit"),
+                "disclaimer": "Answers come only from this practice’s published referral information. Not medical advice."}
+    return _run(ask)
+
+
 @router.post("/public-profile/publish")
 def public_profile_publish(context: Practice, services: Services) -> dict:
     return _run(lambda: services.publication.publish(context))
@@ -1017,6 +1104,12 @@ def rule_publishable(rule_id: str, update: PublishableInput, context: Practice, 
 
 @router.get("/metrics")
 def metrics(context: Practice, services: Services) -> dict:
+    """Operator data (ux-agent): a Lamina operator who is also signed in to this practice. Everyone
+    else gets the same non-disclosing 404 as the internal operator routes."""
+    from backend.api.physician_onboarding import pilot_admin_user_ids
+
+    if context.user_id not in pilot_admin_user_ids():
+        raise HTTPException(404, "Not Found")
     _run(lambda: context.require_physician("view pilot metrics"))
     return {"all_time": practice_metrics(services.store, context.practice_id),
             "weekly": weekly_summary(services.store, context.practice_id)}

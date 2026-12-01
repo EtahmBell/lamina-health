@@ -41,7 +41,7 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
   const days = byDay(entries, summary)
   const today = allToday ? days.today : days.today.slice(0, TODAY_ROWS)
   const weekOnly = days.earlier.every((entry) => (entry.day ?? '') >= weekStart(summary))
-  const filters: Array<[ActivityFilter, string]> = [['all', 'All'], ['lamina', 'By Lamina'], ['people', 'By people'], ['sent', 'Sent'], ['received', 'Received']]
+  const filters: Array<[ActivityFilter, string]> = [['all', 'All'], ['lamina', 'By Lamina'], ['people', 'By people'], ['sent', 'Sent'], ['received', 'Received'], ['documents', 'Documents']]
 
   return <div className="calm-page calm-activity">
     <main className="calm-main" aria-label="Activity">
@@ -53,6 +53,8 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
       <div className="calm-filters" role="group" aria-label="Filter activity">
         {filters.map(([key, label]) => <button key={key} type="button" className={`calm-filter ${filter === key ? 'on' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}
       </div>
+      {/* ux-agent: received documents left the menu; they are one click from here (and from staff's Home tasks). */}
+      {filter === 'documents' && <p className="calm-documents-note">Every received document (fax, email, upload) is in <QuietLink to={pilotPaths.intake} navigate={navigate}>Received documents</QuietLink>, including any still waiting to be routed.</p>}
       <SectionState loading={!log && !error && 'Loading what happened…'} error={error} onRetry={load} />
 
       {log && <>
@@ -73,10 +75,9 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
       <p className="calm-footer">A draft is “Prepared · not sent” until someone sends it; a reply is “Received” until someone verifies it. Bookings and orders live in your own systems.</p>
       <nav className="calm-footer-links" aria-label={physician ? 'Your agent' : `${doctor}’s agent`}>
         <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How your agent represents you' : `How it represents ${doctor}`}</QuietLink>
-        <QuietLink to={pilotPaths.agentTab('teach')} navigate={navigate}>{physician ? 'What it learned · Train' : 'Suggest a change'}</QuietLink>
+        <QuietLink to={pilotPaths.agentTab('overview')} navigate={navigate}>{physician ? 'Teach your agent' : 'Suggest a change'}</QuietLink>
         <button type="button" className="calm-text-button" onClick={() => askLamina(navigate, physician ? 'How would you triage a new referral that’s missing recent labs?' : 'How would the agent triage a new referral that’s missing recent labs?', 'activity', null, false)}>{physician ? 'Test your agent' : `Test ${doctor}’s agent`}</button>
-        <QuietLink to={pilotPaths.agentTab('readiness')} navigate={navigate}>What it’s allowed to do</QuietLink>
-        <QuietLink to={pilotPaths.intake} navigate={navigate}>Received documents (Intake)</QuietLink>
+        <QuietLink to={pilotPaths.agentTab('capabilities')} navigate={navigate}>What it’s allowed to do</QuietLink>
       </nav>
     </main>
   </div>

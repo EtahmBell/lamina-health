@@ -45,7 +45,7 @@ from .models import (
 from .practice import PilotError, PracticeContext
 from .rationale import RuleRef, rationale_view
 from .rules import PracticeRules
-from .standing import referral_phase, referral_standing
+from .standing import checklist_rows, referral_phase, referral_standing
 from .store import PilotStore, hash_token, new_id, now_iso
 from .triage import DocumentText, EvidenceExtractor, default_extractor, triage_referral
 from .voice import Voice
@@ -292,6 +292,8 @@ class IntakeService:
             result["recommendation"]["statements_used"] = [
                 {**item, "rule_phrase": refs[item["rule_id"]].phrase if item.get("rule_id") in refs else None} for item in used]
         requests = result.get("information_requests") or []
+        # ux-agent: the Checklist rows (the page and the assistant read the same ones).
+        result["checklist"] = checklist_rows(result["recommendation"])
         result["standing"] = referral_standing(
             status=referral.status, recommendation=result["recommendation"],
             next_step=(result["effective_triage"] or {}).get("next_step"), requests=requests, voice=voice)

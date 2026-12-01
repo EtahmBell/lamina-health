@@ -405,3 +405,6 @@ class PracticeRule(_Strict):
     created_by: str | None = None
     confirmed_by: str | None = None
     author_source: str | None = None
+    # ux-agent: statements in this version that narrow another statement of the same version,
+    # [{"statement": {"field", "text"}, "refines": {"field", "text"}}]; None when nothing does.
+    refines: list[dict] | None = None

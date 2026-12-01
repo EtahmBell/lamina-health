@@ -9,8 +9,8 @@ import { actorText, changeText, correctionText, displayTemplate, eventLabel, his
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const pilot = source('Pilot.tsx')
-const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
-const agent = source('PilotAgent.tsx')
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx', 'quiet/NextStep.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
+const agent = source('PilotAgent.tsx') + String.fromCharCode(10) + source('quiet/AgentPages.tsx')  // ux-agent
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 
 test('attribution names the actor, never "your team"', () => {
@@ -56,9 +56,10 @@ test('staff read the physician’s agent in the third person', () => {
   assert.doesNotMatch(source('pilotState.ts'), /export function thirdPerson/)
   // ux-referral: the Why pop-up writes plain sentences from the structured reasons; anything else shows the server's text.
   assert.match(referralSrc, /const text = \(item\.text \?\? item\.statement \?\? ''\)\.trim\(\)/)
-  assert.match(quiet('HomePage.tsx'), /useAskScope\('home', null, physician \? 'Ask Lamina or give it a task…' : `Ask \$\{doctor\}’s agent…`/)
+  // ux-agent: one assistant name for staff too ("Ask Lamina…", matching the panel's title); the physician is named in its answers.
+  assert.match(quiet('HomePage.tsx'), /useAskScope\('home', null, physician \? 'Ask Lamina or give it a task…' : 'Ask Lamina…'/)
   assert.match(quiet('conversation.tsx'), /Waiting for \{doctor\} to confirm\. It changes nothing until then\./)
-  assert.match(agent, /`Suggest how \$\{doctor\}’s agent should handle referrals\./)
+  assert.match(agent, /`Suggest a change to \$\{doctor\}`/)  // ux-agent: Overview's teach box, for staff
   assert.doesNotMatch(agent, /Only the physician can teach the agent or confirm what it learned/, 'no contradictory Train intro')
 })
 
@@ -68,7 +69,7 @@ test('a referral with received values lands on Verify as the primary action', ()
   assert.match(referralSrc, /const standing = detail\.standing/)
   // ux-referral: received values make "Check the reply" the task; the first Verify is the one filled button.
   assert.match(referralSrc, /id: `verify:\$\{item\.key\}`, label: `Verify \$\{item\.label\}`, primary: index === 0/)
-  assert.match(referralSrc, /void act\(\(\) => verifyReferralItem\(referral\.id, key\)\)/)
+  assert.match(referralSrc, /void act\(\(\) => verifyReferralItem\(referral\.id, action\.slice\('verify:'\.length\)\)\)/)
 })
 
 test('layout fixes: join header, sender notice spacing, setup button spacing', () => {
@@ -118,7 +119,7 @@ test('a correction that a newer rule disagrees with is shown with keep / apply c
   // ux-referral: "Settle it" opens a pop-up with the two choices side by side (same endpoint).
   assert.match(referralSrc, /onClick=\{\(\) => onChoose\(conflict, 'keep_correction'\)\}>Keep \{valueWord\(conflict\.corrected_value\)\}/)
   assert.match(referralSrc, /onClick=\{\(\) => onChoose\(conflict, 'apply_rule'\)\}>Follow the rule/)
-  assert.match(referralSrc, /resolveCorrectionConflict\(referral\.id, conflict\.field, choice\)/)
+  assert.match(referralSrc, /resolveCorrectionConflict\(detail\.referral\.id, conflict\.field, choice\)/)
   // Run 3: only the correction's author or an admin physician (server-decided `can_resolve`) chooses.
   assert.match(referralSrc, /const canChoose = reader\.physician && conflict\.can_resolve !== false/, 'only the author or an admin physician chooses')
   assert.match(referralSrc, /\{!canChoose && <p className="ref-sub">\{reader\.physician \? conflictDecider\(conflict\)/)

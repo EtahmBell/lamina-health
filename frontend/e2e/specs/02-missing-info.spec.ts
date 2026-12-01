@@ -30,11 +30,18 @@ test('request → sender reply → staff Verify from Home', async ({ as, seed })
   // Calm pass: everything waiting on staff is on Home (the rehaul's Activity inbox moved there); See all lists it.
   await staff.goto('/me/home')
   await (await seeAll(staff)).getByRole('button', { name: 'Verify: Vega Verify-E2E', exact: true }).click()
-  await expect(staff).toHaveURL(new RegExp(`/me/referrals/${seed.referrals.verify}`))
-  await expect(nextStep(staff).getByRole('heading', { level: 2 })).toHaveText('Check the reply from Dr. Placeholder’s office')
-  const verify = nextStep(staff).getByRole('button', { name: 'Verify Recent TSH' })
-  await expect(verify).toHaveClass(/primary/)
+  // ux-agent: it opens as a pop-up over Home with the same Next step card (staff tasks too).
+  await expect(staff).toHaveURL(/\/me\/home/)
+  const popup = staff.getByRole('dialog', { name: 'Vega Verify-E2E, next step' })
+  await expect(popup.locator('.ref-question')).toHaveText('Check the reply from Dr. Placeholder’s office')
+  const verify = popup.getByRole('button', { name: 'Verify Recent TSH' })
+  // ux-agent: a partial reply opens with "Open the reply"; Verify stays on the card as a secondary button.
+  await expect(popup.locator('.ns-main')).toHaveText('Open the reply')
+  await expect(verify).toBeVisible()
   await verify.click()
+  await expect(popup.getByRole('button', { name: 'Verify Recent TSH' })).toHaveCount(0)
+  await popup.getByRole('link', { name: 'Open Vega’s full referral →' }).click()
+  await expect(staff).toHaveURL(new RegExp(`/me/referrals/${seed.referrals.verify}`))
   // ux-referral: the Checklist row says Received, with who sent and who verified it.
   const requirement = staff.locator('.ref-check', { hasText: 'Recent TSH' })
   await expect(requirement.locator('.ref-check-word')).toHaveText('Received')

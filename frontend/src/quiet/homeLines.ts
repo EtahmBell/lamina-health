@@ -35,10 +35,10 @@ export function movingLine(home: HomeProjection, voice: Voice, now: Date = new D
 }
 
 /** The footer line: the agent's mode, in words ("Shadow mode: it recommends, you decide"). */
-export function agentModeLine(summary: LearningSummary | null | undefined, voice: Voice): string {
+export function agentModeLine(summary: LearningSummary | null | undefined, voice: Voice, firstMention?: string): string {
   if (summary === undefined) return voice.physician ? 'Your agent: checking its status…' : `${voice.doctor}’s agent: checking its status…`
   const state = summary?.lifecycle?.state
-  const whose = voice.physician ? 'Your agent' : `${voice.doctor}’s agent`
+  const whose = voice.physician ? 'Your agent' : `${firstMention ?? voice.doctor}’s agent`
   const decides = voice.physician ? 'you decide' : `${voice.doctor} decides`
   const partly = summary?.lifecycle?.capabilities_line
   if (partly) return `${whose}: ${partly.replace(/^./, (c) => c.toLowerCase())}. It prepares drafts for review; ${decides}.`

@@ -37,15 +37,20 @@ test('three destinations (Home, Patients, Activity); everything else is in the a
   const nav = slice(shell, 'const DESTINATIONS', ']\n')
   assert.deepEqual([...nav.matchAll(/label: '([^']+)'/g)].map((match) => match[1]), ['Home', 'Patients', 'Activity'])
   const menu = slice(shell, 'const menu:', ']\n')
-  for (const item of ["'Network'", "'Profile & practice'", "'Team'", "'Settings'", "'Sign out'"]) assert.ok(menu.includes(item), item)
+  // ux-agent (agent_mockups 10): Your agent, Network, Settings, then the name · practice, then Sign out.
+  assert.deepEqual([...menu.matchAll(/label: (?:physician \? )?'([^']+)'/g)].map((match) => match[1]), ['Your agent', 'Network', 'Settings', 'Sign out'])
+  assert.match(menu, /\{ note: `\$\{me\.name\} · \$\{status\.practice\?\.name \?\? 'Your practice'\}` \}/)
+  for (const gone of ['Profile & practice', "label: 'Team'", 'Pilot metrics', 'Received documents', 'Public physician profile']) assert.ok(!menu.includes(gone), gone)
   // Staff see the physician's agent in the third person, in the menu too.
   assert.match(menu, /label: physician \? 'Your agent' : `\$\{doctor\}’s agent`/)
-  assert.match(menu, /\.\.\.\(admin \? \[\{ label: 'Team'/, 'Team is for admins')
   for (const path of ['M2 19c0-3.3 2.7-6 6-6s6 2.7 6 6', 'M14.3 13.1c.7-.26 1.5-.4 2.2-.4 2.8 0 5 2.1 5 5.3']) assert.ok(app.includes(path), `demo still defines ${path}`)
 })
 
 test('Network is a colleague directory from real records only, with no fictional colleagues or connections', () => {
-  for (const cls of ['network-directory', 'network-toolbar', 'network-specialty', 'network-colleague', 'network-lamina-status', 'network-directory-rail']) assert.ok(network.includes(cls), cls)
+  // ux-agent: one calm column (no rail); a referral count per colleague and a "Most referrals" sort.
+  for (const cls of ['network-v2', 'network-v2-rows', 'network-v2-count', 'network-v2-sort']) assert.ok(network.includes(cls), cls)
+  assert.doesNotMatch(network, /network-directory-rail/)
+  assert.match(network, /<option value="referrals">Most referrals<\/option>/)
   // Run 5: real data only -- colleagues added by NPI (NPPES) and clinicians who referred patients.
   // No demo roster, suggestions, feed, demo network API or browser storage.
   for (const forbidden of ['getAgentNetwork', 'addNetworkMember', 'searchProviders', 'CURATED_SUGGESTIONS', 'Suggested', 'Feed', 'NetworkGlobe', '/api/workspace', 'demoIdentity', 'PhysicianNetwork', 'Engagement', 'localStorage']) {
@@ -54,25 +59,26 @@ test('Network is a colleague directory from real records only, with no fictional
   assert.match(network, /networkRead\.read\('network', getNetwork,/, 'read through the shared newest-answer guard')
   assert.match(network, /Lamina never connects, suggests or posts on your behalf/)
   // "Ask their agent" only for a colleague whose practice has a PUBLISHED Lamina page.
-  assert.match(network, /colleague\.lamina\.status === 'public_page' && colleague\.lamina\.slug\s*&& <button className="button-secondary" onClick=\{\(\) => navigate\(`\/p\/\$\{colleague\.lamina\.slug\}`\)\}/)
-  assert.match(network, /\{physician && <button className="text-button" onClick=\{\(\) => navigate\(pilotPaths\.publicProfile\)\}/, 'public-profile action is physician-only')
+  assert.match(network, /colleague\.lamina\.status === 'public_page' && colleague\.lamina\.slug\s*&& <button type="button" className="calm-pill" onClick=\{\(\) => navigate\(`\/p\/\$\{colleague\.lamina\.slug\}`\)\}/)
+  assert.match(network, /\{physician && <> <a href=\{`\$\{pilotPaths\.agent\}\?tab=public`\}/, 'public-agent link is physician-only')
 })
 
 test('physician-only destinations and controls are hidden for staff, never shown disabled', () => {
-  const shell = quiet('QuietShell.tsx')
-  assert.match(shell, /\.\.\.\(physician \? \[\{ label: 'Public physician profile'/)
+  // ux-agent: the Public agent tab, Capabilities and Settings show staff text, not disabled controls.
+  const agentPages = quiet('AgentPages.tsx')
   // ux-referral: the decision buttons are built only on the physician branch (staff return earlier), never disabled.
   assert.match(referralSrc, /if \(!reader\.physician\) \{[\s\S]*?\/\/ Physician\.[\s\S]*?const decide = decisionActions\(actions, true\)/)
-  const profile = slice(pilot, 'function ProfilePage')
-  assert.match(profile, /const admin = physician && Boolean\(status\.is_admin\)/)
-  assert.match(profile, /\{admin && !editing && <button className="button-primary" onClick=\{\(\) => setEditing\(true\)\}>Edit practice/)
-  assert.match(profile, /\{admin && <section className="profile-section-v2" aria-labelledby="invite-heading">\s*<div className="profile-section-heading"><h2 id="invite-heading">Invite someone/)
-  assert.match(profile, /\{member\.can_deactivate && deactivating !== member\.id && <button/, 'deactivation is offered only where the server allows it')
-  const settings = slice(agent, 'export function PublicSettingsPage', '/* ----------------------------------------------------------------- metrics')
-  assert.match(settings, /\{physician && <section className="pilot-card">/, 'staff see only the read-only preview')
-  assert.doesNotMatch(settings, /disabled=\{!physician/, 'no disabled physician-only inputs')
-  const rules = slice(agent, 'function RulesTab', '/* --------------------------------------------------------- public profile')
-  assert.match(rules, /\{physician && editing === null && <button/)
+  const settings = quiet('Settings.tsx')
+  assert.match(settings, /if \(!admin\) return <>/, 'non-admins read the practice details')
+  assert.match(settings, /const admin = physician && Boolean\(status\.is_admin\)/)
+  assert.match(settings, /\{admin && <form className="settings-form settings-invite"/)
+  assert.match(settings, /\{member\.can_deactivate && deactivating !== member\.id && <button/, 'deactivation is offered only where the server allows it')
+  const publicTab = slice(agentPages, 'function PublicTab', 'export type')
+  assert.doesNotMatch(publicTab, /disabled=\{!physician/, 'no disabled physician-only inputs')
+  assert.match(publicTab, /: physician \? <ul className="agent-public-types">/)
+  assert.match(agentPages, /\{!physician \? <span className="agent-switch-state">/, 'staff read the mode; no switch')
+  const rules = slice(agentPages, 'function RulesTab', 'export function orderByRefines')
+  assert.match(rules, /\{physician && <div className="agent-rules-foot">/)
   // Only physicians answer the agent's questions: the fit-question pop-up is the one place, fed only
   // by items the server gives physicians; Activity has no answer controls.
   assert.doesNotMatch(quiet('ActivityPage.tsx'), /answerLearningQuestion/)
@@ -101,17 +107,16 @@ test('Patients is patient-oriented with honest filters; the referral page has it
   for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(detail.includes(`'${id}'`), id)
 })
 
-test('My Agent follows the demo Overview order with real data only', () => {
-  // Run 5 hierarchy (pilot and demo): status -> how it represents you -> learned / open questions -> entry points.
-  const overview = slice(agent, 'function AgentOverview', 'function PracticeRepresentation')
-  const order = ['agent-activity-line', 'How your agent currently represents you', 'Learned recently, and open questions', 'agent-entry-points']
+test('Your agent follows the mockup: header, four tabs, then Overview in order (ux-agent)', () => {
+  const pages = quiet('AgentPages.tsx')
+  const overview = slice(pages, 'function OverviewTab', '/* ================================================================== Rules */')
+  const order = ['className="agent-teach', 'agent-waiting', 'agent-v2-sentence', 'agent-types']
   const positions = order.map((marker) => overview.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
-  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'sections in the run-5 order')
-  assert.doesNotMatch(overview, /TrainingReminderBand|agent-portrait-card/)
-  assert.match(agent, /className="page-shell agent-page pilot-agent-page"/)
-  assert.match(agent, /<span className="agent-identity-mark" aria-hidden="true"><span className="brand-symbol"><img src=\{laminaLogo\} alt="" \/><\/span><\/span>/)
-  assert.doesNotMatch(agent, /AgentAvatar/)
+  assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'Teach, waiting, agreement, referrals you take')
+  assert.match(pages, /const TAB_LABELS: Record<AgentTab, string> = \{ overview: 'Overview', rules: 'Rules', capabilities: 'Capabilities', public: 'Public agent' \}/)
+  assert.match(pages, /<h1 id="agent-title" className="agent-v2-title">\{fullName\}’s agent<\/h1>/)
+  assert.doesNotMatch(pages, /AgentAvatar/)
 })
 
 test('shared pilot UI stays data-free and free of demo modules and client storage', () => {
@@ -128,9 +133,12 @@ test('routes: For you redirects to Activity; Activity and the conversation resol
   assert.deepEqual(resolvePilotRoute('/me/ask'), { kind: 'ask' })
   assert.deepEqual(resolvePilotRoute('/me/rules'), { kind: 'rules' })
   assert.equal(pilotPaths.agentTab('overview'), '/me/agent')
-  assert.equal(pilotPaths.agentTab('teach'), '/me/agent?tab=teach')
+  assert.equal(pilotPaths.agentTab('capabilities'), '/me/agent?tab=capabilities')
   assert.equal(pilotPaths.agentTab('rules'), '/me/rules')
-  assert.equal(resolveAgentTab('teach'), 'teach')
+  // ux-agent: old tab links keep working (Train is Overview; Readiness is Capabilities).
+  assert.equal(resolveAgentTab('teach'), 'overview')
+  assert.equal(resolveAgentTab('readiness'), 'capabilities')
+  assert.equal(resolveAgentTab('public'), 'public')
   assert.equal(resolveAgentTab('test'), 'overview', 'unknown tab falls back to Overview')
   assert.equal(resolveAgentTab(null), 'overview')
 })
@@ -228,10 +236,10 @@ test('referring clinicians come only from received referrals, exact-name grouped
 })
 
 test('general physician wording: no endocrine-only prompts or specialist-only fallbacks', () => {
-  for (const [name, text] of [['Pilot.tsx', pilot], ['PilotAgent.tsx', agent], ['PilotNetwork.tsx', network], ['PublicPages.tsx', source('PublicPages.tsx')]]) {
+  for (const [name, text] of [['Pilot.tsx', pilot], ['PilotAgent.tsx', agent], ['quiet/AgentPages.tsx', quiet('AgentPages.tsx')], ['PilotNetwork.tsx', network], ['PublicPages.tsx', source('PublicPages.tsx')]]) {
     assert.doesNotMatch(text, /[Tt]hyroid|\bTSH\b|[Ii]nsulin pump|'Specialty practice'|specialty practices/, name)
   }
   // Physicians see "Your physician agent"; staff see the physician's agent in the third person.
-  assert.match(agent, /<p className="eyebrow">\{physician \? 'Your physician agent' : `\$\{doctor\}’s agent`\}<\/p>/)
+  assert.match(quiet('AgentPages.tsx'), /<p className="calm-label">\{physician \? 'Your agent' : 'Your practice’s agent'\}<\/p>/)
   assert.match(practicePortrait({ name: 'P', specialty: null }, []), /^Your practice\./)
 })

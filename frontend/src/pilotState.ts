@@ -404,12 +404,14 @@ export function itemLabel(key: string, detail: Pick<ReferralDetail, 'recommendat
 
 /* --------------------------------------------------- demo-parity presentation */
 
-/** My Agent sections, in the demo's tab order (Overview first). Rules live under the
- * agent because they ARE the agent's confirmed representation of the practice. */
-export const AGENT_TABS = ['overview', 'teach', 'rules', 'readiness'] as const
+/** Your agent's tabs (ux-agent, agent_mockups 05-09): Overview · Rules · Capabilities · Public agent.
+ * Rules live under the agent because they ARE the agent's confirmed representation of the practice. */
+export const AGENT_TABS = ['overview', 'rules', 'capabilities', 'public'] as const
 export type AgentTab = typeof AGENT_TABS[number]
+/** Old links keep working: Train/Suggest (teach) is Overview's "Teach your agent"; Readiness is Capabilities. */
+const LEGACY_AGENT_TABS: Record<string, AgentTab> = { teach: 'overview', train: 'overview', readiness: 'capabilities', profile: 'public' }
 export const resolveAgentTab = (value: string | null | undefined): AgentTab =>
-  value && (AGENT_TABS as readonly string[]).includes(value) ? (value as AgentTab) : 'overview'
+  value && (AGENT_TABS as readonly string[]).includes(value) ? (value as AgentTab) : (value && LEGACY_AGENT_TABS[value]) || 'overview'
 
 const titleCase = (value: string) => value.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, lead: string, char: string) => lead + char.toUpperCase())
 
@@ -691,6 +693,21 @@ export function historyHighlights<T extends { event_type: string; created_at: st
 }
 /** The physician staff hand work to, by name when Lamina knows it. */
 export const physicianLabel = (name: string | null | undefined) => name || 'the physician'
+/** ux-agent: staff screens name the physician in full once, then "Dr. Testwell" (title + family name).
+ * Test markers ("(E2E)", "Synthetic") and credentials are never read as the family name. */
+export function shortDoctor(name: string | null | undefined): string {
+  const full = physicianLabel(name)
+  const words = full.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const family = [...words].reverse().find((word) => /^[A-Za-z][A-Za-z'’-]+$/.test(word) && !/^(md|do|np|pa|phd|dr\.?|e2e|synthetic)$/i.test(word))
+  if (!family || words.length < 2 || !/^dr\.?$/i.test(words[0])) return full
+  return `Dr. ${family}`
+}
+/** Replace every mention of the full name in a server sentence with the short one. */
+export const withShortDoctor = (text: string, name: string | null | undefined): string => {
+  const full = physicianLabel(name)
+  const short = shortDoctor(name)
+  return full === short || !text ? text : text.split(full).join(short)
+}
 
 /** Network: the clinicians who have actually referred to this practice, derived only
  * from received referrals. These are real referral relationships — NOT Lamina network

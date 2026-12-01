@@ -78,6 +78,26 @@ def _keep_requirement_keys(content: PracticeRuleContent, lineage: list[PracticeR
     return content.model_copy(update={"required": keep(content.required), "helpful": keep(content.helpful)})
 
 
+def statement_texts(content: PracticeRuleContent) -> set[tuple[str, str]]:
+    """(field, text) for every statement a version holds -- what a "More specific" link may name."""
+    pairs = {(field, text) for field in ("good_fit", "redirect", "urgent_signals", "preferences", "exceptions", "judgment")
+             for text in getattr(content, field)}
+    pairs |= {(field, item.label) for field in ("required", "helpful") for item in getattr(content, field)}
+    return pairs
+
+
+def present_refinements(content: PracticeRuleContent, refines: list[dict] | None) -> list[dict] | None:
+    """Only links whose statement and broader statement both exist in this version (none -> None)."""
+    if not refines:
+        return None
+    held = statement_texts(content)
+    kept = [link for link in refines
+            if (link["statement"]["field"], link["statement"]["text"]) in held
+            and (link["refines"]["field"], link["refines"]["text"]) in held
+            and link["statement"] != link["refines"]]
+    return kept or None
+
+
 def content_from_input(update: PracticeRuleInput) -> PracticeRuleContent:
     return PracticeRuleContent(
         good_fit=[value.strip() for value in update.good_fit if value.strip()],
@@ -151,6 +171,7 @@ def _row_to_rule(row: dict[str, Any]) -> PracticeRule:
         created_by=row.get("created_by"),
         confirmed_by=row.get("confirmed_by"),
         author_source=row.get("author_source"),
+        refines=json.loads(row["refines_json"]) if row.get("refines_json") else None,
     )
 
 
@@ -273,11 +294,17 @@ class PracticeRules:
         event_type: str | None = None,
         content: PracticeRuleContent | None = None,
         owner_scope_id: str | None = None,
+        refines: list[dict] | None = None,
+        event_metadata: dict | None = None,
     ) -> PracticeRule:
         content = content or content_from_input(update)
         if supersedes is not None:
             content = _keep_requirement_keys(
                 content, [rule.content for rule in self.history(practice_id, supersedes.id) if rule.version <= supersedes.version])
+        # A new version keeps the "More specific" links whose two statements it still holds.
+        if refines is None and supersedes is not None:
+            refines = supersedes.refines
+        refines = present_refinements(content, refines)
         layer = supersedes.layer if supersedes is not None else update.layer
         layer_owner = (supersedes.owner_scope_id if supersedes is not None else owner_scope_id) if layer == "physician" else None
         if layer == "physician" and not layer_owner:
@@ -305,8 +332,8 @@ class PracticeRules:
                 "representation_snapshot_id_at_confirmation, created_at, updated_at, confirmed_at, "
                 "referral_type, scope, practice_id, confidence, operational_status, "
                 "physician_confirmed, provenance_json, publishable, version, layer, owner_scope_id, "
-                "created_by, confirmed_by, author_source) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'practice', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded')",
+                "created_by, confirmed_by, author_source, refines_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'practice', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'recorded', ?)",
                 (
                     rule_id, practice_workspace_key(practice_id), physician_id,
                     update.referral_type.strip(), source_text or _source_text(update),
@@ -319,6 +346,7 @@ class PracticeRules:
                     # Physician-level statements are private to that physician: never publishable.
                     1 if (update.publishable and layer == "practice") else 0, version, layer, layer_owner,
                     actor, actor if confirmed else None,
+                    json.dumps(refines, sort_keys=True) if refines else None,
                 ),
             )
             self.store.append_event(
@@ -330,6 +358,7 @@ class PracticeRules:
                     "rule_id": rule_id, "version": version, "referral_type": update.referral_type,
                     "supersedes_id": supersedes.id if supersedes else None,
                     "operational_status": operational_status, "layer": layer,
+                    **(event_metadata or {}),
                 },
                 db=db,
             )

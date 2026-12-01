@@ -82,15 +82,15 @@ const SHOTS: Shot[] = [
     act: async (p) => { await p.locator('aside.ref-next').getByRole('button', { name: /^Ready for / }).click(); await expect(p.getByText('Still missing:')).toBeVisible() } },
   // Accounts and access, run 1 (appended).
   { name: 'admin-team-and-invite', actor: 'physician', to: () => '/me/practice', ready: text('Invite someone') },
-  { name: 'admin-invitation-created', actor: 'physician', to: () => '/me/practice', ready: text('Invite someone'), mask: MASK,
+  { name: 'admin-invitation-created', actor: 'physician', to: () => '/me/practice#team', ready: text('Invite someone'), mask: [...MASK, '.settings-confirm input'],
     act: async (p, tools) => {
       const email = (await tools.newcomer()).email
-      const section = p.getByRole('region', { name: 'Invite someone' })
+      const section = p.getByRole('form', { name: 'Invite someone' })
       await section.getByLabel('Physician', { exact: true }).check()
       await section.getByLabel('Their email address').fill(email)
       await section.getByLabel(/Name or role/).fill('Dr. Newcomb (E2E)')
       await section.getByRole('button', { name: 'Create invitation' }).click()
-      const link = new URL(await section.getByRole('textbox', { name: 'Invitation link' }).inputValue())
+      const link = new URL(await p.getByRole('dialog', { name: 'Settings' }).getByRole('textbox', { name: 'Invitation link' }).inputValue())
       pendingInvite = `${link.pathname}${link.search}`
     } },
   { name: 'admin-deactivate-confirm', actor: 'physician', to: () => '/me/practice', ready: text('Invite someone'),
@@ -255,6 +255,73 @@ const SHOTS: Shot[] = [
   { name: 'calm-settings', actor: 'physician', to: () => '/me/practice#security', ready: text('Sign-in & security') },
   { name: 'calm-staff-settings', actor: 'staff', to: () => '/me/practice', ready: main },
   { name: 'calm-setup-review', actor: 'physician', to: () => '/me/setup?stage=review', ready: text('This is how your agent will represent you') },
+  // ---- ux-agent (design_references/agent_mockups): the review set for this run (E2E_ONLY=…).
+  { name: 'agent-physician-home', actor: 'physician', before: () => seedStep('rule-refines'), to: () => '/me/home', ready: calmSettled },
+  { name: 'agent-physician-review-popup', actor: 'physician', to: () => '/me/home', ready: calmSettled, act: openReview },
+  { name: 'agent-physician-see-all', actor: 'physician', to: () => '/me/home', ready: calmSettled, act: openSeeAll },
+  { name: 'agent-staff-home', actor: 'staff', to: () => '/me/home', ready: calmSettled },
+  { name: 'agent-staff-review-popup', actor: 'staff', to: () => '/me/home', ready: calmSettled, act: openReview },
+  { name: 'agent-physician-patients', actor: 'physician', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Your move') },
+  { name: 'agent-staff-patients', actor: 'staff', to: () => '/me/patients', ready: patientsReady, act: patientsTab('Your move') },
+  { name: 'agent-physician-activity', actor: 'physician', before: () => seedStep('yesterday-activity'), to: () => '/me/activity', ready: text(/^Today /) },
+  { name: 'agent-staff-activity-documents', actor: 'staff', to: () => '/me/activity', ready: text(/^Today /),
+    act: async (p) => { await p.getByRole('button', { name: 'Documents', exact: true }).click() } },
+  { name: 'agent-ref-physician', actor: 'physician', before: () => seedStep('referral-page-scenarios'), to: () => referralPath(seedState().referrals.packet!), ready: refSettled },
+  { name: 'agent-ref-physician-conflict', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled },
+  { name: 'agent-ref-physician-why', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await refOpen(p, /^Why/); await expect(p.getByRole('dialog', { name: 'How Lamina triaged this' })).toBeVisible() } },
+  { name: 'agent-ref-physician-settle', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
+    act: async (p) => { await refOpen(p, 'Settle'); await expect(p.getByRole('dialog', { name: /^Settle / })).toBeVisible() } },
+  { name: 'agent-ref-physician-chat-tray', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
+    act: async (p) => { await askFromBar('What is Cole’s blood pressure?')(p); await expandTray(p) } },
+  { name: 'agent-ref-physician-chat-tray-collapsed', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
+    act: askFromBar('Why this recommendation?') },
+  { name: 'agent-ref-physician-scrolled', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await p.locator('.calm-scroll').evaluate((node) => node.scrollTo({ top: node.scrollHeight })); await p.waitForTimeout(400) } },
+  { name: 'agent-ref-physician-phone-sheet', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => {
+      await p.locator('.calm-scroll').evaluate((node) => node.scrollTo({ top: node.scrollHeight })); await p.waitForTimeout(400)
+      const chip = p.locator('.ns-chip')
+      if (await chip.count()) { await chip.click(); await expect(p.getByRole('dialog', { name: /^Next step for / })).toBeVisible() }
+    } },
+  { name: 'agent-ref-staff-partial', actor: 'staff', to: () => referralPath(seedState().referrals.partial!), ready: refSettled },
+  { name: 'agent-ref-staff-ready', actor: 'staff', to: (s) => referralPath(s.referrals.flag), ready: refSettled },
+  { name: 'agent-ref-staff-chat-tray', actor: 'staff', to: () => referralPath(seedState().referrals.partial!), ready: refSettled,
+    act: async (p) => { await askFromBar('What’s missing for this referral?')(p); await expandTray(p) } },
+  { name: 'agent-ref-staff-ask-again', actor: 'staff', to: () => referralPath(seedState().referrals.partial!), ready: refSettled,
+    act: async (p) => { await refOpen(p, 'Ask again'); await expect(p.getByRole('dialog', { name: 'Ask again' })).toBeVisible() } },
+  { name: 'agent-patient-record', actor: 'physician', before: () => seedStep('intake-inbox'), to: () => `/me/patients/${seedState().intake?.duplicate_patient ?? ''}`, ready: main },
+  { name: 'agent-staff-patient-record', actor: 'staff', to: () => `/me/patients/${seedState().intake?.duplicate_patient ?? ''}`, ready: main },
+  { name: 'agent-menu', actor: 'physician', to: () => '/me/home', ready: calmSettled,
+    act: async (p) => { await p.getByRole('button', { name: /your agent, network and settings$/ }).click(); await expect(p.getByRole('menu', { name: 'Account' })).toBeVisible() } },
+  { name: 'agent-settings-practice', actor: 'physician', to: () => '/me/practice', ready: text('Practice name') },
+  { name: 'agent-settings-team', actor: 'physician', to: () => '/me/practice#team', ready: text('Invite someone') },
+  { name: 'agent-settings-security', actor: 'physician', to: () => '/me/practice#security', ready: text('Two-step sign-in') },
+  { name: 'agent-staff-settings', actor: 'staff', to: () => '/me/practice', ready: text('A practice admin changes these.') },
+  { name: 'agent-overview', actor: 'physician', to: () => '/me/agent', ready: text('Referrals you take') },
+  { name: 'agent-rules', actor: 'physician', to: () => '/me/rules?type=Thyroid%20nodule', ready: text('More specific') },
+  { name: 'agent-rule-edit', actor: 'physician', to: () => '/me/rules?type=Thyroid%20nodule', ready: text('More specific'),
+    act: async (p) => { await p.getByRole('button', { name: /^Edit: Recent TSH/ }).click(); await expect(p.getByRole('dialog', { name: 'Edit rule' })).toContainText('Used in') } },
+  { name: 'agent-capabilities', actor: 'physician', before: () => { seedStep('resolve-auto-draft-flags'); seedStep('shadow-auto-draft') }, to: () => '/me/agent?tab=capabilities', ready: text(/^Off: does nothing/) },
+  { name: 'agent-capabilities-details', actor: 'physician', to: () => '/me/agent?tab=capabilities', ready: text(/^Off: does nothing/),
+    act: async (p) => { await p.getByRole('region', { name: 'Suggest a triage for each referral' }).getByRole('button', { name: /^Details/ }).click() } },
+  { name: 'agent-capabilities-locked', actor: 'second_physician', before: () => seedStep('shadow-second-physician'), to: () => '/me/agent?tab=capabilities', ready: text(/^Off: does nothing/) },
+  { name: 'agent-public', actor: 'physician', to: () => '/me/agent?tab=public', ready: text('Talk to it as a referring office'),
+    act: async (p) => {
+      const chat = p.getByRole('region', { name: 'Talk to it as a referring office' })
+      for (const question of ['What should I include?', 'Do you take type 1 diabetes pump patients?']) {
+        const before = await chat.locator('.agent-public-a').count()
+        await chat.getByRole('textbox', { name: 'Ask as a referring office' }).fill(question)
+        await chat.getByRole('button', { name: 'Send' }).click()
+        await expect(chat.locator('.agent-public-a')).toHaveCount(before + 1, { timeout: 15_000 })
+      }
+    } },
+  { name: 'agent-staff-overview', actor: 'staff', to: () => '/me/agent', ready: text(/Referrals .* takes/) },
+  { name: 'agent-staff-rules', actor: 'staff', to: () => '/me/rules?type=Thyroid%20nodule', ready: text(/Always goes to/) },
+  { name: 'agent-staff-capabilities', actor: 'staff', to: () => '/me/agent?tab=capabilities', ready: text(/can change these/) },
+  { name: 'agent-network', actor: 'physician', to: () => '/me/network', ready: text('Colleagues'),
+    act: async (p) => { await p.getByLabel('Sort').selectOption('referrals') } },
+  { name: 'agent-setup-review', actor: 'physician', to: () => '/me/setup?stage=review', ready: text('This is how your agent will represent you') },
 ]
 
 /** The referral page has loaded and its first-load fade has finished. */
@@ -264,10 +331,30 @@ async function refSettled(p: Page) {
 }
 
 /** Click a Next step link (on phones it sits above the sections, so scroll to it first). */
-async function refOpen(p: Page, name: string) {
+async function refOpen(p: Page, name: string | RegExp) {
   const button = p.locator('aside.ref-next').getByRole('button', { name })
   await button.scrollIntoViewIfNeeded()
   await button.click()
+}
+
+/** ux-agent: with the chat open, expand the "Next step" tray above the panel's input (wide screens). */
+async function expandTray(p: Page) {
+  const toggle = p.getByRole('complementary', { name: 'Conversation with Lamina' }).locator('.ns-tray-toggle')
+  if (await toggle.count()) { await toggle.click(); await p.waitForTimeout(400) }
+}
+
+/** ux-agent: Home → the first Review / Verify / Resolve row opens its pop-up. */
+async function openReview(p: Page) {
+  // Rows that aren't a referral (received documents, agent notes) navigate; try each until one opens the pop-up.
+  const actions = p.locator('.calm-rows .calm-pill.primary')
+  const home = p.url()
+  for (let index = 0; index < await actions.count(); index += 1) {
+    await actions.nth(index).click()
+    const dialog = p.getByRole('dialog', { name: /, next step$/ })
+    if (await dialog.waitFor({ timeout: 4_000 }).then(() => true).catch(() => false)) { await p.waitForTimeout(400); return }
+    if (p.url() !== home) { await p.goto(home); await calmSettled(p) }
+  }
+  throw new Error('no Home row opened the Review pop-up')
 }
 
 /** Home has answered and the first-load fade has finished. */
@@ -374,7 +461,7 @@ test('capture the UI-review screens', async ({ as, seed, invitee }, testInfo) =>
     await shot.act?.(page, tools)
     if (!shot.mock) await page.waitForLoadState('networkidle').catch(() => undefined)
     await page.evaluate(() => document.fonts?.ready)
-    const mask = (shot.mask ?? []).map((selector) => page.locator(selector))
+    const mask = [...(shot.mask ?? []), '[data-private]'].map((selector) => page.locator(selector))
     if (shot.name.startsWith('calm-') || await page.locator('.quiet.calm-shell').count()) {
       // What the window shows (the column scrolls inside the shell), then the whole column.
       await page.screenshot({ path: file, animations: 'disabled', mask })

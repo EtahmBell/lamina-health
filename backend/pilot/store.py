@@ -771,6 +771,14 @@ class PilotStore:
             # UX follow-up (migration 0005): the practice's time zone; Home's per-type event reads.
             self._add_column(db, "practices", "time_zone", "TEXT NOT NULL DEFAULT 'America/Los_Angeles'")
             db.execute("CREATE INDEX IF NOT EXISTS pilot_events_practice_type ON pilot_events(practice_id, event_type, id)")
+            # ux-agent (migration 0006): a statement may name the broader statement it narrows; part of
+            # the version's content, so immutable like it.
+            self._add_column(db, "physician_referral_preferences", "refines_json", "TEXT")
+            db.execute(
+                "CREATE TRIGGER IF NOT EXISTS referral_preferences_refines_immutable "
+                "BEFORE UPDATE OF refines_json ON physician_referral_preferences "
+                "FOR EACH ROW WHEN OLD.scope = 'practice' "
+                "BEGIN SELECT RAISE(ABORT, 'practice rule content is immutable; create a new version'); END")
 
     @staticmethod
     def _rebuild_invitations(db: sqlite3.Connection) -> None:

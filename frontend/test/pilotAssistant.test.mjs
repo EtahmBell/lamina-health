@@ -101,7 +101,8 @@ test('Home, Patients, Activity, referral detail, Your Agent, Network and the top
   for (const name of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) assert.match(quiet(name), /useOnPilotDataChange\(load\)/, name)
   assert.match(quiet('QuietShell.tsx'), /useOnPilotDataChange\(loadCounts\)/)
   assert.match(quiet('ReferralPage.tsx'), /useOnPilotDataChange\(\(\) => void load\(\)\)/)
-  assert.match(source('PilotAgent.tsx'), /useOnPilotDataChange\(\(\) => \{ reload\(\);/)
+  // ux-agent: each Your agent tab re-reads its own data on change.
+  assert.ok((quiet('AgentPages.tsx').match(/useOnPilotDataChange\(load\)/g) ?? []).length >= 4, 'Your agent tabs')
   assert.match(source('PilotNetwork.tsx'), /useOnPilotDataChange\(load\)/)
 })
 

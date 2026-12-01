@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Account menu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+input::placeholder{color:#737A85}
+@keyframes calmIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.calm-in{animation:calmIn 560ms ease-out both}
+@media (prefers-reduced-motion: reduce){.calm-in{animation:none}}
+</style>
+</helmet>
+<div style="height: 100vh; display: flex; overflow: hidden; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column">
+    <header>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 24px 40px; display: flex; align-items: center; gap: 44px; flex-wrap: wrap">
+      <a href="CalmHome.dc.html" aria-label="Lamina, home" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #1C2430">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 4.5v17M4.5 13h17" stroke="#34475B" stroke-width="1.3"/><circle cx="13" cy="3" r="2" fill="#A5553A"/><circle cx="13" cy="23" r="2" fill="#34475B"/><circle cx="3" cy="13" r="1.7" fill="#34475B"/><circle cx="23" cy="13" r="1.7" fill="#A5553A"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 20px; letter-spacing: 0.2em">LAMINA</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; gap: 30px; flex-grow: 1; font-size: 14px">
+        <a href="CalmHome.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Home</a><a href="CalmPatients.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Patients</a><a href="CalmActivity.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity</a>
+      </nav>
+      <button onClick="{{openMenu}}" aria-label="Profile, your agent and settings" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 12px; font-weight: 600; letter-spacing: 0.04em">AT</button>
+    </div>
+  </header>
+    <div style="flex: 1 1 auto; overflow: auto">
+      <main style="max-width: 760px; margin: 0 auto; padding: 48px 40px 48px">
+        <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap">
+          <div>
+            <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Your agent</div>
+            <h1 style="margin: 8px 0 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 38px; line-height: 1.15">Dr. Testwell’s agent</h1>
+            <p style="margin: 8px 0 0; font-size: 14px; color: #3E4652"><span aria-hidden="true" style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #34475B; margin-right: 8px"></span>Shadow mode: it recommends, you and Front desk decide.</p>
+          </div>
+          
+        </div>
+        <nav aria-label="Your agent" style="margin-top: 28px; display: flex; gap: 28px; border-bottom: 1px solid #E4E0D8"><a href="AgentOverview.dc.html" style="padding: 12px 0; margin-bottom: -1px; font-size: 14px; text-decoration: none; color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430">Overview</a><a href="AgentRules.dc.html" style="padding: 12px 0; margin-bottom: -1px; font-size: 14px; text-decoration: none; color: #5A6270; border-bottom: 1px solid transparent">Rules</a><a href="AgentAbilities.dc.html" style="padding: 12px 0; margin-bottom: -1px; font-size: 14px; text-decoration: none; color: #5A6270; border-bottom: 1px solid transparent">Capabilities</a><a href="AgentProfile.dc.html" style="padding: 12px 0; margin-bottom: -1px; font-size: 14px; text-decoration: none; color: #5A6270; border-bottom: 1px solid transparent">Public agent</a></nav>
+        <section class="calm-in" style="margin-top: 32px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 16px; padding: 22px 24px">
+          <label for="teach" style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Teach your agent</label>
+          <div style="margin-top: 10px; display: flex; gap: 10px; align-items: flex-end">
+            <textarea id="teach" rows="2" placeholder="e.g. Thyroid nodules under 1 cm go back to the referring office for surveillance." style="flex: 1 1 auto; min-width: 0; resize: none; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.5; color: #1C2430"></textarea>
+            <button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer">Add</button>
+          </div>
+          <p style="margin: 10px 0 0; font-size: 13px; color: #5A6270">Lamina writes it up as a rule and shows it to you before it’s used.</p>
+        </section>
+        <p class="calm-in" style="margin: 28px 0 0; font-family: Newsreader, Georgia, serif; font-size: 19px; line-height: 1.55; color: #3E4652; animation-delay: 80ms">Since your current rules, it agreed with you on 26 of 28 decisions. <a href="AgentAbilities.dc.html" style="font-family: Inter, system-ui, sans-serif; font-size: 14px">See the 2 differences</a></p>
+        <section style="margin-top: 36px">
+          <h2 style="margin: 0 0 14px; font-family: Inter, system-ui, sans-serif; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #5A6270; font-weight: 500; margin-bottom: 4px">Referrals you take</h2>
+          <div style="border-top: 1px solid #E4E0D8"><a href="AgentRules.dc.html" class="calm-in" style="display: flex; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid #E4E0D8; text-decoration: none; color: inherit; animation-delay: 120ms">
+              <span style="flex: 1 1 auto; min-width: 0"><span style="display: block; font-family: Newsreader, Georgia, serif; font-size: 19px">Thyroid nodule</span><span style="display: block; margin-top: 3px; font-size: 14px; color: #5A6270; line-height: 1.5">Needs a thyroid ultrasound and a TSH from the last 3 months. Urgent if stridor. Nodules in pregnancy always come to you.</span></span>
+              <span style="flex: none; font-size: 13px; color: #5A6270">6 rules ›</span>
+            </a><a href="AgentRules.dc.html" class="calm-in" style="display: flex; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid #E4E0D8; text-decoration: none; color: inherit; animation-delay: 180ms">
+              <span style="flex: 1 1 auto; min-width: 0"><span style="display: block; font-family: Newsreader, Georgia, serif; font-size: 19px">Diabetes management</span><span style="display: block; margin-top: 3px; font-size: 14px; color: #5A6270; line-height: 1.5">Needs an HbA1c from the last 6 months and renal function from the last year.</span></span>
+              <span style="flex: none; font-size: 13px; color: #5A6270">4 rules ›</span>
+            </a><a href="AgentRules.dc.html" class="calm-in" style="display: flex; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid #E4E0D8; text-decoration: none; color: inherit; animation-delay: 240ms">
+              <span style="flex: 1 1 auto; min-width: 0"><span style="display: block; font-family: Newsreader, Georgia, serif; font-size: 19px">Osteoporosis</span><span style="display: block; margin-top: 3px; font-size: 14px; color: #5A6270; line-height: 1.5">Sees low bone density. Visit type either.</span></span>
+              <span style="flex: none; font-size: 13px; color: #5A6270">3 rules ›</span>
+            </a><a href="AgentRules.dc.html" class="calm-in" style="display: flex; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid #E4E0D8; text-decoration: none; color: inherit; animation-delay: 300ms">
+              <span style="flex: 1 1 auto; min-width: 0"><span style="display: block; font-family: Newsreader, Georgia, serif; font-size: 19px">Adrenal nodule</span><span style="display: block; margin-top: 3px; font-size: 14px; color: #5A6270; line-height: 1.5">Sees adrenal nodules. Nothing required yet.</span></span>
+              <span style="flex: none; font-size: 13px; color: #5A6270">1 rule ›</span>
+            </a><a href="AgentRules.dc.html" class="calm-in" style="display: flex; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid #E4E0D8; text-decoration: none; color: inherit; animation-delay: 360ms">
+              <span style="flex: 1 1 auto; min-width: 0"><span style="display: block; font-family: Newsreader, Georgia, serif; font-size: 19px">Hyperparathyroidism</span><span style="display: block; margin-top: 3px; font-size: 14px; color: #5A6270; line-height: 1.5">Sees hyperparathyroidism. Nothing required yet.</span></span>
+              <span style="flex: none; font-size: 13px; color: #5A6270">1 rule ›</span>
+            </a></div>
+          <a href="AgentRules.dc.html" style="display: inline-block; margin-top: 14px; font-size: 14px">All 15 rules →</a>
+        </section>
+      </main>
+    </div>
+    <sc-if value="{{barShown}}" hint-placeholder-val="{{ true }}">
+      <div class="calm-in" style="flex: none; padding: 14px 32px 26px; display: flex; justify-content: center; animation-delay: 200ms">
+        <div style="width: 100%; max-width: 640px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 22px; box-shadow: 0 4px 18px rgba(28,36,48,0.07)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+          <label for="ask-lamina" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask Lamina</label>
+          <input id="ask-lamina" placeholder="Ask your agent…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 17px; color: #1C2430; padding: 9px 0">
+          <button onClick="{{openPanel}}" aria-label="Send to Lamina" style="width: 40px; height: 40px; flex: none; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+  <aside aria-label="Conversation with Lamina" style="{{panelStyle}}">
+    <div style="width: 440px; height: 100%; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 22px 24px; border-bottom: 1px solid #EEEAE3">
+        <div style="flex: 1 1 auto">
+          <div style="font-family: Newsreader, Georgia, serif; font-size: 20px">Lamina</div>
+          <div style="font-size: 13px; color: #5A6270; margin-top: 2px">One conversation, picked up from any page</div>
+        </div>
+        <button onClick="{{closePanel}}" aria-label="Close conversation" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div style="flex: 1 1 auto; overflow: auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 22px">
+        <div style="align-self: flex-end; max-width: 80%; background: #E8ECF0; border-radius: 16px 16px 4px 16px; padding: 10px 14px; font-size: 15px; line-height: 1.5">Why did you suggest routine for Leah Castellano?</div>
+        <div><p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6">Her HbA1c was 9.1%, under your 10% line for “soon”. You kept it at soon, so I asked whether the line should move. That question is on Home.</p></div>
+      </div>
+      <div style="padding: 16px 20px 24px; border-top: 1px solid #EEEAE3">
+        <div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 999px; padding: 6px 6px 6px 18px">
+          <label for="followup" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask a follow-up</label>
+          <input id="followup" placeholder="Ask a follow-up…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 16px; color: #1C2430; padding: 8px 0">
+          <button aria-label="Send" style="width: 36px; height: 36px; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <sc-if value="{{showMenu}}" hint-placeholder-val="{{ false }}"><div role="menu" aria-label="Account" class="calm-in" style="position: fixed; top: 74px; right: max(40px, calc(50vw - 520px)); width: 260px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 16px; box-shadow: 0 16px 40px rgba(28,36,48,0.12); padding: 8px; z-index: 9">
+      <a role="menuitem" href="AgentOverview.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; font-size: 15px; color: #1C2430; text-decoration: none">Your agent</a>
+      <a role="menuitem" href="#" style="display: block; padding: 11px 14px; border-radius: 10px; font-size: 15px; color: #1C2430; text-decoration: none">Network</a>
+      <button role="menuitem" onClick="{{openSettings}}" style="width: 100%; text-align: left; border: none; background: #F3F1EC; padding: 11px 14px; border-radius: 10px; font-size: 15px; color: #1C2430; cursor: pointer">Settings</button>
+      <div style="margin: 6px 14px; border-top: 1px solid #EEEAE3"></div>
+      <div style="padding: 6px 14px 4px; font-size: 12.5px; color: #5A6270; line-height: 1.5">Dr. Avery Testwell · Bayview Endocrinology</div>
+      <button role="menuitem" style="width: 100%; text-align: left; border: none; background: transparent; padding: 11px 14px; border-radius: 10px; font-size: 15px; color: #1C2430">Sign out</button>
+    </div></sc-if>
+  <sc-if value="{{showProfile}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="How others see you" class="calm-in" style="width: 100%; max-width: 800px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">How others see you</h2>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: #3E4652">A public page referring offices can open before they send a referral. Nothing is public until you publish, and only what’s in the preview is ever shown.</p>
+        <div style="margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px">
+          <div>
+            <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Show these referral types</div>
+            <ul style="list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px">
+              <li><label style="display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #34475B">Thyroid nodule</label></li><li><label style="display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #34475B">Diabetes management</label></li><li><label style="display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #34475B">Osteoporosis</label></li><li><label style="display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px"><input type="checkbox"  style="width: 18px; height: 18px; accent-color: #34475B">Adrenal nodule</label></li><li><label style="display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 15px"><input type="checkbox"  style="width: 18px; height: 18px; accent-color: #34475B">Hyperparathyroidism</label></li>
+            </ul>
+            <label for="intro" style="display: block; margin-top: 16px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">One-line introduction</label>
+            <input id="intro" value="Endocrinology in Bayview. Thyroid, diabetes and bone health." style="margin-top: 8px; width: 100%; box-sizing: border-box; border: 1px solid #DAD5CB; border-radius: 10px; padding: 11px 12px; font-size: 15px; background: #FFFFFF; color: #1C2430">
+          </div>
+          <div style="border: 1px solid #E4E0D8; border-radius: 14px; background: #FFFFFF; padding: 18px 20px 20px; min-height: 300px; box-sizing: border-box">
+            <div role="tablist" aria-label="Preview" style="display: inline-flex; gap: 2px; padding: 3px; border: 1px solid #DAD5CB; border-radius: 999px; background: #FBFAF7">
+              <button role="tab" aria-selected="{{pvPageSel}}" onClick="{{showPage}}" style="{{pvPageStyle}}">The page</button>
+              <button role="tab" aria-selected="{{pvTrySel}}" onClick="{{showTry}}" style="{{pvTryStyle}}">Try it</button>
+            </div>
+            <sc-if value="{{pvPage}}" hint-placeholder-val="{{ true }}">
+              <div class="calm-in" style="margin-top: 18px">
+                <div style="font-family: Newsreader, Georgia, serif; font-size: 22px">Dr. Avery Testwell</div>
+                <div style="margin-top: 2px; font-size: 13.5px; color: #5A6270">Endocrinology · Bayview Endocrinology</div>
+                <p style="margin: 12px 0 0; font-size: 14.5px; line-height: 1.55; color: #3E4652">Sees thyroid nodules, diabetes management and osteoporosis.</p>
+                <button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer; margin-top: 16px">Start a referral</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{pvTry}}" hint-placeholder-val="{{ false }}">
+              <div class="calm-in" style="margin-top: 18px">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+                  <button onClick="{{prevSc}}" aria-label="Previous example" style="flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; cursor: pointer">‹</button>
+                  <span style="font-size: 12.5px; color: #5A6270">Example {{scNum}} of 3</span>
+                  <button onClick="{{nextSc}}" aria-label="Next example" style="flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; cursor: pointer">›</button>
+                </div>
+                <div style="margin-top: 14px; margin-left: auto; width: fit-content; max-width: 90%; background: #E8ECF0; border-radius: 14px 14px 4px 14px; padding: 8px 12px; font-size: 14px">{{scQ}}</div>
+                <p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 16px; line-height: 1.55">{{scA}}</p>
+                <p style="margin: 10px 0 0; font-size: 12px; color: #5A6270">What an office would see. It answers only from what you publish.</p>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+        <div style="margin-top: 24px; display: flex; gap: 10px; justify-content: flex-end"><button onClick="{{closeModal}}" style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Not now</button><button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer">Publish</button></div>
+      </div>
+    </div></sc-if>
+  <sc-if value="{{showEdit}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="Edit rule" class="calm-in" style="width: 100%; max-width: 620px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <div><div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Thyroid nodule · Needs before review</div><h2 style="margin: 6px 0 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">Edit rule</h2></div>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <label for="rule-text" style="display: block; margin-top: 18px; font-size: 13px; color: #5A6270">Rule</label>
+        <textarea id="rule-text" rows="2" style="margin-top: 6px; width: 100%; box-sizing: border-box; border: 1px solid #DAD5CB; border-radius: 12px; padding: 12px 14px; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.5; background: #FFFFFF; color: #1C2430; resize: vertical">A TSH from the last 3 months.</textarea>
+        <div style="margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px">
+          <div><div style="font-size: 13px; color: #5A6270">Applies to</div><div style="margin-top: 4px; font-size: 15px">Thyroid nodule referrals</div></div>
+          <div><div style="font-size: 13px; color: #5A6270">Used in</div><div style="margin-top: 4px; font-size: 15px">6 decisions since Nov 21</div></div>
+        </div>
+        <p style="margin: 18px 0 0; font-size: 13px; line-height: 1.55; color: #5A6270">Saving makes version 2. Referrals already decided keep the version they used. Version 1 confirmed by you on Nov 29.</p>
+        <div style="margin-top: 22px; display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap">
+          <button style="border: none; background: transparent; padding: 10px 0; font-size: 14px; color: #A5553A; cursor: pointer">Retire this rule</button>
+          <div style="display: flex; gap: 10px"><button onClick="{{closeModal}}" style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Cancel</button><button onClick="{{closeModal}}" style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer">Save</button></div>
+        </div>
+      </div>
+    </div></sc-if>
+  <sc-if value="{{showCap}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="Draft missing-information requests" class="calm-in" style="width: 100%; max-width: 680px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">Draft missing-information requests</h2>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <p style="margin: 8px 0 0; font-size: 14px; color: #5A6270">In shadow since Nov 21 · ready for you to turn on</p>
+        <div style="margin-top: 20px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">What it would have drafted this week</div>
+        <ul style="list-style: none; margin: 6px 0 0; padding: 0">
+          <li style="display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid #EEEAE3; font-size: 15px"><span>Elena Marsh: thyroid ultrasound, TSH</span><span style="flex: none; font-size: 13px; color: #5A6270">Front desk asked too</span></li><li style="display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid #EEEAE3; font-size: 15px"><span>Iris Delacroix: thyroid ultrasound</span><span style="flex: none; font-size: 13px; color: #5A6270">Front desk asked too</span></li><li style="display: flex; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid #EEEAE3; font-size: 15px"><span>Nadia Kowalski: renal function</span><span style="flex: none; font-size: 13px; color: #5A6270">Front desk asked too</span></li>
+        </ul>
+        <div style="margin-top: 20px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Not enough cases yet</div>
+        <p style="margin: 6px 0 0; font-size: 15px; line-height: 1.55">Adrenal nodule and osteoporosis have fewer than 3 decisions, so they stay in shadow even if you turn this on.</p>
+        <div style="margin-top: 24px; display: flex; gap: 10px; justify-content: flex-end"><button onClick="{{closeModal}}" style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Close</button><button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer">Turn on</button></div>
+      </div>
+    </div></sc-if>
+  <sc-if value="{{showSettings}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="Settings" class="calm-in" style="width: 100%; max-width: 760px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">Settings</h2>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div style="margin-top: 18px; display: flex; gap: 28px; flex-wrap: wrap">
+          <nav aria-label="Settings sections" style="flex: 0 0 150px; display: flex; flex-direction: column; gap: 2px">
+            <button style="text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: #3E4652">You</button>
+            <button aria-current="true" style="text-align: left; border: none; background: #E8ECF0; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: #1C2430; font-weight: 500">Practice</button>
+            <button style="text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: #3E4652">Team</button>
+            <button style="text-align: left; border: none; background: transparent; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: #3E4652">Sign-in and security</button>
+          </nav>
+          <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+            <div><label for="s-name" style="font-size: 13px; color: #5A6270">Practice name</label><input id="s-name" value="Bayview Endocrinology (Synthetic)" style="margin-top: 6px; width: 100%; box-sizing: border-box; border: 1px solid #DAD5CB; border-radius: 10px; padding: 11px 12px; font-size: 15px; background: #FFFFFF; color: #1C2430"></div>
+            <div><label for="s-tz" style="font-size: 13px; color: #5A6270">Time zone</label><input id="s-tz" value="Pacific time (Los Angeles)" style="margin-top: 6px; width: 100%; box-sizing: border-box; border: 1px solid #DAD5CB; border-radius: 10px; padding: 11px 12px; font-size: 15px; background: #FFFFFF; color: #1C2430"></div>
+            <div><label for="s-fax" style="font-size: 13px; color: #5A6270">Referral fax number</label><input id="s-fax" value="(555) 010-0100" style="margin-top: 6px; width: 100%; box-sizing: border-box; border: 1px solid #DAD5CB; border-radius: 10px; padding: 11px 12px; font-size: 15px; background: #FFFFFF; color: #1C2430"></div>
+            <div style="display: flex; justify-content: flex-end"><button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer">Save</button></div>
+          </div>
+        </div>
+      </div>
+    </div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const panel = (this.state && this.state.panel !== undefined) ? this.state.panel : false;
+const srcOpen = Boolean(this.state && this.state.src);
+const shared = {
+barShown: !panel,
+panelStyle: 'flex: none; width: ' + (panel ? 440 : 0) + 'px; overflow: hidden; background: #FBFAF7; border-left: ' + (panel ? '1px solid #E4E0D8' : '0 solid transparent') + '; box-shadow: ' + (panel ? '-8px 0 30px rgba(28,36,48,0.06)' : 'none') + '; transition: width 380ms cubic-bezier(.2,.7,.2,1), box-shadow 380ms',
+openPanel: () => this.setState({ panel: true }),
+closePanel: () => this.setState({ panel: false }),
+src: srcOpen,
+srcExpanded: srcOpen ? 'true' : 'false',
+toggleSrc: () => this.setState({ src: !srcOpen }),
+srcLabel: srcOpen ? 'Hide sources' : 'Based on 3 sources ›'
+};
+const modal = (this.state && this.state.modal !== undefined) ? this.state.modal : 'menu';
+const openG = (this.state && this.state.openG) || [0];
+const counts = [7,3,3,1,1];
+const groups = {};
+counts.forEach((c, i) => {
+const isOpen = openG.indexOf(i) >= 0;
+groups['g' + i] = { open: isOpen, expanded: isOpen ? 'true' : 'false', icon: isOpen ? '▾' : '▸', count: c + (c === 1 ? ' rule' : ' rules'),
+toggle: () => this.setState({ openG: isOpen ? openG.filter(x => x !== i) : openG.concat([i]) }) };
+});
+return Object.assign(shared, groups, {
+showProfile: modal === 'profile',
+...(() => {
+const pv = (this.state && this.state.pv) || 'page';
+const sc = (this.state && this.state.sc) || 0;
+const ex = [
+['Do you see a 1 cm thyroid nodule?', 'Yes. Dr. Testwell sees thyroid nodules. Please include a thyroid ultrasound and a TSH from the last 3 months.'],
+['My patient with a thyroid nodule is pregnant. Can I send her?', 'Yes, Dr. Testwell sees thyroid nodules. Please include the ultrasound and a recent TSH, and mention the pregnancy on the referral.'],
+['Do you take type 1 diabetes?', 'This page doesn’t say. Please call the office at (555) 010-0100 before referring.']
+];
+const tab = (on) => 'padding: 7px 14px; border-radius: 999px; border: none; font-size: 13px; cursor: pointer; ' + (on ? 'background: #34475B; color: #FFFFFF;' : 'background: transparent; color: #3E4652;');
+return {
+pvPage: pv === 'page', pvTry: pv === 'try',
+pvPageSel: pv === 'page' ? 'true' : 'false', pvTrySel: pv === 'try' ? 'true' : 'false',
+pvPageStyle: tab(pv === 'page'), pvTryStyle: tab(pv === 'try'),
+showPage: () => this.setState({ pv: 'page' }), showTry: () => this.setState({ pv: 'try' }),
+scNum: String(sc + 1), scQ: ex[sc][0], scA: ex[sc][1],
+prevSc: () => this.setState({ sc: (sc + 2) % 3 }), nextSc: () => this.setState({ sc: (sc + 1) % 3 })
+};
+})(),
+showEdit: modal === 'edit',
+showCap: modal === 'cap',
+showSettings: modal === 'settings',
+showMenu: modal === 'menu',
+openProfile: () => this.setState({ modal: 'profile' }),
+openEdit: () => this.setState({ modal: 'edit' }),
+openCap: () => this.setState({ modal: 'cap' }),
+openMenu: () => this.setState({ modal: modal === 'menu' ? 'none' : 'menu' }),
+openSettings: () => this.setState({ modal: 'settings' }),
+closeModal: () => this.setState({ modal: 'none' })
+});
+}
+}
+</script>
+</body>
+</html>

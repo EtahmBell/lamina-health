@@ -88,20 +88,18 @@ test('no "Grow your Lamina network" banner or globe illustration on either Netwo
   }
 })
 
-test('pilot Network: search and add-by-NPI at the top, colleagues by specialty with provenance and Lamina status', () => {
+test('pilot Network: search and sort at the top, colleagues by specialty with provenance, Lamina status and referral counts', () => {
+  // ux-agent: one calm column -- find and sort, the colleagues, then add by NPI (no rail).
   const page = slice(pilotNetwork, 'export function NetworkPage')
-  const order = ['network-toolbar', 'Find a colleague', 'Add a colleague by NPI', 'network-specialty', 'network-directory-rail']
+  const order = ['network-v2-tools', 'Find a colleague', 'Most referrals', 'network-v2-rows', 'Add a colleague by NPI']
   const positions = order.map((marker) => page.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
   assert.deepEqual([...positions].sort((a, b) => a - b), positions)
   assert.match(page, /colleague\.provenance\.map/)
   assert.match(page, /LAMINA_STATUS\[colleague\.lamina\.status\]/)
-  assert.match(page, /Remove/)
+  assert.match(page, /Remove from your network/)
   assert.match(page, /it doesn’t contact them or connect anything/)
-  // The real, practice-scoped endpoints (validated, rate limited and audited server-side).
-  assert.match(pilotApi, /apiRequest<NetworkView>\('\/api\/me\/practice\/network'\)/)
-  assert.match(pilotApi, /'\/api\/me\/practice\/network\/colleagues', json\(\{ npi \}\)/)
-  assert.match(pilotApi, /\{ method: 'DELETE' \}/)
+  assert.match(page, /referralWords\(referralCount\(colleague\)\)/)
 })
 
 test('demo Network: one directory page (no tabs), search + Add a colleague on top, grouped by specialty, compact Ask the network', () => {
@@ -122,13 +120,13 @@ test('demo Network: one directory page (no tabs), search + Add a colleague on to
 
 /* -------------------------------------------------------------- 4. your agent */
 
-test('pilot Your Agent: Lamina mark, one status line, then representation, learning, and Train / Test / Readiness', () => {
-  assert.match(pilotAgent, /import laminaLogo from '\.\/assets\/lamina-logo-source\.png'/)
-  assert.match(pilotAgent, /agent-identity-mark/)
-  assert.doesNotMatch(pilotAgent, /AgentAvatar|TrainingReminderBand|agent-hero-mark/)
-  const overview = slice(pilotAgent, 'function AgentOverview', 'function PracticeRepresentation')
-  for (const entry of ["navigate(pilotPaths.agentTab('teach'))", 'askLamina(navigate,', "navigate(pilotPaths.agentTab('readiness'))"]) assert.ok(overview.includes(entry), entry)
-  assert.doesNotMatch(overview, /className="button-primary"[^>]*>Open Train/, 'no heavy CTA band')
+test('pilot Your Agent: the header, one mode line, then the four tabs (ux-agent)', () => {
+  const pages = readFileSync(new URL('../src/quiet/AgentPages.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(pages, /AgentAvatar|TrainingReminderBand|agent-hero-mark/)
+  assert.match(pages, /Shadow mode: it recommends; \$\{deciders\}\./)
+  assert.match(pages, /<nav className="agent-v2-tabs" aria-label="Your agent">/)
+  // Testing the agent stays one click away: the ask bar on every page; offices' view in Public agent.
+  assert.match(pages, /Talk to it as a referring office/)
 })
 
 test('demo My Agent: Lamina mark, status line, representation first, then learning, then Train / Test', () => {
@@ -162,13 +160,12 @@ test('the panel event opens the panel with a prompt but never sends it', () => {
 
 /* -------------------------------------------------------------- review rounds */
 
-test('Your Agent keeps the limits visible above the collapsed detail: requirements, what always goes to the physician, unanswered gaps', () => {
-  const rep = slice(pilotAgent, 'function PracticeRepresentation', 'function TeachTab')
-  const summary = rep.indexOf('pilot-representation-summary')
-  const details = rep.indexOf('<details className="pilot-representation-details">')
-  assert.ok(summary > 0 && details > summary)
-  for (const text of ['Needs: ', 'Always comes to {physician ? ', 'Not answered yet: ']) assert.ok(rep.includes(text), text)
-  assert.match(styles, /\.pilot-representation-details\[open\] > summary::before \{ transform: rotate\(90deg\); \}/, 'a visible open/closed cue')
+test('Your Agent keeps the limits visible: what it needs, what always goes to the physician, unanswered gaps (ux-agent: Rules)', () => {
+  const pages = readFileSync(new URL('../src/quiet/AgentPages.tsx', import.meta.url), 'utf8')
+  const rules = pages.slice(pages.indexOf('function RulesTab'), pages.indexOf('export function orderByRefines'))
+  assert.match(rules, /section\.label === 'Always comes to you' && !physician \? `Always goes to \$\{doctor\}` : section\.label/)
+  assert.match(rules, /\{physician \? 'Not answered yet' : `\$\{doctor\} hasn’t said yet`\}/)
+  assert.match(rules, /aria-expanded=\{opened\}/, 'a visible open/closed card')
 })
 
 test('provenance lines wrap on a phone (no horizontal page scroll on referral detail)', () => {

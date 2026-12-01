@@ -757,6 +757,8 @@ class AssistantService:
             # Received from the referring office but not verified by the team yet.
             "unverified": [item["label"] for item in (recommendation or {}).get("requirements", [])
                            if item["state"] == "sender_reported"],
+            # ux-agent: the referral page's Checklist rows, verbatim (the same function builds both).
+            "checklist": [{"label": row["label"], "word": row["word"]} for row in detail.get("checklist") or []],
             "redirect_to": (referral["disposition"] or {}).get("redirect_to"),
             "documents": [doc["filename"] for doc in referral["documents"]],
             # Each request's stage in the same words as "What I did" (a draft is "Prepared", never "Sent").
@@ -1201,8 +1203,9 @@ class AssistantService:
             lines.append(f"{who} triaged it as {referral['fit']}, {referral['modality']}.")
         if referral.get("redirect_to"):
             lines.append(f"Redirected to {referral['redirect_to']}.")
-        bullets = [f"Missing: {', '.join(referral['missing'])}"] if referral["missing"] else []
-        if referral.get("unverified"):
+        bullets = _checklist_bullets(referral) if referral.get("checklist") else (
+            [f"Missing: {', '.join(referral['missing'])}"] if referral["missing"] else [])
+        if referral.get("unverified") and not referral.get("checklist"):
             bullets.append(f"Received from the referring office, not yet verified: {', '.join(referral['unverified'])}")
         if referral["information_requests"]:
             bullets.append("Information requests: " + "; ".join(_request_text(r) for r in referral["information_requests"]))
@@ -1214,6 +1217,18 @@ class AssistantService:
 
     def _missing_answer(self, referral: dict, voice: Voice = PHYSICIAN) -> dict:
         name = referral["patient_name"]
+        checklist = referral.get("checklist")
+        if checklist:
+            # The Checklist's own rows and words (ux-agent): never a second reading of the triage.
+            missing = [row["label"] for row in checklist if row["word"] == "Missing"]
+            partly = [row["label"] for row in checklist if row["word"] == "Partly received"]
+            if missing or partly:
+                paragraphs = [f"Still open for {name}’s {referral['referral_type']} referral, per {voice.whose} rules (as the Checklist shows):"]
+                bullets = [f"{label} — Missing" for label in missing] + [f"{label} — Partly received (not verified yet)" for label in partly]
+                if referral["information_requests"]:
+                    bullets.append("Requests so far: " + "; ".join(_request_text(r) for r in referral["information_requests"]))
+                return {"paragraphs": paragraphs, "bullets": bullets, "cards": []}
+            return {"paragraphs": [f"Nothing required is missing for {name}’s referral per {voice.whose} confirmed rules. Status: {referral['status']}."], "cards": []}
         if referral["missing"]:
             paragraphs = [f"Still missing for {name}’s {referral['referral_type']} referral, per {voice.whose} rules:"]
             unverified = set(referral.get("unverified") or [])
@@ -1288,6 +1303,15 @@ def _value_text(value: object) -> str:
     """A stored triage value in words ("in_person" -> "in-person"), never the raw code."""
     text = str(value or "")
     return MODALITY_TEXT.get(text) or FIT_TEXT.get(text) or text.replace("_", " ")
+
+
+def _checklist_bullets(referral: dict) -> list[str]:
+    """The Checklist, grouped by its words: "Received: TSH" / "Partly received: Ultrasound" / "Missing: ..."."""
+    order = ["Received", "Partly received", "Missing", "Not provided"]
+    groups: dict[str, list[str]] = {}
+    for row in referral.get("checklist") or []:
+        groups.setdefault(row["word"], []).append(row["label"])
+    return [f"{word}: {', '.join(groups[word])}" for word in order if groups.get(word)]
 
 
 def _request_text(request: dict) -> str:

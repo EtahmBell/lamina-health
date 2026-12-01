@@ -57,7 +57,7 @@ def test_sentence_names_lamina_first_people_by_name_and_the_reader_as_you() -> N
                + [_entry(at, "Fax line", "channel", "")] + [_entry(at, "Rivera Family Medicine", "referring_office", "sender:x")])
     summary = day_summary(entries, [], zone=LA, reader="user:a", now=now)
     assert summary["sentence"] == ("Today Lamina took 9 actions, Front desk took 3 and you took 2. "
-                                   "2 documents and messages came in from outside.")
+                                   "Two documents and messages came in from outside.")
     assert summary["outside"] == 2, "the sentence accounts for every line of the day"
     assert [actor["name"] for actor in summary["actors"]] == ["Lamina", "Front desk", "you"], "channels and offices aren't counted"
     staff_view = day_summary(entries, [], zone=LA, reader="user:c", now=now)
@@ -66,7 +66,13 @@ def test_sentence_names_lamina_first_people_by_name_and_the_reader_as_you() -> N
     # Singular forms: "1 action", "1 document or message".
     single = day_summary([_entry(at, "Lamina", "lamina", "agent:triage"), _entry(at, "Front desk", "staff", "user:c"),
                           _entry(at, "Fax line", "channel", "")], [], zone=LA, reader="user:a", now=now)
-    assert single["sentence"] == "Today Lamina took 1 action and Front desk took 1. 1 document or message came in from outside."
+    assert single["sentence"] == "Today Lamina took 1 action and Front desk took 1. One document or message came in from outside."
+    # ux-agent: the outside items are their own sentence (two numbers never meet), spelled out up to ten.
+    ten = day_summary([_entry(at, "Dr. Avery Testwell", "physician", "user:a")] * 12 + [_entry(at, "Fax line", "channel", "")] * 10,
+                      [], zone=LA, reader="user:a", now=now)
+    assert ten["sentence"] == "Today you took 12 actions. Ten documents and messages came in from outside."
+    eleven = day_summary([_entry(at, "Fax line", "channel", "")] * 11, [], zone=LA, reader="user:a", now=now)
+    assert eleven["sentence"].endswith(". 11 documents and messages came in from outside.")
 
 
 def test_numbers_count_only_completed_events_and_a_recheck_is_not_a_second_triage() -> None:

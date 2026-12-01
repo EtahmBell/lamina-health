@@ -1,7 +1,7 @@
 /* ======================================================================================
  * The referral page (design_references/referral_mockups). Same tokens and type as the calm pass
- * (quiet/tokens.css, quiet/calm.css): two columns under the header -- Next step (320 px, sticky,
- * slimming to 228 px while the conversation is open) and the sections.
+ * (quiet/tokens.css, quiet/calm.css): two columns under the header -- the sections, and the Next step
+ * card on the right (300 px, sticky; ux-agent). It comes first in the DOM (read first), shown on the right.
  * ====================================================================================== */
 .ref-page { max-width: 1080px; margin: 0 auto; padding: 32px 40px 56px; box-sizing: content-box; color: var(--q-ink); }
 .ref-back { display: inline-flex; align-items: center; min-height: 32px; color: var(--q-slate) !important; font-size: var(--t-body-size); text-decoration: none; }
@@ -12,40 +12,60 @@
 .ref-banner { margin: 18px 0 0; }
 .ref-notice { color: var(--q-slate); font-size: var(--t-body-size); }
 
-.ref-layout { margin-top: 32px; display: flex; gap: 40px; align-items: flex-start; }
-.ref-next { position: sticky; top: 24px; align-self: flex-start; flex: 0 0 320px; min-width: 0; max-height: calc(100dvh - 180px); overflow: auto;
-  transition: flex-basis 380ms cubic-bezier(.2, .7, .2, 1); scrollbar-width: thin; }
-.ref-layout.slim .ref-next { flex-basis: 228px; }
+/* ux-agent (agent_mockups 01-03): the sections on the left, ONE compact card on the right (300 px, sticky). */
+.ref-layout { margin-top: 32px; display: flex; gap: 48px; align-items: flex-start; }
+.ref-next { order: 2; position: sticky; top: 24px; align-self: flex-start; flex: 0 0 300px; min-width: 0; max-height: calc(100dvh - 160px); overflow: auto;
+  scrollbar-width: thin; }
 .ref-sections { flex: 1 1 480px; min-width: 0; }
+.ref-notes { margin-top: 10px; }
 
 /* ---------------------------------------------------------------- Next step */
-.ref-next-card { box-sizing: border-box; border: 1px solid var(--q-border); border-radius: 18px; background: var(--q-surface); padding: 24px; }
-.ref-next-card.slim { padding: 18px; }
-.ref-next-card.dialog { border: 0; background: transparent; padding: 4px 0 0; }
-.ref-next-label { margin: 0; }
-.ref-stage { margin-top: 10px; display: flex; align-items: flex-start; gap: 7px; color: var(--q-slate); font-size: 13px; line-height: 1.4; }
+.ref-next-card { box-sizing: border-box; border: 1px solid var(--q-border); border-radius: 18px; background: var(--q-surface); padding: 22px; }
+.ref-next-card.tray { border: 0; border-radius: 0; background: transparent; padding: 0; }
+.ref-next-card.sheet { border: 0; background: transparent; padding: 4px 0 0; }
+.ref-next-card.popup { border-radius: 14px; padding: 18px 20px; }
+.ref-stage { display: flex; align-items: flex-start; gap: 7px; color: var(--q-slate); font-size: 13px; line-height: 1.4; }
 .ref-stage .calm-dot { margin-top: 5px; }
-.ref-question { margin: 12px 0 0; font-family: var(--t-serif); font-size: 23px; font-weight: 400; line-height: 1.3; color: var(--q-ink); }
+.ref-question { margin: 10px 0 0; font-family: var(--t-serif); font-size: 21px; font-weight: 400; line-height: 1.3; color: var(--q-ink); }
 .ref-question:focus { outline: none; }
 .ref-question:focus-visible { outline: 2px solid var(--q-slate); outline-offset: 3px; }
-.ref-next-card.slim .ref-question { font-size: 19px; }
-.ref-suggestion { margin: 10px 0 0; color: var(--q-body); font-size: 15px; line-height: 1.55; }
-.ref-suggestion strong { color: var(--q-ink); font-weight: 500; }
+/* The card's one Lamina line, the one-line conflict, the main button and the secondary pair. */
+.ns-line { margin: 8px 0 0; color: var(--q-body); font-size: var(--t-body-size); line-height: 1.5; }
+.ns-conflict { margin: 12px 0 0; color: var(--q-body); font-size: 13.5px; line-height: 1.5; }
+.ns-conflict .calm-dot { display: inline-block; margin-right: 8px; transform: translateY(-2px); }
+.ns-link { min-height: 24px; border: 0; background: transparent; padding: 0; color: var(--q-slate); font-family: var(--t-sans); font-size: 13.5px;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ns-link:hover { color: var(--q-slate-hover); }
+.ns-link.strong { font-weight: 500; }
+.ns-actions { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.ns-actions .calm-pill { width: 100%; text-align: center; font-size: 14px; }
+.ns-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ns-secondary .calm-pill { padding-left: 10px; padding-right: 10px; }
+.ns-secondary .calm-pill:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.ref-consequence { margin: 14px 0 0; }
+/* Chat open: the tray directly above the panel's input (collapsed: one line). */
+.calm-panel-tray:empty { display: none; }
+.calm-panel-tray { flex: none; border-top: 1px solid var(--q-divider); background: var(--q-surface); }
+.ns-tray-toggle { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 48px; border: 0; background: transparent; padding: 12px 22px;
+  color: var(--q-ink); font-family: var(--t-sans); text-align: left; cursor: pointer; }
+.ns-tray-toggle:focus-visible { outline: 2px solid var(--q-slate); outline-offset: -2px; }
+.ns-tray-line { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-body-size); }
+.ns-tray-line strong { font-weight: 500; }
+.ns-tray-icon { flex: none; color: var(--q-slate); font-size: 13px; }
+.ns-tray-body { max-height: min(52dvh, 460px); overflow: auto; padding: 0 22px 18px; }
+/* Phones: one "Next step" chip on the left of the ask bar row (no separate pinned button). */
+.calm-askbar-lead:empty { display: none; }
+.calm-askbar-lead { flex: none; display: flex; align-items: center; }
+.ns-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; border: 1px solid var(--q-border-strong); border-radius: 999px; background: var(--q-surface);
+  padding: 0 14px; color: var(--q-ink); font-family: var(--t-sans); font-size: 13px; white-space: nowrap; cursor: pointer; box-shadow: 0 4px 14px rgba(28, 36, 48, .06); }
 .ref-link { display: inline-block; min-height: 32px; margin-top: 4px; border: 0; background: transparent; padding: 4px 0; color: var(--q-slate); font-family: var(--t-sans);
   font-size: var(--t-body-size); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
 .ref-link:hover { color: var(--q-slate-hover); }
 .ref-link.strong { font-weight: 500; }
 .ref-note, .ref-next-card .pilot-change-note, .ref-next-card .pilot-still-open { margin: 10px 0 0; border: 0; background: transparent; padding: 0; color: var(--q-muted);
   font-size: 13px; line-height: 1.5; }
-.ref-settle { margin-top: 16px; border: 0; border-radius: 12px; background: #f3eee8; padding: 12px 16px 8px; }
-.ref-settle p { display: flex; gap: 10px; align-items: baseline; margin: 0; color: var(--q-ink); font-size: var(--t-body-size); line-height: 1.5; }
-.ref-settle .calm-dot { transform: translateY(-1px); }
-.ref-settle .ref-link { margin: 2px 0 0 17px; }
 .ref-actions { margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
 .ref-actions .calm-pill { width: 100%; text-align: center; font-size: 14px; }
-.ref-show { margin-top: 10px; font-size: 13px; }
-.ref-footnote { margin: 14px 0 0; color: var(--q-muted); font-size: var(--t-detail-size); line-height: 1.5; }
-.ref-then { margin: 14px 4px 0; color: var(--q-muted); font-size: 13px; line-height: 1.5; }
 .ref-adjust { margin: 12px 4px 0; color: var(--q-muted); font-size: 13px; }
 .ref-adjust summary { min-height: 32px; display: inline-flex; align-items: center; color: var(--q-slate); cursor: pointer; }
 .ref-adjust-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: 4px; }
@@ -119,7 +139,6 @@
 .ref-audit summary { cursor: pointer; color: var(--q-slate); font-size: 13px; }
 .ref-audit summary span { margin-left: 8px; color: var(--q-muted); }
 .ref-audit .record-rows { margin: 10px 0 0; padding-left: 18px; color: var(--q-body); font-size: 13px; line-height: 1.6; }
-.ref-pinned { display: none; }
 
 /* ---------------------------------------------------------------- pop-ups (portaled: .calm-backdrop has the tokens) */
 .ref-dialog-text { margin: 12px 0 0; color: var(--q-body); font-size: 15px; line-height: 1.6; }
@@ -160,11 +179,14 @@
   .ref-head .calm-h1 { font-size: 28px; }
   .ref-identity { margin-top: 4px; font-size: 14px; }
   .ref-referred { font-size: 13px; }
+  .ref-next { order: 0; }
   .ref-layout { flex-direction: column; gap: 8px; margin-top: 22px; align-items: stretch; }
+  .ref-next-card.page { padding: 18px; }
   .ref-next { position: static; flex: none; width: 100%; max-height: none; overflow: visible; }
-  .ref-layout.slim .ref-next { flex-basis: auto; }
   .ref-question { font-size: 21px; }
   .ref-actions .calm-pill { min-height: 44px; }
+  .ns-link { min-height: 44px; }
+  .calm-askbar-lead { margin-right: 8px; }
   .ref-link, .ref-onpage a, .ref-back, .ref-attach, .ref-adjust summary { min-height: 44px; }
   .ref-check-detail .ref-link { min-height: 44px; display: inline-flex; align-items: center; }
   .ref-page-chip { min-height: 36px; padding: 4px 12px; }
@@ -176,12 +198,6 @@
   .ref-row-button .ref-row-text { flex-basis: 100%; order: 3; }
   .ref-row-button .ref-stage-word { margin-left: auto; }
   .ref-history-row { flex-direction: column; gap: 2px; }
-  .ref-pinned { display: flex; position: sticky; bottom: 10px; z-index: 5; justify-content: center; margin-top: 12px; pointer-events: none; }
-  .ref-pinned .calm-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: auto; box-shadow: 0 4px 14px rgba(28, 36, 48, .12);
-    background: var(--q-surface); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ref-next { transition: none; }
 }
 
 /* ---------------------------------------------------------------- the patient record (same header, calm sections) */
@@ -198,3 +214,13 @@
 .ref-page details.ref-adjust > summary, .calm-dialog details.ref-technical > summary, .ref-page details.ref-audit > summary { padding: 0; border: 0; background: transparent; }
 /* With the conversation open, pop-ups centre over the page column, not under the panel. */
 @media (min-width: 761px) { body:has(.quiet.panel-open) .calm-backdrop { padding-right: 472px; } }
+
+/* ---------------------------------------------------------------- Home → Review pop-up (agent_mockups 04) */
+.review-card { margin-top: 20px; }
+.review-card .ref-next-card.popup { background: var(--q-surface); }
+.review-label { margin: 22px 0 0; }
+.review-reason { margin: 6px 0 0; font-family: var(--t-serif); font-size: 18px; line-height: 1.5; color: var(--q-ink); }
+.review-facts { margin-top: 4px; }
+.review-open { display: inline-flex; align-items: center; min-height: 32px; margin-top: 18px; color: var(--q-slate); font-size: var(--t-body-size); font-weight: 500; }
+.review-notice { margin: 14px 0 0; }
+@media (max-width: 760px) { .review-open { min-height: 44px; } }

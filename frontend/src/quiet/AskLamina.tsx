@@ -3,6 +3,7 @@ import type { AskPage } from '../pilotApi.ts'
 import { pilotPaths } from '../pilotState.ts'
 import { getAskScope, openPanel, setAskScope, setPendingAsk, subscribeAskScope, type AskScope, type AskSubject } from './askState.ts'
 import { SendIcon, SparkIcon } from './conversation.tsx'
+import { slotRef } from './slots.ts'
 
 type Navigate = (path: string) => void
 export { SparkIcon }
@@ -51,6 +52,8 @@ export function AskBar({ onAsk, placeholder, subject, onClearSubject, inputRef }
   const [text, setText] = useState('')
   const submit = (event: FormEvent) => { event.preventDefault(); const value = text.trim(); if (!value) return; setText(''); onAsk(value) }
   return <div className="calm-askbar-row">
+    {/* ux-agent: phones put the referral page's "Next step" chip here, on the left of the bar. */}
+    <div className="calm-askbar-lead" ref={slotRef('askbar-lead')} />
     <form className="calm-askbar" onSubmit={submit} aria-label="Ask Lamina">
       {subject ? <button type="button" className="calm-askbar-scope" onClick={onClearSubject} title={`Questions are about ${subject.patientName}. Click to ask in general.`}
         aria-label={`About ${subject.patientName}. Ask in general instead`}>About {subject.patientName.split(/[\s,]+/)[0]} ×</button> : <SparkIcon />}

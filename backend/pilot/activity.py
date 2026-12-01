@@ -49,6 +49,9 @@ ACTIVITY_EVENTS: dict[str, tuple[str | None, str]] = {
     "learning_proposed": ("Proposed", "Proposed a change to how the agent represents the physician"),
     "learning_confirmed": ("Confirmed", "Rule confirmed"),
     "learning_edited": ("Confirmed", "Rule confirmed (edited)"),
+    # ux-agent: one statement edited or retired on Your agent → Rules (a new rule version).
+    "rule_statement_edited": ("Confirmed", "Rule edited (new version)"),
+    "rule_statement_retired": ("Confirmed", "Rule retired (new version)"),
     "referral_marked_ready": (None, "Marked ready for the physician"),
     "referral_escalated": (None, "Flagged for the physician"),
     "referral_accepted": (None, "Accepted"),
@@ -78,9 +81,19 @@ def _actions(count: int) -> str:
     return f"{count} action{'' if count == 1 else 's'}"
 
 
+_SENTENCE_NUMBERS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
+
+
+def _sentence_number(count: int) -> str:
+    """A number that starts a sentence: spelled out up to ten ("Ten documents ..."), numerals above."""
+    return _SENTENCE_NUMBERS[count] if 0 <= count < len(_SENTENCE_NUMBERS) else str(count)
+
+
 def _outside_line(count: int) -> str:
-    """What arrived from outside (faxes, emails, the referring office), in correct number."""
-    return f"{count} document or message came in from outside." if count == 1         else f"{count} documents and messages came in from outside."
+    """What arrived from outside (faxes, emails, the referring office), in correct number. Always its
+    own sentence, so it never meets the actors' numbers ("... and you took 12. Ten documents ...")."""
+    number = _sentence_number(count)
+    return f"{number} document or message came in from outside." if count == 1         else f"{number} documents and messages came in from outside."
 
 
 def day_summary(entries: list[dict], events: list[dict], *, zone, reader: str,

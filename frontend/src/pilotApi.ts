@@ -57,6 +57,8 @@ export type PilotStatus = {
   /** The latest lost-authenticator request, if any (only the Lamina team can complete it). */
   mfa_recovery?: { status: 'open' | 'completed' | 'declined'; created_at: string; decided_at: string | null } | null
   account?: { email: string | null; mfa_verified: boolean }
+  /** ux-agent: a Lamina operator (allow-listed). Only operators are told the pilot metrics page exists. */
+  is_operator?: boolean
 }
 export type PracticeMember = { id: string; role: PracticeRole; label: string | null; is_you: boolean; is_admin?: boolean; joined_at: string; can_deactivate?: boolean }
 export type PracticeInvitation = {
@@ -86,6 +88,10 @@ export const acceptInvitation = (token: string) => apiRequest<PilotStatus>('/api
 /** Admin: idle sign-out for everyone in the practice (15-60 minutes; audited). */
 export const updateTimeZone = (timeZone: string) => apiRequest<Practice>('/api/me/practice/time-zone', { ...json({ time_zone: timeZone }), method: 'PUT' })
 export const updateIdleTimeout = (minutes: number) => apiRequest<Practice>('/api/me/practice/security-settings', { ...json({ idle_timeout_minutes: minutes }), method: 'PUT' })
+/** The practice's received-document addresses: its referral fax number and intake email (admins add them). */
+export type IntakeAddress = { id: string; channel: 'fax' | 'email'; address: string; provider: string; created_at: string }
+export const getIntakeAddresses = () => apiRequest<IntakeAddress[]>('/api/me/practice/intake/addresses')
+export const addIntakeAddress = (channel: 'fax' | 'email', address?: string) => apiRequest<IntakeAddress[]>('/api/me/practice/intake/addresses', json({ channel, address: address ?? null }))
 export const revokeAllSessions = () => apiRequest<{ revoked_at: string }>('/api/me/practice/sessions/revoke-all', json({}))
 /** Lost authenticator: ask the Lamina team (never a practice admin) to reset two-step sign-in. */
 export const requestMfaRecovery = (reason: string) => apiRequest<{ status: string; created_at: string }>('/api/me/practice/mfa/recovery-request', json({ reason: reason || null }))
@@ -121,6 +127,27 @@ export type PracticeRule = {
 export const getPracticeRules = (includeHistory = false) => apiRequest<PracticeRule[]>(`/api/me/practice/rules${includeHistory ? '?include_history=true' : ''}`)
 export const createPracticeRule = (rule: PracticeRuleInput) => apiRequest<PracticeRule>('/api/me/practice/rules', json(rule))
 export const revisePracticeRule = (id: string, rule: PracticeRuleInput) => apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}`, { ...json(rule), method: 'PUT' })
+/* ux-agent: Your agent → Rules. Statements grouped by type and section; one edited or retired at a time. */
+export type StatementRef = { field: string; text: string }
+export type RuleStatement = {
+  section: 'sees' | 'needs' | 'urgent' | 'always' | 'preferences'; field: string; index: number | null; text: string
+  raw?: string; value?: string; freshness_days?: number | null; rule_id: string; version: number; layer: 'practice' | 'physician'
+  editable: boolean; refines?: StatementRef
+}
+export type RuleSection = { key: RuleStatement['section']; label: string; hint: string; rows: RuleStatement[] }
+export type AgentRuleType = {
+  referral_type: string; count: number; summary: string; sections: RuleSection[]
+  rules: Array<{ id: string; version: number; layer: 'practice' | 'physician'; editable: boolean; confirmed_at: string | null; publishable: boolean }>
+}
+export type AgentRulesView = { types: AgentRuleType[]; sections: Array<Omit<RuleSection, 'rows'>>; pending: number; total: number }
+export type RuleUsage = { rule_id: string; version: number; referrals: number; since: string | null; confirmed_at: string | null; confirmed_by: string | null
+  versions: Array<{ id: string; version: number; status: string }> }
+export const getAgentRules = () => apiRequest<AgentRulesView>('/api/me/practice/agent/rules')
+export const getRuleUsage = (id: string) => apiRequest<RuleUsage>(`/api/me/practice/rules/${encodeURIComponent(id)}/usage`)
+export const editRuleStatement = (id: string, change: { field: string; index: number | null; text?: string | null; value?: string | null; freshness_days?: number | null; refines?: StatementRef | Record<string, never> | null }) =>
+  apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/statements/edit`, json(change))
+export const retireRuleStatement = (id: string, ref: { field: string; index: number | null }) =>
+  apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/statements/retire`, json(ref))
 export const retirePracticeRule = (id: string) => apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/retire`, { method: 'POST' })
 
 /* ---------------------------------------------------------------- referrals */
@@ -247,6 +274,8 @@ export type ReferralDetail = {
   agent_items?: Record<string, AgentItem>
   information_requests?: InformationRequest[]
   sender_responses?: SenderResponse[]
+  /** ux-agent: the Checklist rows, computed once on the server (the assistant reads the same rows). */
+  checklist?: Array<{ key: string; label: string; state: string; word: 'Received' | 'Partly received' | 'Missing' | 'Not provided'; required: boolean }>
 }
 export type ReferralSummary = {
   id: string; status: IntakeStatus; patient_name: string; referral_type: string
@@ -460,6 +489,9 @@ export const getPublicProfilePreview = () => apiRequest<PublicProfilePreview>('/
 export const savePublicProfileSettings = (changes: Partial<PublicSettings> & { slug?: string }) => apiRequest<PublicProfilePreview>('/api/me/practice/public-profile', { ...json(changes), method: 'PUT' })
 export const publishPublicProfile = () => apiRequest<PublicProfilePreview>('/api/me/practice/public-profile/publish', { method: 'POST' })
 export const unpublishPublicProfile = () => apiRequest<PublicProfilePreview>('/api/me/practice/public-profile/unpublish', { method: 'POST' })
+/** ux-agent: "Talk to it as a referring office" -- the public agent's own answer, over what Publish would share now. */
+// A read in a POST (nothing is stored): it doesn't tell the app its data changed.
+export const askPublicPreview = (question: string) => baseApiRequest<PublicAnswer>('/api/me/practice/public-profile/ask', json({ question }))
 export const setRulePublishable = (id: string, publishable: boolean) => apiRequest<PracticeRule>(`/api/me/practice/rules/${encodeURIComponent(id)}/publishable`, { ...json({ publishable }), method: 'PUT' })
 
 /* ------------------------------------------------------------------ metrics */
@@ -704,6 +736,8 @@ export async function intakeDocumentUrl(documentId: string): Promise<string> {
 export type NetworkColleague = {
   id: string | null; kind: 'added' | 'referrer'; name: string; npi: string | null; specialty: string; location: string | null
   provenance: string[]; lamina: { status: 'public_page' | 'none' | 'unknown'; slug: string | null }; removable: boolean
+  /** ux-agent: referrals this colleague sent the practice (0 for an added colleague who hasn't). */
+  referrals?: number; last_referral_at?: string | null
 }
 export type NetworkView = { groups: Array<{ specialty: string; colleagues: NetworkColleague[] }>; count: number }
 export const getNetwork = () => apiRequest<NetworkView>('/api/me/practice/network')

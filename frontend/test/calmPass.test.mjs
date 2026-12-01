@@ -361,10 +361,15 @@ test('the practice time zone is a practice setting; the referral page, Intake an
   const security = access.slice(access.indexOf('export function SecuritySection'))
   assert.doesNotMatch(security.slice(0, security.indexOf('\n}\n')), /Practice time zone|updateTimeZone/, 'not under Sign-in & security any more')
   assert.match(access, /export function PracticeTimeZone/)
-  assert.match(read('../src/Pilot.tsx'), /<PracticeTimeZone status=\{status\} onSettingsChanged=\{reload\} \/>\s*<\/section>/)
+  // ux-agent: Settings is one pop-up; the time zone is under Practice (admins change it), not Sign-in and security.
+  const settings = read('../src/quiet/Settings.tsx')
+  const practice = settings.slice(settings.indexOf('function PracticeSection'), settings.indexOf('function TeamSection'))
+  assert.match(practice, /<span>Time zone<\/span><select value=\{draftZone\}/)
+  assert.match(practice, /if \(draftZone !== zone\) await updateTimeZone\(draftZone\)/)
+  assert.doesNotMatch(settings.slice(settings.indexOf('function SecurityPane')), /updateTimeZone/)
   assert.match(read('../src/Pilot.tsx'), /const formatDateTime = \(iso: string\) => shortDateTimeLabel\(iso\)/)
   assert.match(read('../src/PilotIntake.tsx'), /const when = \(iso: string\) => shortDateTimeLabel\(iso\)/)
-  for (const file of ['PilotAgent.tsx', 'PilotReadiness.tsx']) assert.match(read(`../src/${file}`), /const formatDate = \(iso: string \| null \| undefined\) => iso \? fullDateLabel\(iso\) : '—'/)
+  for (const file of ['PilotAgent.tsx', 'quiet/AgentPages.tsx']) assert.match(read(`../src/${file}`), /const formatDate = \(iso: string \| null \| undefined\) => \(?iso \? fullDateLabel\(iso\) : '—'\)?/)
 })
 
 test('nothing lost: Recently viewed appears under the Patients search when it’s focused', async () => {

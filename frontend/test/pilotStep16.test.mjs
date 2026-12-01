@@ -10,7 +10,7 @@ import {
 
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const pilot = source('Pilot.tsx')
-const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx', 'quiet/NextStep.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
 const agent = source('PilotAgent.tsx')
 const pages = source('PublicPages.tsx')
 const slice = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
@@ -44,7 +44,7 @@ test('referral type is chosen from the practice types; unknown types are confirm
   assert.match(form, /<option value="__other__">Other — not one of our types<\/option>/)
   assert.doesNotMatch(form, /<datalist id="pilot-referral-types"/, 'no longer free text only')
   const detail = referralSrc
-  assert.match(detail, /setReferralType\(referral\.id, type\)/)
+  assert.match(detail, /setReferralType\(detail\.referral\.id, type\)/)
   assert.match(detail, /Submitted as “\{referral\.submitted_referral_type\}”/)
   assert.equal(NEXT_STEP_LABELS.confirm_referral_type, 'Confirm the referral type')
 })

@@ -10,7 +10,7 @@ import {
 const source = (name) => readFileSync(new URL(`../src/${name}`, import.meta.url), 'utf8')
 const app = source('App.tsx')
 const pilot = source('Pilot.tsx')
-const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
+const referralSrc = ['quiet/ReferralPage.tsx', 'quiet/referralView.ts', 'quiet/referralParts.tsx', 'quiet/NextStep.tsx'].map((name) => source(name)).join('\n')  // ux-referral: the referral page moved out of Pilot.tsx
 const pilotApi = source('pilotApi.ts')
 const pilotState = source('pilotState.ts')
 const onboarding = source('Onboarding.tsx')

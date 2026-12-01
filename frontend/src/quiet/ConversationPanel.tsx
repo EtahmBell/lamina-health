@@ -4,6 +4,7 @@ import type { AskPage } from '../pilotApi.ts'
 import { CloseIcon } from './Dialog.tsx'
 import { PAGE_LABELS, type AskSubject, type PanelState } from './askState.ts'
 import { FollowUp, Turns, useThread } from './conversation.tsx'
+import { slotRef } from './slots.ts'
 
 type Navigate = (path: string) => void
 
@@ -84,6 +85,8 @@ export function ConversationPanel({ state, onClose, onTaken, navigate, physician
         </div>}
         {thread.turns && thread.turns.length > 0 && <Turns turns={thread.turns} names={thread.names} physician={physician} doctor={doctor} navigate={navigate} compact endRef={end} />}
       </div>
+      {/* ux-agent: the referral page's "Next step" tray sits here, directly above the input. */}
+      <div className="calm-panel-tray" ref={slotRef('panel-tray')} />
       <div className="calm-panel-foot">
         <FollowUp id="calm-followup" value={text} onChange={setText} onSubmit={() => ask(text)} busy={thread.busy} inputRef={input}
           placeholder={empty ? (physician ? 'Ask Lamina or give it a task…' : `Ask ${doctor}’s agent…`) : subject ? `Ask about ${subject.patientName.split(/[\s,]+/)[0]}…` : 'Ask a follow-up…'}

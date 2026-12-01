@@ -474,7 +474,7 @@ def test_physician_corrections_persist_across_retriage_and_are_not_shown_back_to
     assert detail["changes_since_seen"] == [], "your own correction is not news to you"
 
 
-def test_legacy_staff_approval_is_relabelled_as_staff_review_not_physician_agreement(pilot: Pilot) -> None:
+def test_legacy_staff_approval_is_relabelled_as_staff_review_not_physician_agreement(pilot: Pilot, monkeypatch: pytest.MonkeyPatch) -> None:
     """Approvals written before this change stay in the immutable decision table. A STAFF
     approval/edit is shown as a staff review, never counts as physician agreement, and no longer
     changes the clinical triage."""
@@ -503,6 +503,7 @@ def test_legacy_staff_approval_is_relabelled_as_staff_review_not_physician_agree
     assert detail["effective_triage"]["suggested_priority"] == rec["suggested_priority"], \
         "a staff edit of a clinical field is history, not the working triage"
     assert detail["effective_triage"]["requires_physician"] is True, "a staff flag for the physician still stands"
+    monkeypatch.setenv("LAMINA_PILOT_ADMIN_USER_IDS", "user-a")  # operator data (ux-agent)
     agent_trust = pilot.get("/api/me/practice/metrics", "user-a").json()["all_time"]["agent_trust"]
     assert agent_trust["edited"] == 0 and agent_trust["acceptance_rate"] is None
     assert agent_trust["legacy_staff_reviews"] == {"edited": 1}

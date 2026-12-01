@@ -11,6 +11,7 @@ import { SyntheticNotice, useHostedSyntheticNotice } from '../SyntheticDeploymen
 import { AskBar, useCurrentAskScope } from './AskLamina.tsx'
 import { PANEL_CLOSED, panelReducer, recentWaitingCount, registerPanelHost, setPanelOpen, subscribeWaitingCount, type AskSubject } from './askState.ts'
 import { ConversationPanel } from './ConversationPanel.tsx'
+import { SettingsDialog, settingsSectionFrom, type SettingsSection } from './Settings.tsx'
 
 type Navigate = (path: string) => void
 export type QuietSection = 'home' | 'patients' | 'activity' | null
@@ -36,7 +37,7 @@ export function QuietMark() {
  * Session safety (idle sign-out) is unchanged. The Home badge counts what waits on the reader,
  * read without side effects (no Home view recorded).
  */
-export function QuietShell({ status, navigate, section, children }: { status: PilotStatus; navigate: Navigate; section: QuietSection; children: ReactNode }) {
+export function QuietShell({ status, navigate, section, children, onStatusChanged }: { status: PilotStatus; navigate: Navigate; section: QuietSection; children: ReactNode; onStatusChanged?: () => void }) {
   const { user, signOut } = useAuth()
   setPracticeTimeZone(status.practice?.time_zone)  // every date below is in the practice's day
   const me = accountIdentity(status, user?.email)
@@ -78,7 +79,7 @@ export function QuietShell({ status, navigate, section, children }: { status: Pi
   const [general, setGeneral] = useState(false)
   useEffect(() => { setGeneral(false) }, [scope?.subject?.referralId])
   const subject: AskSubject | null = general ? null : scope?.subject ?? null
-  const placeholder = scope?.placeholder ?? (physician ? 'Ask Lamina or give it a task…' : `Ask ${doctor}’s agent…`)
+  const placeholder = scope?.placeholder ?? (physician ? 'Ask Lamina or give it a task…' : 'Ask Lamina…')
   const chips = scope?.chips ?? [physician ? 'What needs my attention today?' : 'What needs checking today?', 'Which referrals are waiting on information?']
   const ask = (text: string) => dispatch({ type: 'open', ask: { text, page, subject, send: true, from: path } })
 
@@ -86,18 +87,27 @@ export function QuietShell({ status, navigate, section, children }: { status: Pi
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => { scroller.current?.scrollTo?.({ top: 0 }) }, [path])
 
-  const admin = physician && Boolean(status.is_admin)
+  // ---- Settings: ONE pop-up (You · Practice · Team · Sign-in and security). /me/practice and its old
+  // #team / #security links land here with ?settings=<section>; the parameter is dropped once open.
+  const [settings, setSettings] = useState<SettingsSection | null>(() => {
+    const wanted = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('settings')
+    return wanted ? settingsSectionFrom(wanted) : null
+  })
+  useEffect(() => {
+    if (typeof window === 'undefined' || !new URLSearchParams(window.location.search).has('settings')) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('settings')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [])
+  // ux-agent (agent_mockups 10): Your agent · Network · Settings, then the name · practice, then Sign out.
+  // Received documents are reached from staff's Home tasks and Activity's Documents filter; pilot metrics
+  // are operator data and never in a practice menu.
   const menu: Array<MenuItem> = [
     { label: physician ? 'Your agent' : `${doctor}’s agent`, path: pilotPaths.agent },
     { label: 'Network', path: pilotPaths.network },
-    { label: 'Profile & practice', path: pilotPaths.practice },
-    ...(admin ? [{ label: 'Team', path: `${pilotPaths.practice}#team` }] : []),
-    ...(physician ? [{ label: 'Public physician profile', path: pilotPaths.publicProfile }, { label: 'Pilot metrics', path: pilotPaths.metrics }] : []),
-    { label: 'Received documents (Intake)', path: pilotPaths.intake },
-    { label: 'Settings', path: `${pilotPaths.practice}#security` },
+    { label: 'Settings', onSelect: () => setSettings('you') },
     'divider',
-    { note: `${status.practice?.name ?? 'Your practice'} · ${me.role}` },
-    ...(user?.email ? [{ note: user.email }] : []),
+    { note: `${me.name} · ${status.practice?.name ?? 'Your practice'}` },
     { label: 'Sign out', onSelect: () => void signOut().then(() => navigate(pilotPaths.home)) },
   ]
   const tab = (item: typeof DESTINATIONS[number], mobile: boolean) => {
@@ -126,6 +136,7 @@ export function QuietShell({ status, navigate, section, children }: { status: Pi
       {showBar && <AskBar onAsk={ask} placeholder={placeholder} subject={subject} onClearSubject={() => setGeneral(true)} inputRef={barInput} />}
       <nav className="calm-tabs" aria-label="Primary">{DESTINATIONS.map((item) => tab(item, true))}</nav>
     </div>
+    {settings && <SettingsDialog status={status} navigate={navigate} section={settings} onClose={() => setSettings(null)} onChanged={() => onStatusChanged?.()} />}
     {!onConversationPage && <ConversationPanel state={panel} onClose={closePanel} onTaken={taken} navigate={navigate} physician={physician} doctor={doctor}
       page={page} chips={chips} scopeSubject={subject} />}
   </div>
@@ -148,8 +159,8 @@ function AvatarMenu({ initials, name, items, navigate }: { initials: string; nam
   }, [open])
   return <div className="quiet-avatar" ref={ref}>
     <button ref={button} type="button" className="calm-avatar-button" aria-haspopup="menu" aria-expanded={open}
-      aria-label={`${name}: your agent, network, profile and settings`} onClick={() => setOpen((value) => !value)}>{initials}</button>
-    {open && <div className="quiet-menu" role="menu" aria-label="Your agent, network, profile and settings">
+      aria-label={`${name}: your agent, network and settings`} onClick={() => setOpen((value) => !value)}>{initials}</button>
+    {open && <div className="quiet-menu" role="menu" aria-label="Account">
       {items.map((item, index) => item === 'divider'
         ? <div key={index} className="quiet-menu-divider" role="separator" />
         : 'note' in item

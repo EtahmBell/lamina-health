@@ -87,7 +87,7 @@ def test_staff_hand_off_ready_or_flag_without_touching_clinical_fields(pilot: Pi
     assert "ready to approve" not in str(home)
 
 
-def test_signoff_record_separates_physician_decisions_from_staff_actions(pilot: Pilot) -> None:
+def test_signoff_record_separates_physician_decisions_from_staff_actions(pilot: Pilot, monkeypatch: pytest.MonkeyPatch) -> None:
     _ready(pilot)
     rid = pilot.referral()["referral"]["id"]
     pilot.post(f"/api/me/practice/referrals/{rid}/mark-ready", "user-c", {"note": "ok"})
@@ -106,6 +106,7 @@ def test_signoff_record_separates_physician_decisions_from_staff_actions(pilot: 
         ("suggested_modality", "econsult", "physician"), ("suggested_priority", "soon", "physician")]
     assert stored["effective_triage"]["suggested_modality"] == "econsult"
     assert stored["effective_triage"]["suggested_priority"] == "soon"
+    monkeypatch.setenv("LAMINA_PILOT_ADMIN_USER_IDS", "user-a")  # operator data (ux-agent)
     trust = pilot.get("/api/me/practice/metrics", "user-a").json()["all_time"]["agent_trust"]
     assert trust["physician_signoffs"] == 1 and trust["signed_off_without_corrections"] == 0
     assert trust["physician_corrections"] == 2 and trust["agreement_rate"] == 0.0
