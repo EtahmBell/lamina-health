@@ -3861,7 +3861,6 @@ body.agent-dock-open .physician-shell.has-agent-dock { padding-right: var(--dock
 .quiet a { color: var(--q-slate); }
 .quiet a:hover { color: var(--q-slate-hover); }
 .quiet :focus-visible { outline: 2px solid var(--q-slate); outline-offset: 2px; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---- top bar ---- */
 .quiet-bar { position: sticky; top: var(--synthetic-banner-h, 0px); z-index: 30; border-bottom: 1px solid var(--q-border); background: var(--q-surface-2); }

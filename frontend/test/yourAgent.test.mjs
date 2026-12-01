@@ -5,7 +5,7 @@
  * Network, and the part-F cleanups. Synthetic data only.
  */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { arrangeColleagues, orderByRefines, referralWords, reviewTarget, settingsSectionFrom } from '../src/quiet/agentView.ts'
 import { matchesFilter } from '../src/quiet/activity.ts'
@@ -150,4 +150,19 @@ test('Network: a per-colleague referral count and a "Most referrals" sort', () =
   assert.deepEqual(arrangeColleagues(view, 'internal', 'name')[0].colleagues.map((item) => item.name), ['Dr. C'])
   assert.equal(referralWords(0), 'No referrals yet')
   assert.equal(referralWords(1), '1 referral')
+})
+
+test('the calm pilot stylesheets load only in a pilot build; the demo keeps main\'s look', () => {
+  const main = read('../src/main.tsx')
+  assert.doesNotMatch(main, /import '\.\/quiet\/[a-z]+\.css'/, 'no calm stylesheet is imported for every build')
+  assert.match(main, /productMode === 'pilot' \? import\('\.\/quiet\/styles\.ts'\) : Promise\.resolve\(\)/)
+  assert.match(main, /pilotStyles\.catch\(\(\) => undefined\)\.then\(\(\) => createRoot/, 'the pilot renders after its styles load')
+  const styles = read('../src/quiet/styles.ts')
+  const order = ['tokens', 'calm', 'referral', 'polish', 'agent'].map((name) => styles.indexOf(`import './${name}.css'`))
+  assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), 'cascade order kept')
+  const sources = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map((f) => f.split(String.fromCharCode(92)).join('/'))
+  for (const file of sources.filter((f) => /\.tsx?$/.test(f) && f !== 'quiet/styles.ts')) {
+    assert.doesNotMatch(read(`../src/${file}`), /import ['"][./]*(quiet\/)?(tokens|calm|referral|polish|agent)\.css['"]/, file)
+  }
+  assert.equal((read('../src/styles.css').match(/^\.sr-only \{/gm) ?? []).length, 1, 'one .sr-only rule, as on main')
 })
