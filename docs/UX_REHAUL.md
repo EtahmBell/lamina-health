@@ -772,17 +772,14 @@ What changed after each round:
 - Scores stopped at 7.06 (target 8). Recurring round-4 findings not fixed:
   - **Phones:** on Public agent the tab bar can float when the browser scrolls the document to the chat input.
     It's seen in the capture tool and may also happen with an on-screen keyboard.
-  - **The no-packet case:** the card and chat state a confident "accept · routine" for a referral with no packet.
-    This is the rule's honest result, but nothing on the card says "no packet yet".
-  - **The Settle and chat wording:** it says "changed from eConsult" where Lamina's original was "either". This
-    comes from the existing correction record's agent value.
-  - **"Staff checking · then your decision" next to Accept:** the physician may decide while staff check, by design,
-    but reviewers read it as a contradiction.
-  - **Wording on the record, Edit rule and Activity:** the physician's patient record still says "Next: Physician
-    review". The Edit pop-up says "confirmed by a physician" rather than "by you". Activity shows Lamina reading a
-    document with the copper "Received" stage.
-- **Staff:** the assistant's own answers (server text) and the patient record still use the full doctor name. Staff
-  Home's "Moving without you" sentence repeats its number.
+- **Fixed in the truthfulness cleanup** (after the loop, not scored): a referral with no document and no submitted
+  information says "No referral packet yet." with Ask for / Attach the packet and no suggestion (Why says there is
+  nothing to suggest); the shared phrase is "Staff still checking", and the physician's card adds "You can decide now
+  or wait for them."; Settle says "When you corrected …, Lamina had suggested either; you changed it to in-person.";
+  Activity has a "Read by Lamina" stage (filled slate dot), copper "Received" only for arrivals; the physician's
+  record says "Next: Your decision"; Edit rule says "confirmed by you" (or the name); staff's assistant answers and
+  patient record use the full doctor name once, then "Dr. Testwell".
+- Staff Home's "Moving without you" sentence repeats its number.
 - **Multi-physician practices:** with two physicians in one practice, staff see "the physician's agent" and the
   Capabilities review is unavailable to them. This existed before this run.
 - **Password:** changing it isn't possible inside Lamina. Settings says so; no new password flow was added.
@@ -795,7 +792,7 @@ What changed after each round:
 
 ### Gates (final)
 
-Backend on Postgres 969 passed (13 new in `tests/test_your_agent.py`) · frontend tests 1208 passed (15 new in
-`test/yourAgent.test.mjs`) · typecheck (app and e2e harness) clean · ruff 31 (the branch baseline; the new test module joins
+Backend on Postgres 974 passed (18 new in `tests/test_your_agent.py`) · frontend tests 1213 passed (15 new in
+`test/yourAgent.test.mjs`, 5 in `test/referralPage.test.mjs`) · typecheck (app and e2e harness) clean · ruff 31 (the branch baseline; the new test module joins
 the existing F811 per-file ignore for the shared fixture) · build and bundle check clean · lockfiles in sync · e2e 39/39 passed
 three runs in a row (1 worker). Every spec change and its reason: `ui-review/agent-spec-changes.txt`.

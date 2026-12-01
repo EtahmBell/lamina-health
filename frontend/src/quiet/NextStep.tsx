@@ -8,7 +8,7 @@ import {
 import { canUse, conflictDecider, FIT_LABELS, MODALITY_LABELS, physicianLabel, PRIORITY_LABELS, readyAnywayLine, readyCheck, shortDoctor, withShortDoctor } from '../pilotState.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
 import { errorText } from './referralParts.tsx'
-import { fieldWord, firstName, nextStepModel, valueWord, whyModel, type ActionId, type NextStepModel, type Reader } from './referralView.ts'
+import { fieldWord, firstName, nextStepModel, valueWord, whyModel, type ActionId, type NextStepModel, type Reader, noPacket } from './referralView.ts'
 
 /**
  * The Next step card (design_references/agent_mockups, the same component everywhere): on the
@@ -54,7 +54,7 @@ export function NextStepTray({ model, open, onToggle, children }: { model: NextS
   </section>
 }
 
-export type DialogKind = null | 'why' | 'settle' | 'accept' | 'redirect' | 'decline' | 'ready' | 'flag' | 'request' | 'ask_again' | 'type' | 'correct' | 'tell'
+export type DialogKind = null | 'why' | 'settle' | 'accept' | 'redirect' | 'decline' | 'ready' | 'flag' | 'request' | 'ask_again' | 'request_packet' | 'type' | 'correct' | 'tell'
 
 /**
  * Everything the card's buttons do, for any surface: the same endpoints as the referral page always
@@ -65,7 +65,7 @@ export type DialogKind = null | 'why' | 'settle' | 'accept' | 'redirect' | 'decl
 export function useNextStep({ detail, status, navigate, onDetail, reload, onPageAction, onChanged }: {
   detail: ReferralDetail | null; status: PilotStatus; navigate: (path: string) => void
   onDetail: (detail: ReferralDetail) => void; reload: () => Promise<unknown> | void
-  onPageAction?: (action: 'open_reply' | 'open_request' | 'check_records') => void; onChanged?: () => void
+  onPageAction?: (action: 'open_reply' | 'open_request' | 'check_records' | 'attach') => void; onChanged?: () => void
 }) {
   const [dialog, setDialog] = useState<DialogKind>(null)
   const [busy, setBusy] = useState(false)
@@ -111,6 +111,10 @@ export function useNextStep({ detail, status, navigate, onDetail, reload, onPage
         if (partial) void act(() => resolveInformationRequest(partial.id), 'Marked complete. Nothing was sent.')
         return
       }
+      case 'request_packet': setDialog('request_packet'); return
+      case 'attach':
+        if (onPageAction) { setDialog(null); onPageAction('attach'); return }
+        navigate(`/me/referrals/${encodeURIComponent(referral.id)}?open=attach`); return
       case 'open_reply': case 'open_request': case 'check_records':
         if (onPageAction) { setDialog(null); onPageAction(action); return }
         if (action === 'check_records' && referral.patient_id) { navigate(`/me/patients/${encodeURIComponent(referral.patient_id)}`); return }
@@ -143,7 +147,7 @@ export function useNextStep({ detail, status, navigate, onDetail, reload, onPage
     {dialog === 'flag' && <NoteDialog title={`Flag for ${doctor}`} label={`What should ${doctor} look at?`} confirm="Flag" busy={busy} onClose={close}
       note={`${doctor} sees it as flagged and still decides.`}
       onConfirm={(note) => void act(() => escalateReferral(detail.referral.id, note), `Flagged for ${doctor}.`)} />}
-    {(dialog === 'request' || dialog === 'ask_again') && <RequestDialog detail={detail} again={dialog === 'ask_again'} busy={busy} onClose={close}
+    {(dialog === 'request' || dialog === 'ask_again' || dialog === 'request_packet') && <RequestDialog detail={detail} again={dialog === 'ask_again'} packet={dialog === 'request_packet'} busy={busy} onClose={close}
       onConfirm={(items, note) => void act(() => requestInformation(detail.referral.id, items, note), 'Request prepared · not sent. Open it under Requests to check and send it.')} />}
     {dialog === 'type' && <TypeDialog detail={detail} types={practiceTypes} busy={busy} onClose={close}
       onConfirm={(type) => void act(() => setReferralType(detail.referral.id, type))} />}
@@ -165,11 +169,17 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 function DialogActions({ children }: { children: ReactNode }) { return <div className="ref-dialog-actions">{children}</div> }
 
+const CLOSED_STATUSES = new Set(['accepted', 'redirected', 'declined', 'closed'])
+
 export function WhyDialog({ detail, reader, onClose, adjust }: { detail: ReferralDetail; reader: Reader; onClose: () => void; adjust: ReactNode }) {
   const why = whyModel(detail, reader)
   return <Dialog label="How Lamina triaged this" onClose={onClose}>
     <DialogHead title="How Lamina triaged this" onClose={onClose} />
-    {!why ? <p className="ref-dialog-text">Lamina hasn’t triaged this referral yet.</p> : <>
+    {noPacket(detail) && !CLOSED_STATUSES.has(detail.referral.status) ? <>
+      <p className="ref-dialog-lead">No referral packet yet, so Lamina has no triage to suggest.</p>
+      <p className="ref-dialog-text">Nothing came with this referral: no document and no information from the referring office. Lamina reads the packet against the rule once it arrives.</p>
+      {adjust}
+    </> : !why ? <p className="ref-dialog-text">Lamina hasn’t triaged this referral yet.</p> : <>
       <p className="ref-dialog-lead">{why.headline}</p>
       <h3 className="calm-label ref-dialog-label">Why</h3>
       <ul className="ref-why">{why.why.map((sentence) => <li key={sentence}>{sentence}</li>)}</ul>
@@ -195,7 +205,8 @@ export function SettleDialog({ detail, reader, busy, onClose, onChoose }: { deta
       const field = fieldWord(conflict.field)
       const canChoose = reader.physician && conflict.can_resolve !== false
       return <div key={`${conflict.field}-${conflict.rule_version}`} className="ref-settle-block">
-        <p className="ref-dialog-text">Earlier, {corrector} changed {first}’s {field}{correction ? ` from ${valueWord(correction.agent_value)}` : ''} to <strong>{valueWord(conflict.corrected_value)}</strong>.
+        <p className="ref-dialog-text">{correction ? <>When {corrector === 'you' ? 'you' : corrector} corrected {first}’s {field}, Lamina had suggested <strong>{valueWord(correction.agent_value)}</strong>; {corrector === 'you' ? 'you' : corrector} changed it to <strong>{valueWord(conflict.corrected_value)}</strong>.</>
+          : <>{capital(corrector)} changed {first}’s {field} to <strong>{valueWord(conflict.corrected_value)}</strong>.</>}{' '}
           Afterwards {ruleBy} updated the {conflict.referral_type} rule (version {conflict.rule_version}), which now says <strong>{valueWord(conflict.rule_value)}</strong>.</p>
         <div className="ref-choices">
           <div className="ref-choice">
@@ -282,11 +293,11 @@ function NoteDialog({ title, label, confirm, note: explanation, busy, onClose, o
   </Dialog>
 }
 
-function RequestDialog({ detail, again, busy, onClose, onConfirm }: { detail: ReferralDetail; again: boolean; busy: boolean; onClose: () => void; onConfirm: (items: string[], note: string) => void }) {
+function RequestDialog({ detail, again, packet = false, busy, onClose, onConfirm }: { detail: ReferralDetail; again: boolean; packet?: boolean; busy: boolean; onClose: () => void; onConfirm: (items: string[], note: string) => void }) {
   const missing = detail.recommendation?.missing_items ?? []
   const [items, setItems] = useState<string[]>(missing)
-  const [note, setNote] = useState('')
-  const title = again ? 'Ask again' : 'Prepare a request'
+  const [note, setNote] = useState(packet ? 'Please send the referral packet: the referral letter, recent clinical notes and results.' : '')
+  const title = again ? 'Ask again' : packet ? 'Ask for the packet' : 'Prepare a request'
   return <Dialog label={title} onClose={onClose}>
     <DialogHead title={title} onClose={onClose} />
     <p className="ref-dialog-text">Lamina prepares the request for {detail.referral.sender.name}. Nothing is sent until you check it and send it.</p>

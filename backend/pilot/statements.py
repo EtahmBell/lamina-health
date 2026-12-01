@@ -208,9 +208,13 @@ class StatementService:
             if cited & ids:
                 referrals.setdefault(row["referral_id"], row["created_at"])
         current = next(rule for rule in lineage if rule.id == rule_id)
+        from .attribution import ActorDirectory
+
+        name = ActorDirectory(self.store, context.practice_id).describe(current.confirmed_by)["name"] if current.confirmed_by else None
         return {"rule_id": rule_id, "version": current.version, "referrals": len(referrals),
                 "since": min(referrals.values()) if referrals else None,
                 "confirmed_at": current.confirmed_at, "confirmed_by": current.confirmed_by,
+                "confirmed_by_name": name, "confirmed_by_you": bool(current.confirmed_by) and current.confirmed_by == context.actor,
                 "versions": [{"id": rule.id, "version": rule.version, "status": rule.operational_status} for rule in lineage]}
 
     # ---------------------------------------------------------------- changing

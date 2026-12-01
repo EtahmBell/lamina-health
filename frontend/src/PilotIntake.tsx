@@ -11,6 +11,7 @@ import {
   parsePageRanges, pilotErrorCopy, pilotPaths, referralFormErrors, referralPayload, regionStyle, type ReferralForm,
   STATUS_LABELS,
 } from './pilotState.ts'
+import { shortDoctor, withShortDoctor } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
 import { AskScopeFor } from './quiet/AskLamina.tsx'
@@ -369,7 +370,18 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
     <div className="ref-record">
     <section className="ref-section" aria-labelledby="patient-referrals-h"><h2 id="patient-referrals-h">Referrals</h2>
       {detail.referrals.length === 0 ? <p className="ref-empty">No referrals on this record.</p>
-        : <ul className="ref-rows pilot-patient-referrals">{detail.referrals.map((referral) => <li key={referral.id} className="ref-request-row">
+        : <ul className="ref-rows pilot-patient-referrals">{(() => {
+          // Staff: the physician's full name at its first mention on the record, then "Dr. Testwell" (ux-agent).
+          let named = false
+          const once = (text: string) => {
+            const full = status?.physician_name
+            if (!full || status?.role === 'physician' || !text.includes(full)) return text
+            if (!named) { named = true; const [head, ...rest] = text.split(full); return head + full + rest.map((part) => withShortDoctor(part, full)).join(shortDoctor(full)) }
+            return withShortDoctor(text, full)
+          }
+          return detail.referrals.map((referral) => ({ ...referral, next_step_now: referral.next_step_now ? once(referral.next_step_now) : referral.next_step_now,
+            phase: referral.phase ? { ...referral.phase, label: once(referral.phase.label) } : referral.phase }))
+        })().map((referral) => <li key={referral.id} className="ref-request-row">
           <a className="ref-row-button ref-record-row" href={pilotPaths.referral(referral.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(referral.id)) }}>
             <span className="ref-when">{whenLabel(referral.received_at)}</span>
             <span className="ref-row-text"><span className="ref-record-type">{referral.referral_type}</span>{referral.next_step_now && <span className="ref-record-next">Next: {referral.next_step_now}</span>}</span>

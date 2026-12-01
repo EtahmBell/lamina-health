@@ -45,7 +45,8 @@ test('the physician applies the updated rule instead', async ({ as, seed }) => {
   await physician.locator('.ns-conflict').getByRole('button', { name: 'Settle', exact: true }).click()
   await physician.getByRole('dialog', { name: 'Settle the visit type for Cruz' }).getByRole('button', { name: 'Follow the rule' }).click()
   await expect(physician.locator('.ns-conflict')).toHaveCount(0)
-  await expect(nextStep(physician)).toContainText(/in-person or eConsult|either visit type/)
+  // This referral has no packet: the card says so instead of a suggestion it can't support.
+  await expect(nextStep(physician)).toContainText('No referral packet yet.')
   await expect(physician.locator('.ref-history-row').first()).toContainText(`You applied the newer rule · ${doctor}`)
   expect(inspect<Resolution[]>('resolutions', seed.referrals.conflict_apply)).toEqual([
     { field: 'suggested_modality', choice: 'apply_rule', rule_version: 2, actor_role: 'physician' }])

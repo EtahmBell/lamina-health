@@ -293,9 +293,9 @@ def test_staff_checking_is_one_phrase_for_the_physician(pilot: Pilot) -> None:
     pilot.add_staff()
     rid = pilot.referral()["referral"]["id"]
     detail = pilot.get(f"/api/me/practice/referrals/{rid}", "user-a").json()
-    assert detail["phase"]["label"] == "Staff checking · then your decision"
+    assert detail["phase"]["label"] == "Staff still checking"
     listed = next(item for item in pilot.get("/api/me/practice/referrals", "user-a").json() if item["id"] == rid)
-    assert listed["phase"]["label"] == "Staff checking · then your decision"
+    assert listed["phase"]["label"] == "Staff still checking"
     assert pilot.get(f"/api/me/practice/referrals/{rid}", "user-c").json()["phase"]["label"] in {"To check", "Missing information · not requested"}
 
 
@@ -325,3 +325,54 @@ def test_the_assistant_reads_the_same_checklist_as_the_page_for_a_partial_reply(
         # It never calls the partly received item "missing", or the missing one "received".
         assert "Recent HbA1c — Missing" not in text and "Received: Recent HbA1c" not in text
         assert ("Partly received" in text) and ("Missing" in text)
+
+
+# ------------------------------------------------------------------ truthfulness cleanup
+
+
+def test_lamina_reading_a_document_is_read_not_received() -> None:
+    from backend.pilot.activity import ACTIVITY_EVENTS, STAGES
+
+    assert ACTIVITY_EVENTS["intake_extracted"][0] == "Read" and "Read" in STAGES
+    assert ACTIVITY_EVENTS["intake_document_received"][0] == "Received", "arrivals from outside stay Received"
+
+
+def test_the_physicians_next_step_is_their_decision(pilot: Pilot) -> None:
+    _ready(pilot)
+    pilot.add_rule()
+    rid = pilot.referral(submitted_items=[{"key": "recent_a1c", "value": "8%", "observed_date": RECENT},
+                                          {"key": "renal_function", "value": "ok", "observed_date": RECENT}])["referral"]["id"]
+    listed = next(item for item in pilot.get("/api/me/practice/referrals", "user-a").json() if item["id"] == rid)
+    assert listed["standing"]["next_step_now"] == "Your decision"
+
+
+def test_rule_usage_says_who_confirmed_it(pilot: Pilot) -> None:
+    _ready(pilot)
+    rule = pilot.add_rule()
+    usage = pilot.get(f"/api/me/practice/rules/{rule['id']}/usage", "user-a").json()
+    assert usage["confirmed_by_you"] is True and usage["confirmed_by_name"]
+    pilot.add_staff()
+    assert pilot.get(f"/api/me/practice/rules/{rule['id']}/usage", "user-c").json()["confirmed_by_you"] is False
+
+
+def test_staff_answers_name_the_physician_once_then_short() -> None:
+    from backend.pilot.voice import short_after_first, short_doctor
+
+    assert short_doctor("Dr. Avery Testwell (E2E)") == "Dr. Testwell"
+    assert short_doctor("Avery Testwell") == "Avery Testwell"
+    assert short_after_first(["Per Dr. Avery Testwell’s rules, Dr. Avery Testwell decides.", "Ask Dr. Avery Testwell."],
+                             "Dr. Avery Testwell") == ["Per Dr. Avery Testwell’s rules, Dr. Testwell decides.", "Ask Dr. Testwell."]
+
+
+def test_the_staff_assistant_uses_the_short_name_after_the_first_mention(pilot: Pilot) -> None:
+    _ready(pilot)
+    pilot.add_rule()
+    pilot.add_staff()
+    pilot.client.app.dependency_overrides[pilot_api.get_pilot_services]().assistant._client = type("Off", (), {"available": False})()
+    rid = pilot.referral()["referral"]["id"]
+    full = pilot.status("user-a").get("physician_name")
+    reply = pilot.post("/api/me/practice/assistant/messages", "user-c", {"text": "What’s missing for this referral?", "referral_id": rid,
+                                                                         "page": "referral"}).json()["reply"]["reply"]
+    text = " ".join(reply["paragraphs"] + reply.get("bullets", []))
+    if full and full in text:
+        assert text.count(full) == 1, text

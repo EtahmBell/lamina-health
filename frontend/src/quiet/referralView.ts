@@ -85,7 +85,7 @@ export const urgencyText = (priority: Priority | null) =>
 
 export type ActionId =
   | 'accept' | 'redirect' | 'decline' | 'type' | 'request' | 'ask_again' | 'mark_complete' | 'open_reply' | 'open_request'
-  | 'ready' | 'flag' | 'tell' | 'check_records' | `verify:${string}`
+  | 'ready' | 'flag' | 'tell' | 'check_records' | `verify:${string}` | 'request_packet' | 'attach'
 export type NextAction = { id: ActionId; label: string; primary: boolean }
 export type Dot = 'done' | 'prepared' | 'received'
 export type SettleLine = { full: string; slim: string; canResolve: boolean }
@@ -281,26 +281,54 @@ export function cardLine(detail: ReferralDetail, model: NextStepModel): string {
 }
 
 /** When the triage in force differs from Lamina's suggestion: "Corrected to soon priority, in-person." (its own line). */
+/** No referral packet yet: no document attached and nothing the office sent as structured items. */
+export function noPacket(detail: ReferralDetail): boolean {
+  return detail.packet?.status === 'no_documents' && (detail.referral.submitted_items ?? []).length === 0
+}
+
 export function correctionNote(detail: ReferralDetail, model: NextStepModel): string | null {
   const triage = detail.effective_triage
   const own = detail.recommendation
-  if (!triage || !own || model.actions[0]?.id !== 'accept') return null
-  const changed = [
+  const accepts = model.actions.some((action) => action.id === 'accept')
+  // The physician may decide while staff are still checking; one quiet line says so.
+  const decideNow = accepts && detail.phase?.key === 'to_check' && detail.phase.owner !== 'you' ? 'You can decide now or wait for them.' : null
+  const changed = triage && own && accepts ? [
     own.suggested_priority !== triage.suggested_priority ? `${triage.suggested_priority} priority` : null,
     own.suggested_modality !== triage.suggested_modality ? LINE_MODALITY[triage.suggested_modality] : null,
-  ].filter(Boolean)
-  return changed.length ? `Corrected to ${changed.join(', ')}.` : null
+  ].filter(Boolean) : []
+  const parts = [changed.length ? `Corrected to ${changed.join(', ')}.` : null, decideNow].filter(Boolean)
+  return parts.length ? parts.join(' ') : null
 }
 
 function nextStepBase(detail: ReferralDetail, reader: Reader): NextStepModel {
   const { referral, allowed_actions: actions } = detail
   const first = firstName(referral.patient.name)
   const phase = detail.phase
+  // No referral packet yet -- no document attached, nothing the office sent as structured items, and nothing asked
+  // for: the card says so, shows no triage suggestion it can't support, and offers what fits (ask for it, attach it).
+  // A referral whose office sent its information as structured items has a packet: its suggestion rests on them.
+  const openRequest = (detail.information_requests ?? []).some((request) => ['draft', 'approved', 'sent', 'partially_resolved'].includes(request.status))
+  if (!CLOSED.has(referral.status) && noPacket(detail) && !openRequest) {
+    const settle = settleLine(detail.correction_conflicts, reader)
+    const ask: NextAction[] = can(actions, 'request_information') ? [{ id: 'request_packet', label: 'Ask for the packet', primary: true }] : []
+    const attach: NextAction[] = can(actions, 'upload_document') ? [{ id: 'attach', label: 'Attach the packet', primary: ask.length === 0 }] : []
+    const others: NextAction[] = reader.physician ? decisionActions(actions, false)
+      : [...(can(actions, 'mark_ready') ? [{ id: 'ready' as const, label: `Ready for ${reader.doctor}`, primary: false }] : []),
+        ...(can(actions, 'escalate') ? [{ id: 'flag' as const, label: `Flag for ${reader.doctor}`, primary: false }] : [])]
+    return {
+      stage: phase?.label ?? referral.status, dot: 'prepared', settle, why: Boolean(detail.recommendation),
+      question: reader.physician ? `See ${first} for ${lowerType(referral.referral_type)}?` : `Get ${first}’s referral packet`,
+      suggestion: { lead: 'No referral packet yet.' },
+      actions: onePrimary([...ask, ...attach, ...others]),
+      footnote: '“Ask for the packet” prepares a request for you to check. Nothing is sent until you send it.',
+      then: reader.physician ? 'Then: Lamina reads the packet against your rule.' : `Then: Lamina reads the packet against ${reader.doctor}’s rule.`,
+    }
+  }
   const partialIn = (detail.information_requests ?? []).some((request) => request.status === 'partially_resolved') && (detail.sender_responses ?? []).length > 0
   // The shared phase words, plus what the reader needs to read them right: a physician can decide while staff
   // are still checking; a partial reply has come in while the office still owes the rest.
   // ux-agent: one phrase everywhere. A physician reading a referral staff are still checking sees the
-  // shared phase words ("Staff checking · then your decision"), as on Home, Patients and the record.
+  // shared phase words ("Staff still checking"), as on Home, Patients, the record and the assistant.
   const stage = (phase?.label ?? referral.status) + (partialIn && phase?.key === 'waiting_office' ? ' · partial reply in' : '')
   const key = phase?.key ?? ''
   const dot: Dot = key === 'verify_reply' || (partialIn && key === 'waiting_office') ? 'received' : key === 'request_to_send' ? 'prepared' : 'done'

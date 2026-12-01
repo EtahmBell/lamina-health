@@ -136,7 +136,7 @@ test('resolving a flag takes a note; blocking flags say so', () => {
 })
 
 test('one stage phrase; an agent draft says who drafted it', () => {
-  // ux-agent: the referral page shows the shared phase words ("Staff checking · then your decision").
+  // ux-agent: the referral page shows the shared phase words ("Staff still checking").
   assert.match(referralSrc, /const stage = \(phase\?\.label \?\? referral\.status\) \+ \(partialIn && phase\?\.key === 'waiting_office' \? ' · partial reply in' : ''\)/)
   assert.doesNotMatch(referralSrc, /Your decision · staff still checking/)
   assert.match(source('pilotState.ts'), /Information request drafted by \$\{event\.actor_name \?\? 'the agent'\} \(not sent\)/)

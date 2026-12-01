@@ -238,3 +238,43 @@ test('the shell publishes whether the panel is open', () => {
   assert.equal(calls, 2, 'only real changes notify')
   assert.match(read('../src/quiet/QuietShell.tsx'), /useEffect\(\(\) => \{ setPanelOpen\(panel\.open\) \}, \[panel\.open\]\)/)
 })
+
+// ------------------------------------------------------------------ truthfulness cleanup
+
+test('no referral packet: the card says so, shows no triage suggestion, and offers to ask for or attach it', () => {
+  const noPacket = detail({ packet: { status: 'no_documents', facts: [] }, allowed_actions: ['accept', 'redirect', 'decline', 'request_information', 'upload_document'] })
+  const model = nextStepModel(noPacket, physician)
+  assert.equal(model.line, 'No referral packet yet.')
+  assert.doesNotMatch(model.line, /Lamina:/)
+  // Why stays (staff's "Fix intake details" lives there); the pop-up says there is nothing to suggest yet.
+  assert.match(kit, /No referral packet yet, so Lamina has no triage to suggest\./)
+  assert.deepEqual(model.actions.map((action) => [action.label, action.primary]),
+    [['Ask for the packet', true], ['Attach the packet', false], ['Accept', false], ['Redirect', false], ['Decline', false]])
+  const staffModel = nextStepModel({ ...noPacket, allowed_actions: ['mark_ready', 'escalate', 'request_information', 'upload_document'] }, staff)
+  assert.equal(staffModel.question, 'Get Ruth’s referral packet')
+  assert.ok(!staffModel.actions.some((action) => action.id === 'accept'))
+  assert.match(kit, /'Please send the referral packet: the referral letter, recent clinical notes and results\.'/)
+})
+
+test('staff still checking: the physician may decide now, and is told so in one line', () => {
+  const model = nextStepModel(detail({ phase: { key: 'to_check', owner: 'staff', label: 'Staff still checking', needs_you: false } }), physician)
+  assert.equal(model.stage, 'Staff still checking')
+  assert.ok(model.actions.some((action) => action.id === 'accept'))
+  assert.equal(model.note, 'You can decide now or wait for them.')
+})
+
+test('Settle says what happened, from the recorded correction', () => {
+  assert.match(kit, /Lamina had suggested <strong>\{valueWord\(correction\.agent_value\)\}<\/strong>; \{corrector === 'you' \? 'you' : corrector\} changed it to/)
+})
+
+test('Activity: Lamina reading a document is "Read by Lamina" with a filled dot; Received stays copper', async () => {
+  const { stageOf } = await import('../src/quiet/activity.ts')
+  assert.deepEqual(stageOf({ stage: 'Read', event_type: 'intake_extracted' }), { words: 'Read by Lamina', dot: 'done' })
+  assert.deepEqual(stageOf({ stage: 'Received', event_type: 'intake_document_received' }), { words: 'Received', dot: 'received' })
+})
+
+test('structured items from the office are a packet: the suggestion stays', () => {
+  const base = detail()
+  const sent = detail({ packet: { status: 'no_documents', facts: [] }, referral: { ...base.referral, submitted_items: [{ key: 'recent_dexa', value: 'T-score -2.8', observed_date: '2026-10-01' }] } })
+  assert.notEqual(nextStepModel(sent, physician).line, 'No referral packet yet.')
+})

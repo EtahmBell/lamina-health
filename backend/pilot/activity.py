@@ -37,7 +37,7 @@ def request_stage(status: str) -> str:
 ACTIVITY_EVENTS: dict[str, tuple[str | None, str]] = {
     "referral_received": ("Received", "Referral received"),
     "intake_document_received": ("Received", "Document received"),
-    "intake_extracted": ("Received", "Read a received document"),
+    "intake_extracted": ("Read", "Read a received document"),
     "referral_triaged": ("Prepared", "Triaged against the practice’s rules"),
     "recommendation_changed": ("Prepared", "Re-checked after a rule changed"),
     "missing_information_request_created": ("Prepared", "Drafted an information request"),
@@ -59,7 +59,7 @@ ACTIVITY_EVENTS: dict[str, tuple[str | None, str]] = {
     "referral_declined": (None, "Declined"),
     "referring_office_notified": (None, "Marked the referring office as told"),
 }
-STAGES = ("Proposed", "Prepared", "Approved", "Sent", "Received", "Confirmed")
+STAGES = ("Proposed", "Prepared", "Approved", "Sent", "Received", "Read", "Confirmed")
 
 
 # Today's four numbers (Activity, calm pass). Each counts ONE completed event type at its true

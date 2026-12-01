@@ -6,9 +6,11 @@ test('request → sender reply → staff Verify from Home', async ({ as, seed })
   const staff = await as('staff')
   const office = await as('office')
   await openReferral(staff, seed.referrals.verify)
-  // ux-referral: the staff task for a missing item is "Prepare a request" (a pop-up; prepared, not sent).
-  await nextStep(staff).getByRole('button', { name: 'Prepare a request' }).click()
-  await staff.getByRole('dialog', { name: 'Prepare a request' }).getByRole('button', { name: 'Prepare request' }).click()
+  // This referral came with no document and no information: the card says "No referral packet yet." and the
+  // staff task is "Ask for the packet" (a pop-up; prepared, not sent).
+  await expect(nextStep(staff)).toContainText('No referral packet yet.')
+  await nextStep(staff).getByRole('button', { name: 'Ask for the packet' }).click()
+  await staff.getByRole('dialog', { name: 'Ask for the packet' }).getByRole('button', { name: 'Prepare request' }).click()
   await expect(staff.locator('.ref-request-row', { hasText: 'Prepared · not sent' })).toBeVisible()
   await staff.getByRole('button', { name: /Approve — I’ll fax\/send it/ }).click()
   const link = (await staff.locator('code.pilot-link').innerText()).trim()

@@ -321,7 +321,8 @@ function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarge
   const scopeRow = row.field === 'scope_policy'
   const lowerType = type.referral_type.charAt(0).toLowerCase() + type.referral_type.slice(1)
   const usedLine = !usage ? '…' : usage.referrals === 0 ? 'Not used in a triage yet' : `${plural(usage.referrals, 'referral', 'referrals')} since ${formatDate(usage.since)}`
-  const confirmed = usage?.confirmed_at ? ` Version ${usage.version} confirmed ${usage.confirmed_by && physician ? 'by a physician ' : ''}on ${formatDate(usage.confirmed_at)}.` : ''
+  const by = usage?.confirmed_by_you ? 'by you ' : usage?.confirmed_by_name ? `by ${usage.confirmed_by_name} ` : ''
+  const confirmed = usage?.confirmed_at ? ` Version ${usage.version} confirmed ${by}on ${formatDate(usage.confirmed_at)}.` : ''
   const title = row.editable ? 'Edit rule' : physician ? 'Rule' : 'Suggest a change'
   return <Dialog label={title} onClose={onClose}>
     <DialogHead title={title} sub={<span className="calm-label">{type.referral_type} · {sectionLabel}</span>} onClose={onClose} />

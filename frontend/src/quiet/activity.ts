@@ -24,6 +24,7 @@ export function stageOf(entry: Pick<ActivityEntry, 'stage' | 'event_type'>): { w
     case 'Prepared': return { words: 'Prepared', dot: 'prepared' }
     case 'Proposed': return { words: 'Proposed · not confirmed', dot: 'prepared' }
     case 'Received': return { words: 'Received', dot: 'received' }
+    case 'Read': return { words: 'Read by Lamina', dot: 'done' }
     case 'Sent': case 'Approved': case 'Confirmed': return { words: entry.stage, dot: 'done' }
     default: return { words: DECISIONS[entry.event_type] ?? 'Done', dot: 'done' }
   }

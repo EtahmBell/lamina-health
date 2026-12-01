@@ -23,7 +23,7 @@ _CLOSED = {"accepted", "redirected", "declined"}
 
 # ux-agent: the ONE phrase for a referral staff are still checking that the physician will decide
 # (Home, Patients, the patient record, the referral page and the assistant all read this label).
-STAFF_CHECKING = "Staff checking · then your decision"
+STAFF_CHECKING = "Staff still checking"
 
 
 def referral_standing(*, status: str, recommendation: dict | None, next_step: str | None,
@@ -94,6 +94,8 @@ def referral_standing(*, status: str, recommendation: dict | None, next_step: st
         next_step_now = "Wait for the referring office (request sent)"
     elif not voice.physician and next_step == "physician_review":
         next_step_now = f"Check, then mark ready for {voice.doctor}"
+    elif voice.physician and next_step == "physician_review":
+        next_step_now = "Your decision"
     else:
         next_step_now = NEXT_STEP_LABELS.get(next_step or "")
     # A drafted request doesn't change the status until staff send it; say what's waiting.

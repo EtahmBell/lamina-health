@@ -141,6 +141,7 @@ export type AgentRuleType = {
 }
 export type AgentRulesView = { types: AgentRuleType[]; sections: Array<Omit<RuleSection, 'rows'>>; pending: number; total: number }
 export type RuleUsage = { rule_id: string; version: number; referrals: number; since: string | null; confirmed_at: string | null; confirmed_by: string | null
+  confirmed_by_name?: string | null; confirmed_by_you?: boolean
   versions: Array<{ id: string; version: number; status: string }> }
 export const getAgentRules = () => apiRequest<AgentRulesView>('/api/me/practice/agent/rules')
 export const getRuleUsage = (id: string) => apiRequest<RuleUsage>(`/api/me/practice/rules/${encodeURIComponent(id)}/usage`)
@@ -419,7 +420,7 @@ export type HomeProjection = {
 /** "What I did": recent events, who did them, and a truthful stage (null for a person's decision). */
 export type ActivityEntry = {
   id: string; at: string; event_type: string; what: string
-  stage: 'Proposed' | 'Prepared' | 'Approved' | 'Sent' | 'Received' | 'Confirmed' | null
+  stage: 'Proposed' | 'Prepared' | 'Approved' | 'Sent' | 'Received' | 'Read' | 'Confirmed' | null
   actor: string; by_agent: boolean; referral_id: string | null; path: string | null
   /** Calm pass: the practice-local day (YYYY-MM-DD) and who acted (lamina | physician | staff | channel | referring_office). */
   day?: string; actor_role?: string; by_reader?: boolean

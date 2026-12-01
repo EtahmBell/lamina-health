@@ -85,9 +85,13 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   }, [detail !== null, panelOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const requestsOf = (current: ReferralDetail | null) => (current?.information_requests ?? []).filter((request) => request.status !== 'cancelled')
-  const openOnPage = (action: 'open_reply' | 'open_request' | 'check_records') => {
+  const openOnPage = (action: 'open_reply' | 'open_request' | 'check_records' | 'attach') => {
     if (!detail) return
     setSheet(false)
+    if (action === 'attach') {
+      window.setTimeout(() => { jumpTo('ref-documents'); document.querySelector<HTMLInputElement>('#ref-documents .ref-attach input')?.click() }, 30)
+      return
+    }
     if (action === 'check_records') { if (detail.referral.patient_id) navigate(pilotPaths.patient(detail.referral.patient_id)); return }
     if (action === 'open_reply') {
       const reply = [...(detail.sender_responses ?? [])].pop()
@@ -105,7 +109,7 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   useEffect(() => {
     if (!detail || opened.current) return
     const want = new URLSearchParams(window.location.search).get('open')
-    if (want === 'reply' || want === 'request') { opened.current = true; openOnPage(want === 'reply' ? 'open_reply' : 'open_request') }
+    if (want === 'reply' || want === 'request' || want === 'attach') { opened.current = true; openOnPage(want === 'reply' ? 'open_reply' : want === 'attach' ? 'attach' : 'open_request') }
   }, [detail]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>

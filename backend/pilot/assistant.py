@@ -39,7 +39,7 @@ from .practice import PilotError, PracticeContext
 from .rules import PracticeRules, RuleNotFoundError
 from .store import PilotStore, new_id, now_iso
 from .teaching import TeachingService
-from .voice import PHYSICIAN, Voice
+from .voice import PHYSICIAN, Voice, short_after_first
 
 logger = logging.getLogger(__name__)
 
@@ -488,6 +488,14 @@ class AssistantService:
             reply, tools_used = self._execute(context, plan, focus, index, text)
         except PilotError as error:  # a backend rule refused: say so, never pretend it happened
             reply, tools_used = {"paragraphs": [error.message], "cards": []}, []
+        if context.role != "physician":
+            # Staff: the physician's full name once per answer, then "Dr. Testwell" (ux-agent).
+            full = self.intake.physician_name(context.practice_id)
+            texts = short_after_first([*reply.get("paragraphs", []), *reply.get("bullets", [])], full)
+            count = len(reply.get("paragraphs", []))
+            reply["paragraphs"], reply["bullets"] = texts[:count], texts[count:]
+            if not reply["bullets"]:
+                reply.pop("bullets")
         payload = {"reply": reply, "interpreter": plan.interpreter, "tools": tools_used,
                    "focus_referral_id": reply.pop("_focus", None)}
         agent_message = self._save(context, "agent", " ".join(reply["paragraphs"])[:4000], plan.intent, payload)
