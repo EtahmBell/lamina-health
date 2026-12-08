@@ -165,3 +165,58 @@ test('Public agent: what it shares on the left, the office chat on the right; it
   if (!was) { await thyroid.click(); await expect(thyroid).not.toBeChecked() }
   expect(seed.public_slug).toBeTruthy()
 })
+
+test('Overview: the dots, summary and "See where" share one row; "Referrals you take" sits right under the rest, first load and revisit; the hint focuses the ask bar', async ({ as }) => {
+  const physician = await as('physician')
+  await physician.setViewportSize({ width: 1440, height: 900 })
+  await physician.goto('/me/agent')
+  const heading = physician.getByRole('heading', { name: 'Referrals you take' })
+  await expect(heading).toBeVisible()
+  // The dots row appears once there are decisions to compare (it depends on what earlier specs did).
+  const hasRow = async () => (await physician.locator('.agent-learning-row').count()) > 0
+  const check = async () => {
+    const row = physician.locator('.agent-learning-row')
+    if (await hasRow()) await checkRow(row)
+    await checkGap()
+  }
+  const checkRow = async (row: ReturnType<typeof physician.locator>) => {
+    const parts = [row.locator('.agent-dots'), row.locator('.agent-learning-summary'), row.getByRole('button', { name: 'See where' })]
+    const boxes = await Promise.all(parts.map(async (part) => { await expect(part).toBeVisible(); return (await part.boundingBox())! }))
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+    for (const box of boxes.slice(1)) expect(Math.abs(middle(box) - middle(boxes[0])), 'one row, centred').toBeLessThan(12)
+    expect(boxes[1].x).toBeGreaterThan(boxes[0].x + boxes[0].width - 1)
+    expect(boxes[2].x).toBeGreaterThan(boxes[1].x + boxes[1].width - 1)
+  }
+  const checkGap = async () => {
+    // No gap: measured in one go (sections load at different moments), polled until the layout settles.
+    const gaps = () => physician.evaluate(() => {
+      const box = (selector: string) => { const all = document.querySelectorAll(selector); return all.length ? all[all.length - 1].getBoundingClientRect() : undefined }
+      const head = box('.agent-types-head'), list = box('.agent-v2-rows'), above = box('.agent-waiting, .agent-hint')
+      if (!head || !list || !above) return null
+      return { head: Math.round(head.height), under: Math.round(list.top - head.bottom), before: Math.round(head.top - above.bottom) }
+    })
+    const settled = async () => {
+      const g = await gaps()
+      return g && g.head < 48 && g.under < 24 && g.before < 80 ? 'ok' : JSON.stringify(g)
+    }
+    await expect.poll(settled, { message: 'heading one line, list right under it, no empty band before it' }).toBe('ok')
+    await expect(physician.locator('.agent-v2-rows > li').first()).toBeInViewport({ ratio: 0.5 })
+  }
+  await check()
+  // A revisit (another tab and back) lays out the same.
+  await physician.getByRole('navigation', { name: 'Your agent' }).getByRole('link', { name: 'Rules' }).click()
+  await expect(physician.getByRole('searchbox', { name: 'Search rules' })).toBeVisible()
+  await physician.getByRole('navigation', { name: 'Your agent' }).getByRole('link', { name: 'Overview' }).click()
+  await expect(heading).toBeVisible()
+  await check()
+  // The teaching hint: one quiet line above "Waiting for you"; it focuses the ask bar (nothing is sent).
+  const hint = physician.getByRole('button', { name: 'You can teach your agent a rule any time: just write it in the box below.' })
+  await expect(hint).toBeVisible()
+  await hint.click()
+  await expect(physician.getByRole('textbox', { name: 'Ask Lamina' })).toBeFocused()
+  // Staff see the suggest line instead.
+  const staff = await as('staff')
+  await staff.goto('/me/agent')
+  await expect(staff.getByRole('button', { name: /^Suggest a change to .+’s agent in the box below\.$/ })).toBeVisible()
+  await expect(staff.getByText('You can teach your agent a rule any time', { exact: false })).toHaveCount(0)
+})

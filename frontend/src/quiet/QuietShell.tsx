@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { signOutAndEndTrust } from '../trustedBrowser.ts'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { setPracticeTimeZone } from './parts.tsx'
 import { useAuth } from '../AuthProvider.tsx'
@@ -108,7 +109,8 @@ export function QuietShell({ status, navigate, section, children, onStatusChange
     { label: 'Settings', onSelect: () => setSettings('you') },
     'divider',
     { note: `${me.name} · ${status.practice?.name ?? 'Your practice'}` },
-    { label: 'Sign out', onSelect: () => void signOut().then(() => navigate(pilotPaths.home)) },
+    // Signing out here ends this browser's 12-hour trust (the idle sign-out above keeps it).
+    { label: 'Sign out', onSelect: () => void signOutAndEndTrust(signOut).then(() => navigate(pilotPaths.home)) },
   ]
   const tab = (item: typeof DESTINATIONS[number], mobile: boolean) => {
     const current = section === item.id

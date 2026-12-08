@@ -28,6 +28,10 @@ import {
 import {
   accountIdentity, emptyReferralForm, pilotPaths, referralFormErrors, referralPayload, resolveAgentTab, resolvePilotRoute, resolveSetupStage, INVITATION_DAYS, invitationLink, takeReferralPrefill, type ReferralForm, pilotErrorCopy,
 } from './pilotState.ts'
+import { installBrowserProof, signOutAndEndTrust } from './trustedBrowser.ts'
+
+// Pilot requests carry this browser's proof when it is trusted ("Trust this computer for 12 hours").
+installBrowserProof()
 
 type Navigate = (path: string) => void
 
@@ -118,7 +122,7 @@ function PilotGate({ navigate, params, children }: { navigate: Navigate; params:
     {signedOut && <><p className="eyebrow">Lamina pilot</p><h1>You’ve been signed out</h1></>}
     <div className="error-banner" role="alert">{error}</div>
     {signedOut
-      ? <button className="button-primary" onClick={() => void signOut().then(() => navigate(signInWithReason('revoked')))}>Sign in again <span>→</span></button>
+      ? <button className="button-primary" onClick={() => void signOutAndEndTrust(signOut).then(() => navigate(signInWithReason('revoked')))}>Sign in again <span>→</span></button>
       : <button className="text-button" onClick={reload}>Try again</button>}
   </div></ClaimShell>
   if (!status) return <ClaimShell navigate={navigate}><div className="onboarding-panel"><p className="muted-note">Opening your workspace…</p></div></ClaimShell>

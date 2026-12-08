@@ -14,6 +14,7 @@ Detected patterns (deliberately few, each maps cleanly onto a rule field):
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
@@ -36,6 +37,33 @@ def _owned(signature: str, owner: str | None) -> str:
 ACCEPTED_WITHOUT_THRESHOLD = 3
 QUESTION_INTERVAL = timedelta(hours=24)
 MODALITY_WORDS = {"econsult": "eConsult", "in_person": "an in-person visit", "either": "either modality"}
+# How a question names the visit type when it's read (display only; see question_display).
+_MODALITY_SHORT = {"eConsult": "eConsult", "an in-person visit": "in-person", "either modality": "either in-person or eConsult"}
+_MODALITY_QUESTION = re.compile(
+    r"^You’ve changed (?P<type>.+?) referrals to (?P<mod>eConsult|an in-person visit|either modality) (?P<n>\d+) times\. "
+    r"Should I treat (?P=mod) as your default for this type\?$")
+_OPTIONAL_QUESTION = re.compile(r"^You accepted (?P<n>\d+) (?P<type>.+?) referrals without (?P<label>“[^”]*”)\. "
+                                r"Should it be optional \(helpful, not required\) for this type\?$")
+
+
+def _type_words(referral_type: str) -> str:
+    """"Osteoporosis" -> "osteoporosis"; an acronym ("TSH", "PCOS") keeps its capitals."""
+    return referral_type[:1].lower() + referral_type[1:] if referral_type[1:2].islower() else referral_type
+
+
+def question_display(text: str) -> str:
+    """The question as the physician reads it, naming the referral type ("Should in-person be your
+    default for osteoporosis referrals?"), never "for this type". Display only: the stored question
+    (learning_questions.question) is never rewritten; an unrecognised question is shown as stored."""
+    if match := _MODALITY_QUESTION.match(text):
+        kind, mod, n = _type_words(match["type"]), _MODALITY_SHORT[match["mod"]], int(match["n"])
+        times = "twice" if n == 2 else f"{n} times"
+        return f"You’ve changed {kind} referrals to {mod} {times}. Should {mod} be your default for {kind} referrals?"
+    if match := _OPTIONAL_QUESTION.match(text):
+        kind = _type_words(match["type"])
+        return (f"You accepted {match['n']} {kind} referrals without {match['label']}. "
+                f"Should it be optional (helpful, not required) for {kind} referrals?")
+    return text
 
 
 class LearningService:
@@ -249,7 +277,7 @@ class LearningService:
 
     @staticmethod
     def _question_view(row: dict) -> dict:
-        return {"id": row["id"], "question": row["question"], "proposal_id": row["proposal_rule_id"],
+        return {"id": row["id"], "question": question_display(row["question"]), "proposal_id": row["proposal_rule_id"],
                 "owner_scope_id": row.get("owner_scope_id"),
                 "evidence_count": len(json.loads(row["evidence_json"])), "status": row["status"],
                 "created_at": row["created_at"]}

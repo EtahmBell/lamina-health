@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from './AuthProvider.tsx'
 import { ApiError } from './api.ts'
-import { enrollTotp, mfaState, signOutEverywhere, verifyTotp, type MfaState, type TotpEnrollment } from './authClient.ts'
+import { enrollTotp, mfaState, verifyTotp, type MfaState, type TotpEnrollment } from './authClient.ts'
 import { ClaimShell, signInPath, signUpPath } from './Claim.tsx'
 import { acceptInvitation, previewInvitation, requestMfaRecovery, revokeAllSessions, updateIdleTimeout, updateTimeZone, type InvitationPreview, type PilotStatus } from './pilotApi.ts'
 import {
   DEFAULT_TIME_ZONE, formatSetupKey, IDLE_TIMEOUT_CHOICES, TIME_ZONE_CHOICES, IDLE_TIMEOUT_MINUTES, IDLE_WARNING_MINUTES, idleState, invitationCopy, normalizeTotpInput, pilotErrorCopy, pilotPaths,
 } from './pilotState.ts'
 import { safeReturnPath } from './safeReturn.ts'
+import { signOutAndEndTrust, signOutEverywhereAndForget, TRUST_HOURS, trustThisBrowser } from './trustedBrowser.ts'
 
 /* Accounts and access for the pilot (go-live prep, run 1): sign in, request access (invite-only),
  * joining by invitation, two-step sign-in (TOTP) at first sign-in and every sign-in after, the
@@ -20,8 +21,8 @@ const errorText = (err: unknown, fallback: string) =>
   pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
 const formatDate = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'
 
-function Panel({ navigate, children }: { navigate: Navigate; children: ReactNode }) {
-  return <ClaimShell navigate={navigate} physicianLinks={false}><div className="onboarding-panel pilot-access">{children}</div></ClaimShell>
+function Panel({ navigate, children, wide = false }: { navigate: Navigate; children: ReactNode; wide?: boolean }) {
+  return <ClaimShell navigate={navigate} physicianLinks={false}><div className={`onboarding-panel pilot-access${wide ? ' pilot-access-wide' : ''}`}>{children}</div></ClaimShell>
 }
 
 /* ---------------------------------------------------------------- sign in */
@@ -125,7 +126,10 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [recoveryOpen, setRecoveryOpen] = useState(false)
-  const [app, setApp] = useState<AuthenticatorApp | null>(null)
+  // The recommended way first: an authenticator app (Google or Microsoft); iPhone Passwords is the second option.
+  const [app, setApp] = useState<AuthenticatorApp | null>('app')
+  const [trust, setTrust] = useState(false)  // "Trust this computer for 12 hours": off by default
+  const [trustError, setTrustError] = useState('')
   const [setUp, setSetUp] = useState(false)
   const load = useCallback(() => { setLoadError(''); mfaState().then(setState).catch((err) => setLoadError(errorText(err, 'Could not check two-step sign-in.'))) }, [])
   useEffect(() => { load() }, [load])
@@ -141,18 +145,29 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
     setBusy(true); setError('')
     try {
       await verifyTotp(factorId, code); markActivity()
+      // Sign-in code screen, ticked: trust this browser for 12 hours (after the code, never instead of it).
+      if (verified && trust && user?.id) {
+        try { await trustThisBrowser(user.id) } catch { setTrustError('Signed in, but this computer couldn’t be trusted. You’ll enter a code next time.') }
+      }
       // First setup: say where the code lives for next time before going on; later sign-ins go straight in.
       if (enrollment && !verified) setSetUp(true); else onVerified()
     } catch (err) { setCode(''); setError(errorText(err, 'That code didn’t match. Enter the current code.')) } finally { setBusy(false) }
   }
-  const codeForm = <form className="auth-form pilot-mfa-code" onSubmit={(event) => void submit(event)} aria-busy={busy}>
-    <label><span>6-digit code</span><input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => { setCode(normalizeTotpInput(event.target.value)); setError('') }} disabled={busy} /></label>
+  // Every two-step code field (setup and sign-in): one-time-code autocomplete, a numeric keypad and a
+  // 6-digit pattern, so phones and password managers can offer the code.
+  const codeForm = (signIn: boolean) => <form className="auth-form pilot-mfa-code" onSubmit={(event) => void submit(event)} aria-busy={busy}>
+    <label><span>6-digit code</span><input name="one-time-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => { setCode(normalizeTotpInput(event.target.value)); setError('') }} disabled={busy} /></label>
+    {signIn && <label className="pilot-mfa-trust"><input type="checkbox" checked={trust} onChange={(event) => setTrust(event.target.checked)} disabled={busy} />
+      <span>Trust this computer for {TRUST_HOURS} hours<span className="muted-note"> · no code on this browser until then; signing out ends it</span></span></label>}
     {error && <p className="error-banner" role="alert">{error}</p>}
+    {trustError && <p className="muted-note" role="status">{trustError}</p>}
     <button className="button-primary" type="submit" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Verify'} <span>→</span></button>
+    {/* Room under Verify for a future phone sign-in (passkey) option. Not built yet. */}
+    {signIn && <div className="pilot-mfa-alternatives" data-slot="passkey" />}
   </form>
   const footer = <div className="pilot-access-footer">
     {user?.email && <p className="muted-note">Signed in as {user.email}.</p>}
-    <button className="text-button" onClick={() => void signOut().then(() => navigate(signInPath(pilotPaths.home)))}>Sign out</button>
+    <button className="text-button" onClick={() => void signOutAndEndTrust(signOut).then(() => navigate(signInPath(pilotPaths.home)))}>Sign out</button>
   </div>
   if (loadError) return <Panel navigate={navigate}><p className="eyebrow">Two-step sign-in</p><h1>Couldn’t check two-step sign-in</h1><div className="error-banner" role="alert">{loadError}</div><button className="text-button" onClick={load}>Try again</button>{footer}</Panel>
   if (!state) return <Panel navigate={navigate}><p className="muted-note" role="status">Checking two-step sign-in…</p></Panel>
@@ -165,32 +180,33 @@ export function MfaPage({ status, navigate, onVerified }: { status: PilotStatus;
   if (verified) return <Panel navigate={navigate}>
     <p className="eyebrow">Two-step sign-in</p>
     <h1>Enter your code</h1>
-    <p>Open your authenticator app and enter the current 6-digit code for Lamina. {whereTheCodeLives(null)}</p>
-    {codeForm}
+    <p>Open your authenticator app and enter the 6-digit code for Lamina.</p>
+    {codeForm(true)}
     <RecoveryRequest status={status} open={recoveryOpen} onOpen={() => setRecoveryOpen(true)} />
     {footer}
   </Panel>
-  return <Panel navigate={navigate}>
+  return <Panel navigate={navigate} wide={Boolean(enrollment)}>
     <p className="eyebrow">Two-step sign-in · required</p>
     <h1>Set up two-step sign-in</h1>
-    <p>Every Lamina pilot account uses an authenticator app (for example 1Password, Google Authenticator or Microsoft Authenticator) in addition to your password. You’ll enter a code from it each time you sign in.</p>
+    <p>Every Lamina pilot account uses an authenticator app in addition to your password. You’ll enter a code from it when you sign in.</p>
     {!enrollment && <>
       {error && <p className="error-banner" role="alert">{error}</p>}
       <button className="button-primary" disabled={busy} onClick={() => void start()}>{busy ? 'Starting…' : 'Set up my authenticator'} <span>→</span></button>
     </>}
+    {/* Desktop and tablet: the QR code is always beside the steps (whichever option is picked), the setup
+        key and Copy under it. Phones only: the QR gives way to "Add to my authenticator app". */}
     {enrollment && <div className="pilot-mfa-setup">
       <AuthenticatorGuide app={app} onApp={setApp} />
+      <div className="pilot-mfa-secret" role="group" aria-label="Add Lamina to your authenticator app">
+        {enrollment.qrCode && <img className="pilot-mfa-qr" src={enrollment.qrCode} alt="QR code to add Lamina to your authenticator app" width={176} height={176} />}
+        <a className="button-primary pilot-mfa-deeplink" href={enrollment.uri}>Add to my authenticator app</a>
+        <div className="pilot-mfa-key"><span className="muted-note">Setup key</span><code className="pilot-setup-key" aria-label="Setup key">{formatSetupKey(enrollment.secret)}</code>
+          <CopyKey secret={enrollment.secret} /></div>
+      </div>
       <ol className="pilot-mfa-steps">
-        <li><strong>Add Lamina to your authenticator app.</strong> <span className="pilot-mfa-wide">Scan the QR code, or type the setup key.</span>
-          <span className="pilot-mfa-narrow">On this phone, tap the button; or type the setup key.</span>
-          <div className="pilot-mfa-secret">
-            {enrollment.qrCode && <img className="pilot-mfa-qr" src={enrollment.qrCode} alt="QR code to add Lamina to your authenticator app" width={176} height={176} />}
-            <a className="button-primary pilot-mfa-deeplink" href={enrollment.uri}>Add to my authenticator app</a>
-            <div><span className="muted-note">Setup key</span><code className="pilot-setup-key" aria-label="Setup key">{formatSetupKey(enrollment.secret)}</code>
-              <CopyKey secret={enrollment.secret} /></div>
-          </div>
-        </li>
-        <li><strong>Enter the 6-digit code it shows.</strong>{codeForm}</li>
+        <li><strong>Add Lamina to your authenticator app.</strong> <span className="pilot-mfa-wide">Scan the QR code beside these steps, or type the setup key.</span>
+          <span className="pilot-mfa-narrow">On this phone, tap the button; or type the setup key.</span></li>
+        <li><strong>Enter the 6-digit code it shows.</strong>{codeForm(false)}</li>
       </ol>
       <p className="muted-note">Keep this account in your authenticator app. If you lose it, you’ll need the Lamina team to reset two-step sign-in — your practice admin can’t.</p>
     </div>}
@@ -215,13 +231,13 @@ export function whereTheCodeLives(app: AuthenticatorApp | null): string {
 /** Two short, step-by-step guides: an iPhone's built-in Passwords, or Google / Microsoft Authenticator. */
 function AuthenticatorGuide({ app, onApp }: { app: AuthenticatorApp | null; onApp: (app: AuthenticatorApp) => void }) {
   return <div className="pilot-mfa-guide">
-    <p className="muted-note">Which will you use?</p>
+    <p className="pilot-mfa-recommend"><strong>Easiest: use Google Authenticator or Microsoft Authenticator</strong></p>
     <div className="pilot-mfa-choice" role="group" aria-label="Which authenticator will you use?">
-      <button type="button" className={`button-secondary ${app === 'iphone' ? 'selected' : ''}`} aria-pressed={app === 'iphone'} onClick={() => onApp('iphone')}>My iPhone (no extra app)</button>
       <button type="button" className={`button-secondary ${app === 'app' ? 'selected' : ''}`} aria-pressed={app === 'app'} onClick={() => onApp('app')}>Google or Microsoft Authenticator</button>
+      <button type="button" className={`button-secondary ${app === 'iphone' ? 'selected' : ''}`} aria-pressed={app === 'iphone'} onClick={() => onApp('iphone')}>Or: my iPhone’s Passwords</button>
     </div>
     {app === 'iphone' && <ol className="pilot-mfa-howto" aria-label="iPhone steps">
-      <li>Open the <strong>Camera</strong> and point it at the QR code below (on the iPhone itself, tap <strong>Add to my authenticator app</strong> instead).</li>
+      <li>Open the <strong>Camera</strong> and point it at the QR code (on the iPhone itself, tap <strong>Add to my authenticator app</strong> instead).</li>
       <li>Tap <strong>Add verification code</strong>.</li>
       <li>Save it in <strong>Passwords</strong> as <strong>“Lamina”</strong>.</li>
       <li>Read the 6-digit code under Passwords → Lamina, and enter it below.</li>
@@ -307,7 +323,7 @@ export function JoinPracticePage({ navigate, params }: { navigate: Navigate; par
       ? <button className="button-primary" disabled={busy} onClick={() => void accept()}>{busy ? 'Accepting…' : 'Accept invitation'} <span>→</span></button>
       : <div className="pilot-panel" role="alert">
         <p><strong>This invitation was sent to a different email address.</strong> You’re signed in as {user.email ?? 'another account'}. Sign out, then create an account or sign in with the address the invitation was sent to.</p>
-        <button className="button-secondary" onClick={() => void signOut().then(() => navigate(returnHere))}>Sign out</button>
+        <button className="button-secondary" onClick={() => void signOutAndEndTrust(signOut).then(() => navigate(returnHere))}>Sign out</button>
       </div>}
   </Panel>
 }
@@ -319,7 +335,7 @@ export function AccessEndedPage({ status, navigate }: { status: PilotStatus; nav
     <p className="eyebrow">Lamina pilot</p>
     <h1>Your access to {ended?.practice_name ?? 'the practice'} has ended</h1>
     <p>A practice admin deactivated your account{ended?.at ? ` on ${formatDate(ended.at)}` : ''}. Your earlier work stays in the practice’s history under your name. If this is a mistake, ask a practice admin to invite you again.</p>
-    <button className="text-button" onClick={() => void signOut().then(() => navigate(signInPath(pilotPaths.home)))}>Sign out</button>
+    <button className="text-button" onClick={() => void signOutAndEndTrust(signOut).then(() => navigate(signInPath(pilotPaths.home)))}>Sign out</button>
   </Panel>
 }
 
@@ -417,7 +433,7 @@ export function SecuritySection({ status, navigate, onSettingsChanged }: { statu
     setBusy(true); setError('')
     try {
       await revokeAllSessions() // the server refuses every session issued up to now
-      await signOutEverywhere().catch(() => undefined) // and the identity provider revokes refresh tokens
+      await signOutEverywhereAndForget().catch(() => undefined) // the identity provider revokes refresh tokens; every trusted browser ends
       navigate(signInWithReason('everywhere'))
     } catch (err) { setError(errorText(err, 'Could not sign out everywhere.')); setBusy(false) }
   }

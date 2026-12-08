@@ -58,6 +58,7 @@ line-length = 100
 "tests/test_pilot_activation.py" = ["F811"]
 "tests/test_pilot_accounts.py" = ["F811"]
 "tests/test_pilot_multi_physician.py" = ["F811"]
+"tests/test_two_step_polish.py" = ["F811"]
 "tests/test_document_storage.py" = ["F811"]
 "tests/test_database_postgres.py" = ["F811"]
 "tests/test_your_agent.py" = ["F811"]

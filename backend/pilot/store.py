@@ -679,6 +679,25 @@ CREATE TABLE IF NOT EXISTS practice_colleagues (
 CREATE INDEX IF NOT EXISTS practice_colleagues_practice ON practice_colleagues(practice_id, npi);
 """
 
+# Two-step sign-in polish (migration 0007): "Trust this computer for 12 hours". The browser keeps a
+# non-extractable private key; only its public key is stored. The key and window are fixed; the end is
+# recorded once. Mirrors backend/migrations/versions/0007_trusted_browsers.sql.
+_SCHEMA_V11 = """
+CREATE TABLE IF NOT EXISTS pilot_trusted_browsers (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  public_key_jwk TEXT NOT NULL,
+  granted_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  ended_at TEXT,
+  ended_reason TEXT CHECK (ended_reason IN ('signed_out', 'signed_out_everywhere', 'expired', 'sessions_revoked'))
+);
+CREATE INDEX IF NOT EXISTS pilot_trusted_browsers_user ON pilot_trusted_browsers(user_id, ended_at);
+CREATE TRIGGER IF NOT EXISTS pilot_trusted_browsers_fixed
+BEFORE UPDATE OF id, user_id, public_key_jwk, granted_at, expires_at ON pilot_trusted_browsers
+BEGIN SELECT RAISE(ABORT, 'a trusted browser''s key and window are fixed'); END;
+"""
+
 SENDER_LINK_PATTERN = re.compile(r"/r/[A-Za-z0-9_-]{20,200}")
 # The same link including any scheme/host prefix, for restoring templates.
 _FULL_SENDER_LINK = re.compile(r"(?:https?://[^\s/]+)?/r/[A-Za-z0-9_-]{20,200}")
@@ -779,6 +798,8 @@ class PilotStore:
                 "BEFORE UPDATE OF refines_json ON physician_referral_preferences "
                 "FOR EACH ROW WHEN OLD.scope = 'practice' "
                 "BEGIN SELECT RAISE(ABORT, 'practice rule content is immutable; create a new version'); END")
+            # Two-step sign-in polish (migration 0007): trusted browsers.
+            db.executescript(_SCHEMA_V11)
 
     @staticmethod
     def _rebuild_invitations(db: sqlite3.Connection) -> None:
@@ -1159,6 +1180,27 @@ class PilotStore:
             if event:
                 self.append_event(event["event_type"], actor=event["actor"], practice_id=event.get("practice_id"),
                                   autonomy=event.get("autonomy", "human"), metadata=event.get("metadata"), db=db)
+
+    # ---------------------------------------------------------- trusted browsers
+
+    def add_trusted_browser(self, row: dict, event: dict) -> None:
+        with self._connect() as db:
+            db.execute("INSERT INTO pilot_trusted_browsers (id, user_id, public_key_jwk, granted_at, expires_at) "
+                       "VALUES (?, ?, ?, ?, ?)", (row["id"], row["user_id"], row["public_key_jwk"], row["granted_at"], row["expires_at"]))
+            self.append_event(event["event_type"], actor=event["actor"], practice_id=event.get("practice_id"),
+                              metadata=event.get("metadata"), db=db)
+
+    def trusted_browser(self, browser_id: str) -> dict | None:
+        return self.fetch_one("SELECT * FROM pilot_trusted_browsers WHERE id = ?", (browser_id,))
+
+    def open_trusted_browsers(self, user_id: str) -> list[dict]:
+        return self.fetch_all("SELECT * FROM pilot_trusted_browsers WHERE user_id = ? AND ended_at IS NULL", (user_id,))
+
+    def end_trusted_browser(self, browser_id: str, reason: str, event: dict) -> bool:
+        """Records the end once (a second end is a no-op, so it's audited once). True if this call ended it."""
+        return self.execute(
+            [("UPDATE pilot_trusted_browsers SET ended_at = ?, ended_reason = ? WHERE id = ? AND ended_at IS NULL",
+              (now_iso(), reason, browser_id))], [event]) == 1
 
     # ------------------------------------------------------------- invitations
 

@@ -44,8 +44,25 @@ Invitation (by email)                         Request (invite-only, reviewed)
   `aal2`. Only these accept an `aal1` session: `GET /status` (returns `next_step: "mfa"` and
   nothing about the practice), invitation preview/accept, the lost-authenticator request, and
   "sign out everywhere". Onboarding and operator routes need MFA too (pilot mode only).
-* First sign-in: "Set up two-step sign-in" (QR code or setup key, then a 6-digit code). Every
-  later sign-in: "Enter your code".
+* First sign-in: "Set up two-step sign-in". It recommends an authenticator app first ("Easiest: use
+  Google Authenticator or Microsoft Authenticator": store links, then **+** → **Scan QR code** inside
+  the app); an iPhone's Passwords is the second option. On desktop and tablet widths the QR code is
+  always beside the steps with the setup key and Copy under it; at phone widths it gives way to "Add
+  to my authenticator app". Every later sign-in: "Enter your code" (one line of help). Every code field
+  has `autocomplete="one-time-code"`, `inputmode="numeric"` and a 6-digit pattern.
+* **Trust this computer for 12 hours** (on "Enter your code"; off by default). After the code is
+  checked, the browser makes a P-256 key pair whose private key is **non-extractable** (WebCrypto,
+  kept in IndexedDB) and Lamina stores only the public key (`POST /trusted-browser`, which needs a
+  real `aal2` session and a proof signed by the new key). Each later request from that browser carries
+  `X-Lamina-Browser-Proof`: a compact ES256 JWS over the account id and the time (valid ±2 minutes).
+  An `aal1` session counts as two-step verified **only** with a proof that verifies against a trusted
+  key of the **same account**, inside the 12-hour window, not ended, and granted after the account's
+  last "sign out everywhere"/MFA reset. Another browser, an API client or a copied access token has no
+  key, so it still needs a code. The idle sign-out still signs the browser out (password again), but
+  within the window that browser skips the code. **Sign out** ends the trust (`DELETE /trusted-browser`
+  with the proof, then the key is forgotten); **sign out everywhere**, deactivation and an MFA reset end
+  every trust. Limits: anything that can read the browser profile's files (malware on the computer)
+  could copy the key, as it could copy a session; that's why it is opt-in, per browser and 12 hours.
 * **Recovery an admin can't abuse.** Only the member can ask for a reset ("Lost your
   authenticator?", from their own password session); only a **Lamina operator** can complete it
   (`/api/internal/pilot-access/mfa-recovery/{id}/complete`, with a note on how identity was
@@ -54,7 +71,9 @@ Invitation (by email)                         Request (invite-only, reviewed)
   factor stop counting. **Operator step:** remove the member's old factor in the Supabase
   dashboard (Authentication → Users → MFA factors); Lamina doesn't hold a service key.
 * Audit: `mfa_enrolled` (first MFA session), `mfa_recovery_requested`, `mfa_reset`,
-  `mfa_recovery_declined`, `mfa_reenrolled`.
+  `mfa_recovery_declined`, `mfa_reenrolled`, `browser_trust_granted` (trusted browser id, hours,
+  expiry) and `browser_trust_ended` (reason: `signed_out`, `signed_out_everywhere`, `expired` or
+  `sessions_revoked`; an expiry is recorded the first time the expired trust is presented).
 
 ## Membership and sessions
 
@@ -76,6 +95,7 @@ Invitation (by email)                         Request (invite-only, reviewed)
 `staff_joined`, `physician_invitation_accepted`, `physician_joined`, `practice_admin_granted`,
 `practice_admin_revoked`, `member_deactivated` (replaces `staff_removed`), `signed_out_everywhere`,
 `mfa_enrolled`, `mfa_reenrolled`, `mfa_recovery_requested`, `mfa_reset`, `mfa_recovery_declined`,
+`browser_trust_granted`, `browser_trust_ended`,
 `pilot_access_invited`, `pilot_access_invitation_accepted`, `pilot_access_invitation_revoked`,
 `pilot_access_approved_by_invitation`.
 
@@ -86,6 +106,8 @@ Invitation (by email)                         Request (invite-only, reviewed)
 * `pilot_account_security(user_id, sessions_revoked_at, mfa_reset_at, mfa_enrolled_at)`.
 * `pilot_access_invitations` (operator invitations to set up a new practice: email + NPI).
 * `mfa_recovery_requests` (one open request per account).
+* `pilot_trusted_browsers(id, user_id, public_key_jwk, granted_at, expires_at, ended_at, ended_reason)`
+  (migration 0007): the key and window can't change (trigger); the app role can't delete rows.
 * `agent_item_flags.resolution_note` (Step 18 follow-up).
 
 ## Supabase project settings (production)

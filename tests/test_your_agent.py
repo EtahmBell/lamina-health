@@ -67,7 +67,9 @@ def test_rules_are_grouped_into_the_five_sections_with_a_plain_summary(pilot: Pi
     assert _row(thyroid, "urgent", "stridor")["field"] == "urgent_signals"
     assert _row(thyroid, "preferences", "Visit type")["text"] == "Visit type: in-person"
     assert thyroid["summary"].startswith("Needs thyroid ultrasound and TSH (from the last 3 months). Urgent if stridor.")
-    assert "always comes to you" in thyroid["summary"].lower()
+    # "Always comes to you" statements read as one clean phrase (display only; the statements are unchanged).
+    assert thyroid["summary"].endswith("Nodules in pregnancy always come to you, even when everything else is complete.")
+    assert _row(thyroid, "always", "Nodules in pregnancy")["text"] == "Nodules in pregnancy"
     assert thyroid["count"] == len([row for s in thyroid["sections"] for row in s["rows"]])
     # No link was confirmed, so nothing is shown as "More specific" (hierarchy is never guessed).
     assert not any("refines" in row for s in thyroid["sections"] for row in s["rows"])
@@ -153,7 +155,7 @@ def test_refines_is_set_only_when_the_physician_confirms_it_and_survives_later_v
     assert shown["refines"] == {"field": "judgment", "text": "Nodules in pregnancy"}
     # The summary reads the narrower statement as a qualifier, not a second rule.
     summary = _type(_rules_view(pilot), "Thyroid nodule")["summary"]
-    assert "Nodules in pregnancy (even when everything else is complete): always comes to you." in summary
+    assert "Nodules in pregnancy always come to you, even when everything else is complete." in summary
     # Editing the broader statement keeps the link pointing at it (new text), version 3.
     parent = _row(_type(_rules_view(pilot), "Thyroid nodule"), "always", "Nodules in pregnancy")
     v3 = pilot.post(f"/api/me/practice/rules/{linked.json()['id']}/statements/edit", "user-a",
@@ -179,7 +181,7 @@ def test_staff_read_rules_but_never_edit_them(pilot: Pilot) -> None:
     # Staff read about the physician in the third person, never "you".
     pilot.add_rule(rule=THYROID_RULE)
     thyroid = _type(_rules_view(pilot, "user-c"), "Thyroid nodule")
-    assert "always goes to" in thyroid["summary"].lower() and " you" not in thyroid["summary"].lower()
+    assert "nodules in pregnancy always go to dr." in thyroid["summary"].lower() and " you" not in thyroid["summary"].lower()
     assert pilot.post(f"/api/me/practice/rules/{rule['id']}/statements/edit", "user-c",
                       {"field": "urgent_signals", "index": 0, "text": "x"}).status_code == 403
     assert pilot.post(f"/api/me/practice/rules/{rule['id']}/statements/retire", "user-c",

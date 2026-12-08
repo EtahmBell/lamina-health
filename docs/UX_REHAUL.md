@@ -828,3 +828,9 @@ three runs in a row (1 worker). Every spec change and its reason: `ui-review/age
 - **One container** (960 px) for every tab; Overview, Rules and Capabilities keep a 760 px column. The header and tabs
   no longer shift on Public agent.
 
+- **Overview fixes.** The dots, the summary and "See where" share one centred row (it wraps only under 640 px). The big
+  gap before "Referrals you take" came from the teach button carrying the shell's `quiet` class (a 900 px min-height);
+  it now uses `agent-link-plain`. One quiet hint line sits above "Waiting for you" and focuses the ask bar (staff get
+  the "Suggest a change" line). Display-only wording: learning questions name the referral type
+  (`question_display`), and "always comes to you" rules read as one phrase (`always_sentence`); stored text is
+  unchanged. A possible-fit card reads "Lamina: possible fit · your call".

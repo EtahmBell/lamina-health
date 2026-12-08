@@ -1,4 +1,4 @@
-import { ApiError, apiBaseUrl, apiRequest as baseApiRequest, parseErrorDetail, type NppesIdentity, type OnboardingStatus } from './api.ts'
+import { ApiError, apiBaseUrl, apiRequest as baseApiRequest, extraRequestHeaders, parseErrorDetail, type NppesIdentity, type OnboardingStatus } from './api.ts'
 import { getAccessToken } from './authClient.ts'
 import { notifyPilotDataChanged } from './pilotSync.ts'
 
@@ -56,7 +56,8 @@ export type PilotStatus = {
   access_ended?: { practice_name: string | null; at: string } | null
   /** The latest lost-authenticator request, if any (only the Lamina team can complete it). */
   mfa_recovery?: { status: 'open' | 'completed' | 'declined'; created_at: string; decided_at: string | null } | null
-  account?: { email: string | null; mfa_verified: boolean }
+  /** `trusted_browser`: this browser is trusted until then (no code needed at sign-in on it). */
+  account?: { email: string | null; mfa_verified: boolean; trusted_browser?: { expires_at: string } | null }
   /** ux-agent: a Lamina operator (allow-listed). Only operators are told the pilot metrics page exists. */
   is_operator?: boolean
 }
@@ -92,6 +93,11 @@ export const updateIdleTimeout = (minutes: number) => apiRequest<Practice>('/api
 export type IntakeAddress = { id: string; channel: 'fax' | 'email'; address: string; provider: string; created_at: string }
 export const getIntakeAddresses = () => apiRequest<IntakeAddress[]>('/api/me/practice/intake/addresses')
 export const addIntakeAddress = (channel: 'fax' | 'email', address?: string) => apiRequest<IntakeAddress[]>('/api/me/practice/intake/addresses', json({ channel, address: address ?? null }))
+/** "Trust this computer for 12 hours": only right after a real code check. The private key never leaves the browser. */
+export const trustBrowser = (publicKey: JsonWebKey, proof: string) =>
+  baseApiRequest<{ id: string; expires_at: string }>('/api/me/practice/trusted-browser', json({ public_key: publicKey, proof }))
+/** Signing out on a trusted browser ends its trust (the request carries this browser's proof). */
+export const endBrowserTrustRequest = () => baseApiRequest<{ ended: boolean }>('/api/me/practice/trusted-browser', { method: 'DELETE' })
 export const revokeAllSessions = () => apiRequest<{ revoked_at: string }>('/api/me/practice/sessions/revoke-all', json({}))
 /** Lost authenticator: ask the Lamina team (never a practice admin) to reset two-step sign-in. */
 export const requestMfaRecovery = (reason: string) => apiRequest<{ status: string; created_at: string }>('/api/me/practice/mfa/recovery-request', json({ reason: reason || null }))
@@ -327,6 +333,7 @@ async function authHeaders(extra: Record<string, string> = {}): Promise<Headers>
   const headers = new Headers(extra)
   const token = await getAccessToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (token) for (const [name, value] of Object.entries(await extraRequestHeaders(''))) headers.set(name, value)
   return headers
 }
 

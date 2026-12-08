@@ -64,7 +64,8 @@ def test_a_physicians_own_correction_pattern_is_their_learning_only(pilot: Pilot
         assert pilot.post(f"/api/me/practice/referrals/{rid}/disposition", "user-b", {"decision": "accept"}).status_code == 200
     # Dr. B's own question and learning ...
     question = next(item for item in _needs(pilot, "user-b") if item["kind"] == "learning_question")
-    assert "changed Diabetes management referrals to eConsult 2 times" in question["title"]
+    assert question["title"] == ("You’ve changed diabetes management referrals to eConsult twice. "
+                                 "Should eConsult be your default for diabetes management referrals?")
     teach_b = pilot.get("/api/me/practice/teach", "user-b").json()
     own = [proposal for proposal in teach_b["proposals"] if proposal["mine"]]
     assert len(own) == 1 and own[0]["layer"] == "physician" and own[0]["can_confirm"] is True

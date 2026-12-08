@@ -724,10 +724,21 @@ export const apiRequest = <T,>(path: string, init?: RequestInit) => request<T>(p
 export const AI_LIMITED_HEADER = 'X-Lamina-AI-Limited'
 export const AI_LIMITED_EVENT = 'lamina:ai-limited'
 
+/** Extra headers for authenticated requests. Only the pilot registers one (a trusted browser's proof,
+ * frontend/src/trustedBrowser.ts); the demo never does, so its requests are unchanged. */
+type HeaderProvider = (path: string) => Promise<Record<string, string>>
+let headerProvider: HeaderProvider | null = null
+export function setRequestHeaderProvider(provider: HeaderProvider | null): void { headerProvider = provider }
+export async function extraRequestHeaders(path: string): Promise<Record<string, string>> {
+  if (!headerProvider) return {}
+  try { return await headerProvider(path) } catch { return {} }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   const accessToken = await getAccessToken()
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  if (accessToken) for (const [name, value] of Object.entries(await extraRequestHeaders(path))) headers.set(name, value)
   const workspaceScoped = isWorkspaceScopedPath(path)
   if (workspaceScoped && !workspaceProvisioned) {
     headers.set('X-Lamina-Workspace-Bootstrap', workspaceBootstrapToken)

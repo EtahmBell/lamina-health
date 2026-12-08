@@ -26,6 +26,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .learning import question_display
 from .models import REPRESENTATION_TOPICS, PracticeRule
 from .practice import PilotError, PracticeContext
 from .rules import PracticeRules, RuleNotFoundError, normalize_referral_type
@@ -643,7 +644,8 @@ class RepresentationService:
         # separately (they are reviewed in setup's Stage E, not as learnings).
         setup_pending = [item for item in proposals if item.get("setup_stage")]
         audience_owner, include_practice = self.learning.audience(context) if self.learning is not None else (None, True)
-        questions = [dict(row) for row in self.store.fetch_all(
+        # Display wording only (names the referral type); the stored question is unchanged.
+        questions = [{**dict(row), "question": question_display(row["question"])} for row in self.store.fetch_all(
             "SELECT id, question, proposal_rule_id, created_at, owner_scope_id FROM learning_questions WHERE practice_id = ? "
             "AND status = 'pending' ORDER BY created_at", (context.practice_id,))
             if (audience_owner and row["owner_scope_id"] == audience_owner) or (include_practice and not row["owner_scope_id"])]

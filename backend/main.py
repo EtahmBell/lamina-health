@@ -92,6 +92,8 @@ def create_app(mode: str | None = None) -> FastAPI:
             "Content-Type",
             "X-Filename",
             "X-Lamina-Workspace-Bootstrap",
+            # Pilot: a trusted browser's proof ("Trust this computer for 12 hours"; backend/pilot/accounts.py).
+            "X-Lamina-Browser-Proof",
         ],
         # The synthetic demo says when its AI limits were reached (backend/demo_model_budget.py).
         expose_headers=["X-Lamina-AI-Limited"],

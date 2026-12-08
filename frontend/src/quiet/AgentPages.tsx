@@ -129,9 +129,15 @@ function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus
         {differences.decided > 0 && <div className="agent-dots" role="img" aria-label={dotsLabel(differences)}>
           {[...differences.recent].reverse().map((row) => <span key={row.referral_id} className={row.matched ? 'matched' : 'differed'} aria-hidden="true" />)}</div>}
         <span className="agent-learning-summary">{learningSummary(differences, differences.groups)}</span>
-        {differences.differed > 0 && <button type="button" className="agent-link" onClick={() => setShowWhere(true)}>See where</button>}
+        {differences.differed > 0 && <button type="button" className="agent-link agent-learning-where" onClick={() => setShowWhere(true)}>See where</button>}
       </div>
     </section>}
+
+    {/* One quiet line: rules are taught in the ask bar below (it focuses the bar; nothing is sent). */}
+    <button type="button" className="agent-hint" onClick={() => teachDraft('')}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9.5M4 8.5l4 4 4-4" /></svg>
+      {physician ? 'You can teach your agent a rule any time: just write it in the box below.' : `Suggest a change to ${doctor}’s agent in the box below.`}
+    </button>
 
     {(waiting > 0 || queued > 0 || (physician && setupPending > 0)) && <section className="agent-waiting calm-in" aria-labelledby="agent-waiting">
       <h2 id="agent-waiting" className="calm-label agent-waiting-label">{physician ? 'Waiting for you' : `Waiting for ${doctor}`} · {waiting}</h2>
@@ -156,7 +162,7 @@ function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus
     <section className="agent-v2-section" aria-labelledby="agent-types">
       <div className="agent-types-head">
         <h2 id="agent-types" className="calm-label">{physician ? 'Referrals you take' : `Referrals ${doctor} takes`}</h2>
-        <button type="button" className="agent-link quiet" onClick={() => teachDraft('')}>{physician ? '+ Teach it a rule' : `+ Suggest a rule to ${doctor}`}</button>
+        <button type="button" className="agent-link agent-link-plain" onClick={() => teachDraft('')}>{physician ? '+ Teach it a rule' : `+ Suggest a rule to ${doctor}`}</button>
       </div>
       {!rules ? <p className="quiet-state" role="status">Opening your rules…</p>
         : rules.types.length === 0 ? <p className="agent-v2-empty">Nothing confirmed yet, so {physician ? 'your agent' : `${doctor}’s agent`} records referrals but can’t judge fit or completeness.{physician && <>{' '}

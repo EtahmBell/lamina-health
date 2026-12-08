@@ -332,8 +332,25 @@
 .pilot-mfa-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .pilot-mfa-copy .text-button { min-height: 36px; }
 .pilot-mfa-deeplink, .pilot-mfa-narrow { display: none; }
+/* Setup (two-step sign-in polish): on desktop and tablet the QR code sits beside the steps whatever option is
+ * picked, with the setup key and Copy under it; at phone widths (below) it gives way to the deep link. */
+.pilot-access.pilot-access-wide { max-width: 780px; }
+.pilot-mfa-setup { display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-areas: "guide secret" "steps secret" "note note";
+  column-gap: 36px; align-items: start; }
+.pilot-mfa-setup > .pilot-mfa-guide { grid-area: guide; }
+.pilot-mfa-setup > .pilot-mfa-steps { grid-area: steps; }
+.pilot-mfa-setup > .muted-note { grid-area: note; margin-top: 18px; }
+.pilot-mfa-setup > .pilot-mfa-secret { grid-area: secret; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 14px; }
+.pilot-mfa-key { display: grid; gap: 4px; width: 100%; min-width: 0; }
+.pilot-mfa-recommend { margin: 0; }
+.pilot-mfa-trust { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.auth-form .pilot-mfa-trust input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--q-slate, #34475b); }
+.auth-form .pilot-mfa-trust > span { margin: 0; font-weight: 500; letter-spacing: 0; }
+/* Room under Verify for a future phone sign-in (passkey) option. */
+.pilot-mfa-alternatives { min-height: 24px; }
 @media (max-width: 640px) {
   .pilot-mfa-qr, .pilot-mfa-wide { display: none; }
+  .pilot-mfa-setup { grid-template-columns: minmax(0, 1fr); grid-template-areas: "guide" "secret" "steps" "note"; }
   .pilot-mfa-deeplink { display: inline-flex; min-height: 44px; align-items: center; text-decoration: none; }
   .pilot-mfa-narrow { display: inline; }
 }

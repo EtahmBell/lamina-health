@@ -8,7 +8,7 @@ from typing import Any
 
 from .clock import day_label, practice_zone
 from .intake import IntakeService
-from .learning import LearningService
+from .learning import LearningService, question_display
 from .missing_info import MissingInformationService
 from .models import TERMINAL_STATUSES
 from .practice import PracticeContext
@@ -209,7 +209,7 @@ class HomeService:
                                                         owner_scope_id=owner, include_practice=include_practice)
             if question:
                 needs.append({"kind": "learning_question", "rank": 4, "question_id": question["id"],
-                              "proposal_id": question["proposal_id"], "title": question["question"],
+                              "proposal_id": question["proposal_id"], "title": question_display(question["question"]),
                               "detail": "Based on your recent corrections", "path": "/me/agent", "action": "Answer"})
             # Pending learnings come from the ONE summary every learning count uses.
             summary = self.representation.learning_summary(context) if self.representation else None

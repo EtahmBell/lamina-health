@@ -22,6 +22,7 @@ hierarchy is never guessed.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from backend.models.referral import ReferralRequirement
@@ -116,6 +117,70 @@ def _raw(row: dict) -> str:
     return row.get("raw", row["text"])
 
 
+# "Always comes to you" statements, read as one clean sentence in a type's summary (display only: the
+# stored statements are never rewritten). "I decide nodules in pregnancy myself" -> "Nodules in pregnancy".
+_JUDGMENT_LEAD = re.compile(r"^(?:I(?:’|')?ll |I )?(?:always |personally |want to |like to )*(?:decide on|decide|review|see|handle|look at)\s+", re.IGNORECASE)
+_JUDGMENT_TAIL = re.compile(r"\s+(?:myself|personally)(?=\s*(?:\(|$))", re.IGNORECASE)
+# A statement that qualifies the others ("Even when everything else is complete") rather than naming referrals.
+_QUALIFIER = re.compile(r"^(?:even|unless|regardless|including|whether)\b", re.IGNORECASE)
+# A statement that isn't a noun phrase ("Call me if…", "E2E-NOTE: …"): listed after a colon instead.
+_CLAUSE = re.compile(r"^(?:if|when|only|but|and|or|always|never|call|ask|send|do|don’t|don't|please|I|we|you|my|me)\b|:", re.IGNORECASE)
+_HEAD_END = re.compile(r"\s(?:in|with|of|for|from|that|who|which|where|when|after|during|on|under|over|at|and|or|without)\s|,|\(")
+_PAREN = re.compile(r"\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$")
+
+
+def _plural_head(phrase: str) -> bool:
+    head = _HEAD_END.split(phrase, maxsplit=1)[0].strip().split()
+    word = head[-1].casefold().strip("’'.") if head else ""
+    return word.endswith("s") and not word.endswith(("ss", "us", "is"))
+
+
+def always_sentence(statements: list[str], doctor: str | None = None) -> str:
+    """"Nodules in pregnancy always come to you, even when everything else is complete." Staff read
+    "always go to Dr. Testwell". Statements that aren't a phrase about referrals keep the plain list form."""
+    def lower(text: str) -> str:
+        return text[:1].lower() + text[1:] if text[1:2].islower() else text
+
+    def upper(text: str) -> str:
+        return text[:1].upper() + text[1:]
+
+    phrases: list[str] = []
+    qualifiers: list[str] = []
+    others: list[str] = []
+    for statement in statements:
+        text = " ".join(statement.split()).rstrip(".")
+        if _QUALIFIER.match(text):
+            qualifiers.append(lower(text))
+            continue
+        stripped = _JUDGMENT_TAIL.sub("", _JUDGMENT_LEAD.sub("", text, count=1)).strip()
+        if not stripped or _CLAUSE.search(stripped):
+            others.append(text)
+            continue
+        paren = _PAREN.search(stripped)
+        if paren and _QUALIFIER.match(paren.group(1)):
+            qualifiers.append(lower(paren.group(1)))
+            stripped = stripped[:paren.start()].strip()
+        phrases.append(stripped)
+
+    def go(plural: bool) -> str:
+        verb = ("go" if plural else "goes") if doctor else ("come" if plural else "comes")
+        return f"always {verb} to {doctor}" if doctor else f"always {verb} to you"
+
+    def join(items: list[str]) -> str:
+        return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+    sentences: list[str] = []
+    if phrases:
+        subject = join([upper(phrases[0]), *[lower(item) for item in phrases[1:]]])
+        plural = len(phrases) > 1 or _plural_head(phrases[0])
+        sentences.append(f"{subject} {go(plural)}{', ' + '; '.join(qualifiers) if qualifiers else ''}.")
+    elif qualifiers:
+        others = [*others, *qualifiers]
+    if others:
+        sentences.append(f"{upper(go(False))}: {join(others)}.")
+    return " ".join(sentences)
+
+
 def type_summary(referral_type: str, rows: list[dict], doctor: str | None = None) -> str:
     """One plain line from the confirmed statements: what it needs, what's urgent, what always
     comes to the physician; otherwise what it sees."""
@@ -148,8 +213,7 @@ def type_summary(referral_type: str, rows: list[dict], doctor: str | None = None
     if case_by_case:
         parts.append(f"{doctor} decides each one case by case." if doctor else "You decide each one case by case.")
     if always:
-        to = f"always goes to {doctor}" if doctor else "always comes to you"
-        parts.append(f"{join(always)}: {to}." if len(always) == 1 else f"{to[0].upper()}{to[1:]}: {join(always)}.")
+        parts.append(always_sentence(always, doctor))
     if not parts or (not needs and not out):
         sees = [lower(_raw(row)) for row in rows if row["field"] == "good_fit"]
         lead = f"Sees {join(sees)}." if sees else f"Sees {_type_words(referral_type)} referrals."

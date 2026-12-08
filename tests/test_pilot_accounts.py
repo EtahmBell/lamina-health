@@ -61,7 +61,8 @@ def test_every_pilot_route_needs_mfa_but_status_and_accepting_do_not(pilot: Pilo
     assert _code(pilot.get("/api/internal/pilot-access/invitations", "admin-aal1")) == "mfa_required"
     status = pilot.status("user-a-aal1")
     assert status["next_step"] == "mfa" and status["practice"] is None, "nothing about the practice before MFA"
-    assert status["account"] == {"email": "user-a@example.test", "mfa_verified": False}
+    # (Not a trusted browser either: see tests/test_two_step_polish.py.)
+    assert status["account"] == {"email": "user-a@example.test", "mfa_verified": False, "trusted_browser": None}
     assert pilot.status("user-a")["next_step"] == "workspace"
     assert pilot.get("/api/me/practice/referrals", "user-a").status_code == 200
     # Audit: an account's first MFA-verified session is recorded once; an aal1-only account never.

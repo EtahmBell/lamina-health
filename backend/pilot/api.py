@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.auth import AuthenticatedUser, require_authenticated_user
 
-from .accounts import AccountService
+from .accounts import PROOF_HEADER, AccountService
 from .activation import ActivationService
 from .activity import ActivityService
 from .assistant import AssistantService, history_days
@@ -174,9 +174,18 @@ def require_pilot_session(user: RequiredUser, services: Services) -> Authenticat
 PilotSession = Annotated[AuthenticatedUser, Depends(require_pilot_session)]
 
 
-def require_pilot_user(user: PilotSession, services: Services) -> AuthenticatedUser:
-    """Every other pilot route: the session must have passed MFA (Supabase `aal2`)."""
-    _run(lambda: services.accounts.require_mfa(user))
+def browser_proof(request: Request) -> str | None:
+    """A trusted browser's proof (see AccountService.trusted_browser); never trusted on its own."""
+    return request.headers.get(PROOF_HEADER) or None
+
+
+BrowserProof = Annotated[str | None, Depends(browser_proof)]
+
+
+def require_pilot_user(user: PilotSession, services: Services, proof: BrowserProof) -> AuthenticatedUser:
+    """Every other pilot route: the session must have passed MFA (Supabase `aal2`), or come from a
+    browser the account trusted within the last 12 hours (with that browser's fresh proof)."""
+    _run(lambda: services.accounts.require_mfa(user, proof))
     return user
 
 
@@ -216,10 +225,11 @@ class NoteInput(_Strict):
 
 
 @router.get("/status")
-def practice_status(user: PilotSession, services: Services) -> dict:
+def practice_status(user: PilotSession, services: Services, proof: BrowserProof) -> dict:
     from backend.api import physician_onboarding
 
-    verified = services.accounts.mfa_verified(user)
+    trusted = None if services.accounts.mfa_verified(user) else services.accounts.trust_view(user, proof)
+    verified = services.accounts.mfa_verified(user) or trusted is not None
     if verified:
         services.accounts.note_mfa(user)
         # Before reading onboarding: joining by invitation / an invitation's approval may change it.
@@ -231,7 +241,7 @@ def practice_status(user: PilotSession, services: Services) -> dict:
         user.id, onboarding, mfa_verified=verified, recovery=services.accounts.recovery_view(user.id)))
     # ux-agent: pilot metrics are operator data. Only a Lamina operator (allow-listed account) is told
     # the page exists; practice users never see it in the menu or anywhere else.
-    return {**status, "account": {"email": user.email, "mfa_verified": verified},
+    return {**status, "account": {"email": user.email, "mfa_verified": verified, "trusted_browser": trusted},
             "is_operator": user.id in physician_onboarding.pilot_admin_user_ids()}
 
 
@@ -253,6 +263,24 @@ class TimeZoneInput(_Strict):
 def update_time_zone(update: TimeZoneInput, context: Practice, services: Services) -> dict:
     """Admin: the practice's time zone (dates and "today" are shown in it; audited)."""
     return _run(lambda: services.practice.set_time_zone(context, update.time_zone))
+
+
+class TrustBrowserInput(_Strict):
+    public_key: dict
+    proof: str = Field(min_length=20, max_length=2048)
+
+
+@router.post("/trusted-browser", status_code=201)
+def trust_this_browser(payload: TrustBrowserInput, user: PilotSession, services: Services) -> dict:
+    """"Trust this computer for 12 hours" (ticked on the sign-in code screen): only right after a real
+    TOTP check (`aal2`), never from a session that is itself trusted. Audited."""
+    return _run(lambda: services.accounts.trust_browser(user, payload.public_key, payload.proof))
+
+
+@router.delete("/trusted-browser")
+def end_trust_in_this_browser(user: PilotSession, services: Services, proof: BrowserProof) -> dict:
+    """Signing out on this browser ends its trust (audited). Without a valid proof nothing changes."""
+    return _run(lambda: services.accounts.end_browser_trust(user, proof))
 
 
 @router.post("/sessions/revoke-all")
@@ -328,11 +356,11 @@ def preview_invitation(update: TokenInput, user: PilotSession, services: Service
 
 
 @router.post("/invitations/accept")
-def accept_invitation(update: TokenInput, user: PilotSession, services: Services) -> dict:
+def accept_invitation(update: TokenInput, user: PilotSession, services: Services, proof: BrowserProof) -> dict:
     """Accepting comes before two-step sign-in is set up (invite -> accept -> MFA -> first
     sign-in); nothing in the practice opens until MFA is done."""
     _run(lambda: services.practice.accept_invitation(user.id, update.token, user.email))
-    return practice_status(user, services)
+    return practice_status(user, services, proof)
 
 
 # ------------------------------------------------------------------- rules

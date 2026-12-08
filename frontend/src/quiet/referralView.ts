@@ -147,7 +147,7 @@ function suggestionOf(detail: ReferralDetail, reader: Reader): NextStepModel['su
   const rest = `${triage.suggested_priority} priority, ${MODALITY_WORDS[triage.suggested_modality]}.`
   if (triage.next_step === 'confirm_referral_type') return { lead: `Lamina needs the referral type confirmed before it can apply ${who} rule.` }
   if (triage.fit === 'strong') return { lead: 'Lamina suggests ', strong: 'accept', rest: `: ${rest}` }
-  if (triage.fit === 'possible') return { lead: 'Lamina suggests ', strong: 'a closer look', rest: `: a possible fit for ${who} ${type} rule; ${rest}` }
+  if (triage.fit === 'possible') return { lead: 'Lamina: ', strong: 'possible fit · your call', rest: `. It may fit ${who} ${type} rule; ${rest}` }
   if (triage.fit === 'outside_scope') return { lead: 'Lamina suggests ', strong: 'redirect', rest: `: outside ${who} stated scope.` }
   return { lead: `Lamina has no suggestion yet: there’s no rule for ${type} referrals.` }
 }
@@ -263,7 +263,7 @@ export function nextStepModel(detail: ReferralDetail, reader: Reader): NextStepM
   return { ...model, line: cardLine(detail, model), note: correctionNote(detail, model) }
 }
 
-const LINE_VERB: Record<string, string> = { strong: 'accept', possible: 'a closer look', outside_scope: 'redirect' }
+const LINE_VERB: Record<string, string> = { strong: 'accept', possible: 'possible fit · your call', outside_scope: 'redirect' }
 const LINE_MODALITY: Record<Modality, string> = { in_person: 'in-person', econsult: 'eConsult', either: 'in-person or eConsult', unspecified: 'visit type not set' }
 
 /** "Lamina: accept · routine · in-person." for a decision; otherwise the task's own short sentence. */
@@ -440,7 +440,7 @@ export function plainReason(item: { code?: string | null; params?: Record<string
 
 export type WhyModel = { headline: string; why: string[]; reliedOn: string[]; technical: string }
 
-const VERB: Record<string, string> = { strong: 'Accept', possible: 'A closer look', outside_scope: 'Redirect', unknown: 'No suggestion yet' }
+const VERB: Record<string, string> = { strong: 'Accept', possible: 'Possible fit · your call', outside_scope: 'Redirect', unknown: 'No suggestion yet' }
 
 /** "Why Lamina suggests this": one line, 2–4 plain sentences, what it relied on, technical details. */
 export function whyModel(detail: ReferralDetail, reader: Reader, now: Date = new Date()): WhyModel | null {

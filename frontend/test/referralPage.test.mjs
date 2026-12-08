@@ -231,6 +231,15 @@ test('the card, in order: stage + dot, one serif question, one Lamina line with 
   assert.deepEqual(model.actions.map((action) => action.label), ['Accept', 'Redirect', 'Decline'])
 })
 
+test('a possible fit reads "Lamina: possible fit · your call" on the card and in Why (never "a closer look")', () => {
+  const possible = { ...detail().recommendation, fit: 'possible' }
+  const model = nextStepModel(detail({ recommendation: possible, effective_triage: { ...detail().effective_triage, fit: 'possible' } }), physician)
+  assert.equal(model.line, 'Lamina: possible fit · your call · routine · in-person.')
+  const why = whyModel(detail({ recommendation: possible, effective_triage: { ...detail().effective_triage, fit: 'possible' } }), physician)
+  assert.match(why.headline, /^Possible fit · your call · routine priority/)
+  assert.doesNotMatch(read('../src/quiet/referralView.ts'), /closer look/i)
+})
+
 test('the shell publishes whether the panel is open', () => {
   let calls = 0
   const off = subscribePanelOpen(() => { calls += 1 })

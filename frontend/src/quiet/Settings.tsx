@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from '../AuthProvider.tsx'
 import { ApiError } from '../api.ts'
-import { signOutEverywhere } from '../authClient.ts'
+import { signOutEverywhereAndForget } from '../trustedBrowser.ts'
 import { signInWithReason } from '../PilotAccess.tsx'
 import {
   addIntakeAddress, deactivateMember, getIntakeAddresses, getPracticeMembers, inviteMember, revokeAllSessions, revokeInvitation, setMemberAdmin,
@@ -232,7 +232,7 @@ function SecurityPane({ status, navigate, onChanged }: { status: PilotStatus; na
     setBusy(true); setError('')
     try {
       await revokeAllSessions() // the server refuses every session issued up to now
-      await signOutEverywhere().catch(() => undefined) // and the identity provider revokes refresh tokens
+      await signOutEverywhereAndForget().catch(() => undefined) // the identity provider revokes refresh tokens; every trusted browser ends
       navigate(signInWithReason('everywhere'))
     } catch (err) { setError(errorText(err, 'Could not sign out everywhere.')); setBusy(false) }
   }
