@@ -834,3 +834,31 @@ three runs in a row (1 worker). Every spec change and its reason: `ui-review/age
   the "Suggest a change" line). Display-only wording: learning questions name the referral type
   (`question_display`), and "always comes to you" rules read as one phrase (`always_sentence`); stored text is
   unchanged. A possible-fit card reads "Lamina: possible fit · your call".
+
+## Type system, referral page v3 and Activity (design_references/referral_v3_mockups)
+
+**One type system.** The pilot uses exactly five text styles, defined only in `frontend/src/quiet/tokens.css`:
+
+| Style | Font | Used for |
+|---|---|---|
+| Title | serif 38 px (32 on phones), 400 | page titles, the patient's name |
+| Heading | serif 22 px, 400 | section headings, card questions, stat numbers, list names |
+| Reading | serif 17 px, 400, line-height 1.55 | everything people read, including the ask bar and chat inputs |
+| Interface | sans 15 px, 400 (500 when active or selected) | buttons, pills, filters, tabs, navigation, form fields |
+| Small | sans 13 px, 400, secondary colour | field labels, times, metadata, footnotes, "?" help |
+
+There is no uppercase, no letter-spacing and no italics; hierarchy within a style comes from colour (ink #1C2430, body #3E4652, secondary #5A6270). The fonts are main's (Newsreader, Inter). The LAMINA wordmark is the logo and keeps its spacing.
+
+How it is enforced:
+- In a pilot build the shared `styles.css` loads inside a low cascade layer (`quiet/legacy.css`), so no legacy size, weight, case, spacing or slant can outrank the pilot.
+- `quiet/type.css` sets the five styles on plain elements for every pilot surface (shell, pop-ups, sign-in/onboarding/setup), at zero specificity.
+- `test/typeSystem.test.mjs` fails on any other size, family, weight, uppercase, letter-spacing or italics in pilot CSS or inline styles; `e2e/specs/21-type-system-v3.spec.ts` audits the computed styles of every pilot screen.
+- The demo build is unchanged: it imports `styles.css` directly and never loads the pilot sheets.
+
+**Referral page v3 (mockup 1).** A sticky "On this page" list on the left (a dot on the section being read, updated as the page scrolls; a row above the sections below 1080 px), the sections in the middle (up to 640 px) and the Next step card on the right (300 px, sticky; the panel's tray while the chat is open). The header is the name and one line (age · born · referred by). Reason: the reason, "Referrer's note: …" as one plain line, then urgency / received / type in one soft panel. Clinical summary: label left, items right, no page pills, then "From the referral packet, N pages. View packet". Section subtitles are behind a "?" beside each heading. Documents are one row each.
+
+**Packet pop-up (mockup 2).** "View packet", a document row or a clinical-summary fact opens the document inside Lamina (`GET /api/me/practice/documents/{id}/pages`, the extracted text, recorded as `document_viewed` with `via: "viewer"`), with page tabs. From a fact it opens at that fact's page with the source line highlighted (packet facts now carry `line`). A document whose text couldn't be read offers the original file instead. Nothing here is verified evidence.
+
+**Wording and links.** "Settle" is "Correct it" everywhere ("Correct the visit type for Ruth"; the two choices are columns with their buttons at the bottom). On Home, a patient's name (Needs you, See all, the narrative sentence) opens their referral page; Review / Resolve still open the pop-up.
+
+**Activity (mockup 4).** Summary, four numbers, filters, Today, then "Earlier this week" (yesterday and older) ten rows at a time with "Show 10 more" and "Show all N". The footnote is behind the "?" beside the title; the footer links are gone.

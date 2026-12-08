@@ -133,9 +133,10 @@ test('Home rows: two lines (serif name, one short reason); the status is never r
   assert.equal(rowText(item('triage_review', { patient_name: 'Fox Flag' }), staff).reason, 'Check it and mark it ready for Dr. Avery Testwell')
   assert.match(rowText(item('possible_duplicate', { patient_name: 'A Person', title: 'Check whether A Person and B Person are the same patient' }), staff).reason, /^May be the same patient as B Person · nothing merged/)
   const home = quiet('HomePage.tsx')
-  assert.match(home, /<RowText name=\{row\.name\} reason=\{row\.reason\} \/>/)
+  // v3: the name links to the referral page; Review / Resolve still open the pop-up.
+  assert.match(home, /<RowText name=\{row\.name\} reason=\{row\.reason\} href=\{referralHref\(row\.item, pilotPaths\.referral\)\} navigate=\{navigate\} \/>/)
   const rowTextSource = quiet('RowText.tsx')
-  assert.match(rowTextSource, /<button type="button" className=\{`calm-row-text \$\{open \? 'open' : ''\}`\} aria-expanded=\{open\}/, 'the whole reason is reachable by tapping, not only on hover')
+  assert.match(rowTextSource, /<button type="button" className="calm-row-reason" aria-expanded=\{open\}/, 'the whole reason is reachable by tapping, not only on hover')
   assert.match(quiet('calm.css'), /\.calm-row-text\.open \.calm-row-reason \{ white-space: normal;/)
   assert.doesNotMatch(home, /quiet-row-status|row\.item\.status\}/, 'no third status line')
   assert.equal((home.match(/className="calm-pill primary"/g) ?? []).length, 1, 'one filled button per row')
@@ -297,8 +298,9 @@ test('Activity: stage words with a dot (hollow prepared, filled done, copper rec
   assert.doesNotMatch(page + quiet('activity.ts'), /each at its true stage/i)
   assert.match(page, /summary\.sentence/)
   assert.match(page, /<dl className="calm-numbers">/)
-  assert.match(page, /title="Yesterday"/)
-  assert.match(page, /title=\{weekOnly \? 'Earlier this week' : 'Earlier'\}/)
+  // v3 (mockup 4): yesterday and older are one list, "Earlier this week" (or "Earlier"), ten at a time.
+  assert.match(page, /const earlier = \[\.\.\.days\.yesterday, \.\.\.days\.earlier\]/)
+  assert.match(page, /\{weekOnly \? 'Earlier this week' : 'Earlier'\}/)
   const css = quiet('calm.css')
   assert.match(css, /\.calm-dot\.prepared \{ border: 1\.5px solid var\(--q-slate\); background: transparent; \}/)
   assert.match(css, /\.calm-dot\.received \{ background: var\(--q-copper\); \}/)
@@ -307,16 +309,18 @@ test('Activity: stage words with a dot (hollow prepared, filled done, copper rec
 // ------------------------------------------------------------------ typography, identity, budgets
 
 test('typography and identity: the tokens from main, in one place; the LAMINA wordmark and the old mark', () => {
+  // v3: the five styles (typeSystem.test.mjs); the fonts are still main's.
   const tokens = quiet('tokens.css')
-  for (const token of ['--t-serif: "Newsreader", Georgia, serif', '--t-h1-size: 40px', '--t-narrative-size: 23px', '--t-label-size: 12px', '--t-name-size: .95rem',
-    '--t-wordmark-size: 1.45rem; --t-wordmark-weight: 700; --t-wordmark-track: .085em', '--t-mark-size: 35px']) assert.ok(tokens.includes(token), token)
+  for (const token of ['--type-serif: "Newsreader", Georgia, serif', '--type-sans: "Inter"', '--type-title-size: 38px', '--type-heading-size: 22px',
+    '--type-reading-size: 17px', '--type-interface-size: 15px', '--type-small-size: 13px']) assert.ok(tokens.includes(token), token)
   const shell = quiet('QuietShell.tsx')
   assert.match(shell, /<span className="calm-wordmark">LAMINA<\/span>/)
   assert.match(shell, /import laminaLogo from '\.\.\/assets\/lamina-logo-source\.png'/)
   const css = quiet('calm.css')
-  assert.match(css, /\.calm-wordmark \{ font-family: var\(--t-serif\); font-size: var\(--t-wordmark-size\); font-weight: var\(--t-wordmark-weight\); letter-spacing: var\(--t-wordmark-track\);/)
-  assert.match(css, /\.calm-askbar input, \.calm-followup input \{[^}]*font-family: var\(--t-serif\)/, 'both chat inputs are serif')
-  assert.match(css, /\.calm-nav-link \{[^}]*font-size: var\(--t-body-size\)/)
+  // The wordmark is the logo: the only letter-spaced text.
+  assert.match(css, /\.calm-wordmark \{[^}]*font-family: var\(--type-serif\);[^}]*letter-spacing: \.085em/)
+  assert.match(css, /\.calm-askbar input, \.calm-followup input \{[^}]*font-family: var\(--type-serif\); font-size: var\(--type-reading-size\)/, 'both chat inputs are Reading')
+  assert.match(css, /\.calm-nav-link \{[^}]*font-size: var\(--type-interface-size\)/)
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /font-family: (Newsreader|Inter)/, 'type comes only from the tokens')
 })
 

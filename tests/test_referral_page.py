@@ -63,9 +63,14 @@ def _say(pilot: Pilot, text: str, user: str = "user-a", referral_id: str | None 
 # ------------------------------------------------------------------ extraction output
 
 
+def _without_line(facts: list[dict]) -> list[dict]:
+    return [{key: value for key, value in fact.items() if key != "line"} for fact in facts]
+
+
 def test_packet_facts_quote_each_line_with_its_page_and_never_invent() -> None:
     pages = PACKET.split("\f")
-    facts = packet_facts(pages)
+    with_lines = packet_facts(pages)
+    facts = _without_line(with_lines)
     assert {"category": "question", "text": "Please evaluate for osteoporosis treatment. DXA hip T-score -2.8.", "page": 1} in facts
     assert {"category": "allergies", "text": "None listed", "page": 1} in facts
     assert {"category": "history", "text": "Right hip fracture after a fall, Aug 2026", "page": 2} in facts
@@ -78,6 +83,10 @@ def test_packet_facts_quote_each_line_with_its_page_and_never_invent() -> None:
     for fact in facts:
         assert isinstance(fact["page"], int) and fact["page"] >= 1
         assert fact["text"] in " ".join(pages[fact["page"] - 1].split())
+    # v3 packet viewer: each fact's `line` is its source line on that page, so the viewer can highlight it.
+    for fact in with_lines:
+        source = pages[fact["page"] - 1].splitlines()[fact["line"]]
+        assert fact["text"].split()[0] in source, (fact, source)
     # The referring physician, the patient line and the date of birth are not clinical facts.
     assert not any("Casey" in fact["text"] or "1952-09-09" in fact["text"] for fact in facts)
 
@@ -85,12 +94,12 @@ def test_packet_facts_quote_each_line_with_its_page_and_never_invent() -> None:
 def test_packet_facts_skip_results_that_were_not_done_and_stop_at_other_labels() -> None:
     facts = packet_facts([("Medications: Metformin 500 mg\nRenal function: not done\nTSH pending, ordered 2026-10-01\n"
                            "Insurance: Synthetic PPO")])
-    assert facts == [{"category": "medications", "text": "Metformin 500 mg", "page": 1}]
+    assert facts == [{"category": "medications", "text": "Metformin 500 mg", "page": 1, "line": 0}]
 
 
 def test_packet_facts_are_part_of_the_intake_extraction_output() -> None:
     proposals = propose_fields([_page(text) for text in PACKET.split("\f")], ["Osteoporosis"])
-    assert {"category": "allergies", "text": "None listed", "page": 1} in proposals["packet_facts"]
+    assert {"category": "allergies", "text": "None listed", "page": 1} in _without_line(proposals["packet_facts"])
     assert all("page" in fact and fact["text"] for fact in proposals["packet_facts"])
     assert propose_fields([Page("", [])], [])["packet_facts"] == []
 
@@ -112,8 +121,30 @@ def test_referral_detail_carries_packet_facts_with_document_and_page(pilot: Pilo
     for fact in packet["facts"]:
         assert fact["document_id"] == document["id"] and fact["filename"] == document["filename"]
         assert 1 <= fact["page"] <= document["page_count"]
-    assert {"category": "allergies", "text": "None listed", "page": 1, "document_id": document["id"],
+    assert {"category": "allergies", "text": "None listed", "page": 1, "line": 3, "document_id": document["id"],
             "filename": document["filename"]} in packet["facts"]
+
+
+def test_the_packet_viewer_reads_a_documents_pages_inside_lamina_and_records_the_view(pilot: Pilot) -> None:
+    """v3: "View packet" opens the extracted pages in a pop-up (no raw download); a fact's page and line
+    point into those pages; only this practice's documents; each opening is recorded as a view."""
+    pilot.ready_physician()
+    pilot.add_rule()
+    rid = pilot.referral()["referral"]["id"]
+    detail = _upload(pilot, rid, PACKET.encode())
+    document = detail["referral"]["documents"][0]
+    viewed = pilot.get(f"/api/me/practice/documents/{document['id']}/pages", "user-a")
+    assert viewed.status_code == 200, viewed.text
+    body = viewed.json()
+    assert body["filename"] == document["filename"] and body["status"] == "extracted"
+    assert [page.strip() for page in body["pages"]] == [page.strip() for page in PACKET.split("\f")] and body["page_count"] == 2
+    for fact in detail["packet"]["facts"]:
+        assert fact["text"].split()[0] in body["pages"][fact["page"] - 1].splitlines()[fact["line"]]
+    events = pilot.get("/api/me/practice/events?event_type=document_viewed", "user-a").json()
+    assert [event["metadata"] for event in events] == [{"document_id": document["id"], "via": "viewer"}]
+    assert pilot.get("/api/me/practice/documents/not-a-document/pages", "user-a").status_code == 404
+    pilot.add_staff()
+    assert pilot.get(f"/api/me/practice/documents/{document['id']}/pages", "user-c").status_code == 200, "staff review packets too"
 
 
 def test_an_unreadable_document_is_not_extracted_not_empty(pilot: Pilot) -> None:

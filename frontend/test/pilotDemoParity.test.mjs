@@ -104,7 +104,8 @@ test('Patients is patient-oriented with honest filters; the referral page has it
   const detail = source('quiet/ReferralPage.tsx')
   // ux-referral (referral_mockups): header, Next step (left, sticky) and the sections (right), in one order for every role.
   for (const cls of ['ref-head', 'ref-layout', 'ref-next', 'ref-sections', 'ref-onpage', 'ref-section', 'source-record']) assert.ok(detail.includes(cls), cls)
-  for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(detail.includes(`'${id}'`), id)
+  const sections = source('quiet/referralView.ts')
+  for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(sections.includes(`'${id}'`), id)
 })
 
 test('Your agent follows the mockup: header, four tabs, then Overview in order (ux-agent)', () => {
@@ -242,6 +243,6 @@ test('general physician wording: no endocrine-only prompts or specialist-only fa
     assert.doesNotMatch(text, /[Tt]hyroid|\bTSH\b|[Ii]nsulin pump|'Specialty practice'|specialty practices/, name)
   }
   // Physicians see "Your physician agent"; staff see the physician's agent in the third person.
-  assert.match(quiet('AgentPages.tsx'), /<p className="calm-label">\{physician \? 'Your agent' : 'Your practice’s agent'\}<\/p>/)
+  assert.match(quiet('AgentPages.tsx'), /<p className="calm-field">\{physician \? 'Your agent' : 'Your practice’s agent'\}<\/p>/)
   assert.match(practicePortrait({ name: 'P', specialty: null }, []), /^Your practice\./)
 })

@@ -1,0 +1,5 @@
+/* The shared stylesheet, in a pilot build only: inside the low `legacy` cascade layer, so every pilot
+ * rule (quiet/*.css, unlayered) outranks it whatever its specificity. Layout and colour still come
+ * through; type comes only from the five styles (quiet/tokens.css, quiet/type.css). The demo build
+ * loads styles.css directly from main.tsx, unchanged. */
+@import "../styles.css" layer(legacy);

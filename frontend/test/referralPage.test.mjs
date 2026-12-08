@@ -16,6 +16,7 @@ const page = read('../src/quiet/ReferralPage.tsx')
 // ux-agent: the Next step card, its controller and the pop-ups it opens live in one shared kit.
 const kit = read('../src/quiet/NextStep.tsx')
 const css = read('../src/quiet/referral.css')
+const view = read('../src/quiet/referralView.ts')
 const physician = { physician: true, doctor: 'Dr. Avery Testwell' }
 const staff = { physician: false, doctor: 'Dr. Avery Testwell' }
 const NOW = new Date()
@@ -73,17 +74,23 @@ test('physician: one question, Lamina’s suggestion, stacked actions with exact
   assert.equal(model.then, 'Then: your staff book Ruth in your scheduler.')
 })
 
-test('a correction vs a newer rule is one line in Next step ("Settle it" opens the choice)', () => {
+test('a correction vs a newer rule is one line in Next step ("Correct it" opens the choice)', () => {
   const conflicts = [{ field: 'suggested_modality', corrected_value: 'in_person', rule_value: 'either', referral_type: 'Osteoporosis', rule_id: 'rule1', rule_version: 2,
     corrected_by_name: 'Dr. Avery Testwell', rule_by_name: 'Dr. Avery Testwell', corrected_by_you: true, rule_by_you: true, can_resolve: true }]
   const model = nextStepModel(detail({ correction_conflicts: conflicts, phase: { key: 'conflict', owner: 'you', label: 'Correction to resolve', needs_you: true } }), physician)
-  // ux-agent (agent_mockups 01): one line on the card, "Settle" opens the existing pop-up.
-  assert.equal(model.settle.full, 'Visit type differs from your newer rule.')
-  assert.equal(model.settle.slim, 'Settle the visit type first.')
+  // v3: one line on the card, "Correct it" opens the existing pop-up.
+  assert.equal(model.settle.full, 'Your earlier correction and your newer rule disagree on visit type.')
+  assert.equal(model.settle.slim, 'Correct the visit type first.')
   assert.equal(model.settle.canResolve, true)
   assert.equal(settleLine(conflicts, staff).canResolve, false, 'staff see it, never choose')
-  assert.equal(settleLine(conflicts, staff).full, 'Visit type: a correction and a newer rule disagree.')
-  assert.match(kit, /\{model\.settle\.canResolve \? 'Settle' : 'See both'\}/)
+  assert.equal(settleLine(conflicts, staff).full, 'An earlier correction and a newer rule disagree on visit type.')
+  assert.equal(settleLine([{ ...conflicts[0], corrected_by_you: false, rule_by_you: false }], physician).full, 'An earlier correction and the newer rule disagree on visit type.')
+  assert.match(kit, /\{model\.settle\.canResolve \? 'Correct it' : 'See both'\}/)
+  assert.match(kit, /`Correct the \$\{fieldWord\(conflicts\[0\]\.field\)\} for \$\{first\}`/, 'the pop-up: "Correct the visit type for Ruth"')
+  assert.doesNotMatch(kit + page + view, /'Settle|"Settle|>Settle|Settle the|can settle/, '"Settle" is gone everywhere')
+  // The two choices are columns with their buttons aligned at the bottom.
+  assert.match(css, /\.ref-choice \{ display: flex; flex-direction: column;/)
+  assert.match(css, /\.ref-choice > \.calm-pill \{ margin-top: auto; \}/)
   // The pop-up uses the existing endpoint and says it changes this referral only.
   assert.match(kit, /resolveCorrectionConflict\(detail\.referral\.id, conflict\.field, choice\)/)
   assert.match(kit, /This only changes \{first\}’s referral\. The rule stays as it is/)
@@ -168,7 +175,11 @@ test('Clinical summary: every fact has its page; the referrer’s question is qu
   assert.equal(referrerQuestion(facts).text, 'Please evaluate for osteoporosis treatment.')
   assert.match(page, /Context for this referral, not a chart: check your EHR before acting\./)
   assert.match(page, /Not extracted yet/)
-  assert.match(page, /aria-label=\{`Open page \$\{fact\.page\} of \$\{fact\.filename\}`\}/, 'each line opens its page')
+  // v3: no per-line page pills; each line opens the packet pop-up at its page and line; one "View packet" line under the list.
+  assert.doesNotMatch(page, /ref-page-chip|PageChip|openReferralDocument/, 'no page pills, no raw blob URL')
+  assert.match(page, /onOpen\(\{ documentId: fact\.document_id, page: fact\.page, line: fact\.line, fact: fact\.text \}\)/, 'each line opens its page')
+  assert.match(page, /\{packetNote\(detail\)\}\{' '\}\s*<button type="button" className="calm-inline-link" onClick=\{\(\) => onOpen\(\{ documentId: first\.id \}\)\}>View packet<\/button>/)
+  assert.match(page, /<Section id="ref-clinical" title="Clinical summary" help=\{CLINICAL_HELP\}>/, 'the help is behind the "?"')
 })
 
 test('Checklist and Requests use true stages: prepared is never shown as sent', () => {
@@ -204,7 +215,10 @@ test('History: plain sentences with who did it, newest first, exact duplicates o
 // ------------------------------------------------------------------ layout, slim mode, phones
 
 test('layout (ux-agent): a compact card on the right, 300 px and sticky; no slim mode; chat open moves it to the tray; phones get a chip', () => {
-  assert.match(css, /\.ref-next \{ order: 2; position: sticky; top: 24px;[^}]*flex: 0 0 300px;/)
+  assert.match(css, /\.ref-next \{ order: 2; position: sticky; top: 24px;/)
+  // v3: three columns -- On this page 170, sections up to 640, the card 300.
+  assert.match(css, /\.ref-layout \{ display: grid; grid-template-columns: 170px minmax\(0, 640px\) 300px;/)
+  assert.match(css, /\.ref-page\.chat-open \.ref-layout \{ grid-template-columns: 170px minmax\(0, 640px\);/)
   assert.doesNotMatch(css, /ref-layout\.slim|ref-pinned|ref-show/, 'the slim mode, "Show details" and the pinned button are gone')
   assert.doesNotMatch(page, /Show details|ref-pinned/)
   // The card is first in reading order and shown on the right; it leaves the page while the chat is open.
@@ -215,8 +229,9 @@ test('layout (ux-agent): a compact card on the right, 300 px and sticky; no slim
   assert.match(page, /phone && !panelOpen && !nextInView && chipSlot/)
   assert.match(read('../src/quiet/AskLamina.tsx'), /<div className="calm-askbar-lead" ref=\{slotRef\('askbar-lead'\)\} \/>/)
   assert.match(read('../src/quiet/ConversationPanel.tsx'), /<div className="calm-panel-tray" ref=\{slotRef\('panel-tray'\)\} \/>\s*<div className="calm-panel-foot">/)
-  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.ref-next \{ order: 0; \}/, 'phones: the card sits above the sections')
-  for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(page.includes(`'${id}'`), id)
+  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.ref-layout, \.ref-page\.chat-open \.ref-layout \{ display: flex; flex-direction: column; align-items: stretch; \}/, 'phones: one column, full width')
+  assert.match(page, /<aside className="ref-next"[\s\S]*<OnThisPage \/>\s*<div className="ref-sections">/, 'the card first in reading order (above the sections on phones)')
+  for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(view.includes(`'${id}'`), id)
 })
 
 test('the card, in order: stage + dot, one serif question, one Lamina line with Why, the one-line conflict, the main button, two secondary', () => {

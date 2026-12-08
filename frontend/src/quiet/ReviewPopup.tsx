@@ -22,7 +22,7 @@ export function reviewLine(detail: Pick<ReferralDetail, 'referral'>, today: stri
  * Home → Review (agent_mockups 04): the referral's Next step as a pop-up over Home, so a decision
  * never takes the reader away. The name and one line; the SAME Next step card (same endpoints,
  * same pop-ups); the reason; up to three packet facts with their pages; and the full referral one
- * click away. Staff tasks open their staff card the same way. A pop-up the card opens (Why, Settle,
+ * click away. Staff tasks open their staff card the same way. A pop-up the card opens (Why, Correct it,
  * Accept…) replaces this one while it is open and returns to it after, so dialogs never nest.
  */
 export function ReviewPopup({ referralId, status, navigate, onClose }: { referralId: string; status: PilotStatus; navigate: Navigate; onClose: () => void }) {

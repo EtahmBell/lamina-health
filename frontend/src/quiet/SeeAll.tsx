@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HomeItem } from '../pilotApi.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
+import { pilotPaths } from '../pilotState.ts'
+import { referralHref } from './agentView.ts'
 import { RowText } from './RowText.tsx'
 import { countWord, type CalmHome, type GroupId, type Voice } from './needs.ts'
 
@@ -11,8 +13,8 @@ const GROUP_ROWS = 5
  * with counts, most urgent first within each group. Each item has the same Later and action pills
  * as the Home rows; a fit question's action opens the one-at-a-time fit pop-up.
  */
-export function SeeAll({ calm, voice, later, focus, onClose, onLater, onOpen, onAnswer }: {
-  calm: CalmHome; voice: Voice; later: string[]; focus?: GroupId; onClose: () => void
+export function SeeAll({ calm, voice, later, focus, onClose, onLater, onOpen, onAnswer, navigate }: {
+  calm: CalmHome; voice: Voice; later: string[]; focus?: GroupId; onClose: () => void; navigate?: (path: string) => void
   onLater: (key: string) => void; onOpen: (item: HomeItem) => void; onAnswer: (item: HomeItem) => void
 }) {
   const target = useRef<HTMLHeadingElement>(null)
@@ -31,7 +33,7 @@ export function SeeAll({ calm, voice, later, focus, onClose, onLater, onOpen, on
         const aside = later.includes(entry.key)
         const fit = group.id === 'fit'
         return <li key={entry.key} className="calm-row">
-          <RowText name={entry.name} reason={entry.reason} tag={aside ? 'Set aside' : undefined} />
+          <RowText name={entry.name} reason={entry.reason} tag={aside ? 'Set aside' : undefined} href={referralHref(entry.item, pilotPaths.referral)} navigate={navigate} />
           {!fit && <button type="button" className="calm-pill" aria-pressed={aside} onClick={() => onLater(entry.key)}
             aria-label={`${aside ? 'Bring back' : 'Later'}: ${entry.name}`}>{aside ? 'Bring back' : 'Later'}</button>}
           <button type="button" className="calm-pill primary" onClick={() => fit ? onAnswer(entry.item) : onOpen(entry.item)}

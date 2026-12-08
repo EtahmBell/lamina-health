@@ -1,54 +1,42 @@
 /* ======================================================================================
- * Calm pass — typography and identity tokens (the ONE place they are written down).
+ * The type system (design_references/referral_v3_mockups/README.md): FIVE styles, nothing else.
+ * These are the pilot's ONLY font-size, font-family and font-weight tokens. Every pilot stylesheet
+ * uses them (tests: frontend/test/typeSystem.test.mjs). The serif carries the content; the sans
+ * quietly runs the interface.
  *
- * Measured from the old app on `main` (frontend/src/styles.css there), which the founder found
- * calmer. Same font files as main (index.html loads Newsreader 300/400/500 + italic 400 and
- * Inter 400/500/600, with `font-synthesis: none`), so a weight main asked for that isn't loaded
- * renders exactly as it did on main: main's 600/700 serif renders as Newsreader 500.
+ *   style       font    size                  weight                       used for
+ *   Title       serif   38px (32 on phones)   400                          page titles, the patient's name
+ *   Heading     serif   22px                  400                          section headings, card questions,
+ *                                                                          stat numbers, list names
+ *   Reading     serif   17px, line 1.55       400                          everything people read
+ *   Interface   sans    15px                  400 (500 when selected)      things you click or operate
+ *   Small       sans    13px, secondary       400                          field labels, times, metadata,
+ *                                                                          footnotes, "?" tooltips
  *
- *   token                    value                       main source
- *   --t-serif                Newsreader, Georgia, serif  :root --font-display
- *   --t-sans                 Inter, system stack         :root --font-ui
- *   --t-h1-*                 40px / 400 / 1.15 / -.01em  .agent-home-greeting   (phones: 32px)
- *   --t-narrative-*          23px / 1.5                  .agent-brief           (phones: 20px)
- *   --t-label-*              12px / 600 / .1em / upper   .agent-label
- *   --t-name-*               .95rem / 500 / 1.25 serif   .lam-row-main strong   (patient names)
- *   --t-body-size            14px                        .agent-home
- *   --t-row-size             14.5px                      .agent-item-title
- *   --t-detail-*             12.5px / 1.45               .agent-item-sub
- *   --t-meta-size            12px                        .agent-item-when
- *   --t-button-size          13px                        .agent-btn
- *   --t-chat-*               16px / 1.5 serif            .agent-msg-body        (both chat inputs)
- *   --t-chat-ui-size         14px                        .agent-msg (the person's own bubble)
- *   --t-wordmark-*           1.45rem / 700 / .085em      .wordmark  "LAMINA", uppercase
- *   --t-mark-size            35px (cropped source logo)  .brand-symbol + img transform
- *   --t-title-size           21px / 1.3 serif            ux-agent: card titles      (phones: 19px)
- *   --t-sentence-size        19px / 1.5 serif            ux-agent: summary sentence (phones: 17px)
+ * Rules: no uppercase letter-spaced labels, no italics (quiet/type.css resets both everywhere in the
+ * pilot). Hierarchy within a style comes from colour only: ink, body, secondary.
  *
- * Serif: headings, patient names, narrative sentences, both chat inputs and the agent's answers.
- * Sans: navigation, details, labels and buttons.
+ * Same font files as main (index.html loads Newsreader and Inter with `font-synthesis: none`).
+ * The one exception to the five is the LAMINA wordmark in the top bar: it is the logo, drawn in the
+ * serif at the Heading size, letter-spaced like the mark it is (not a label).
  * ====================================================================================== */
-.quiet, .calm-backdrop {
-  --t-serif: "Newsreader", Georgia, serif;
-  --t-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+.quiet, .calm-backdrop, .claim-shell {
+  --type-serif: "Newsreader", Georgia, serif;
+  --type-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --t-h1-size: 40px; --t-h1-weight: 400; --t-h1-line: 1.15; --t-h1-track: -.01em;
-  --t-narrative-size: 23px; --t-narrative-line: 1.5;
-  --t-label-size: 12px; --t-label-weight: 600; --t-label-track: .1em;
-  --t-name-size: .95rem; --t-name-weight: 500; --t-name-line: 1.25;
-  --t-body-size: 14px;
-  --t-row-size: 14.5px;
-  --t-detail-size: 12.5px; --t-detail-line: 1.45;
-  --t-meta-size: 12px;
-  --t-button-size: 13px;
-  --t-chat-size: 16px; --t-chat-line: 1.5; --t-chat-ui-size: 14px;
-  --t-wordmark-size: 1.45rem; --t-wordmark-weight: 700; --t-wordmark-track: .085em;
-  /* ux-agent: two serif steps between the name and the narrative, for Your agent, Network and the
-     Next step card (agent_mockups): card and section titles, and one-sentence summaries / row names. */
-  --t-title-size: 21px; --t-title-line: 1.3;
-  --t-sentence-size: 19px; --t-sentence-line: 1.5;
-  --t-mark-size: 35px;
+  --type-title-size: 38px;     --type-title-line: 1.15;
+  --type-heading-size: 22px;   --type-heading-line: 1.3;
+  --type-reading-size: 17px;   --type-reading-line: 1.55;
+  --type-interface-size: 15px; --type-interface-line: 1.4;
+  --type-small-size: 13px;     --type-small-line: 1.5;
+
+  --type-regular: 400;
+  --type-selected: 500;
+
+  --type-ink: #1c2430;
+  --type-body: #3e4652;
+  --type-secondary: #5a6270;
 }
 @media (max-width: 640px) {
-  .quiet, .calm-backdrop { --t-h1-size: 32px; --t-narrative-size: 20px; --t-wordmark-size: 1.2rem; --t-title-size: 19px; --t-sentence-size: 17px; }
+  .quiet, .calm-backdrop, .claim-shell { --type-title-size: 32px; }
 }

@@ -880,6 +880,23 @@ class IntakeService:
         )
         return row, self.storage.get(row["storage_key"])
 
+    def document_pages(self, context: PracticeContext, document_id: str) -> dict:
+        """The document's extracted page texts, for the in-Lamina packet viewer (v3): {document_id,
+        filename, page_count, status, pages}. Only this practice's documents; recorded like a view
+        (`document_viewed`, via "viewer"). The text is as extracted -- never verified evidence."""
+        row = self.store.document_row(context.practice_id, document_id)
+        if not row:
+            raise PilotError("document_not_found", "Document not found", 404)
+        pages = json.loads(row["extracted_pages_json"]) if row["extraction_status"] == "extracted" and row["extracted_pages_json"] else []
+        self.store.append_event(
+            "document_viewed", actor=context.actor, practice_id=context.practice_id,
+            referral_id=row["referral_id"], metadata={"document_id": document_id, "via": "viewer"},
+        )
+        return {
+            "document_id": document_id, "filename": row["filename"], "status": row["extraction_status"],
+            "page_count": row.get("page_count") or len(pages), "pages": [str(page) for page in pages],
+        }
+
     def document_link(self, context: PracticeContext, document_id: str, expires_seconds: int = 60) -> dict | None:
         """A short-lived signed download link (S3) for a member of THIS practice; None when the
         storage can't sign (local: use the streamed download). Recorded like a view."""

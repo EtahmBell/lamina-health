@@ -437,29 +437,30 @@ def _fact_text(raw: str) -> str:
 
 
 def packet_facts(pages: list[str]) -> list[dict]:
-    """Facts the packet states, by category, each with its page: [{category, text, page}].
+    """Facts the packet states, by category, each with its page and line: [{category, text, page, line}].
 
     `pages` are the extracted page texts of ONE document, in order. A heading line ("Medications:")
     starts a section; its inline value and the following non-blank lines are facts until a blank
     line, another heading or another labelled line. A dated result line outside any section (a lab
     or imaging line with a date) is a result. The referrer's question ("Reason for referral: …",
-    "Question: …") is category `question`. Exact duplicates on the same page are kept once."""
+    "Question: …") is category `question`. Exact duplicates on the same page are kept once. `line` is the
+    0-based index of the source line within the page's text (splitlines), so a viewer can highlight it."""
     from .triage import evidence_date, is_not_done
 
     facts: list[dict] = []
     seen: set[tuple[str, str, int]] = set()
 
-    def add(category: str, text: str, page: int) -> None:
+    def add(category: str, text: str, page: int, line: int) -> None:
         text = _fact_text(text)
         key = (category, text.casefold(), page)
         if text and key not in seen and len(facts) < MAX_PACKET_FACTS:
             seen.add(key)
-            facts.append({"category": category, "text": text, "page": page})
+            facts.append({"category": category, "text": text, "page": page, "line": line})
 
     for number, page_text in enumerate(pages, start=1):
         section: str | None = None
         inline_heading = False  # "Medications: a; b" -- only bulleted lines continue such a section
-        for raw in page_text.splitlines():
+        for index, raw in enumerate(page_text.splitlines()):
             line = raw.strip()
             if not line:
                 section = None
@@ -472,19 +473,19 @@ def packet_facts(pages: list[str]) -> list[dict]:
                 inline_heading = bool(inline)
                 for part in ([inline] if section != "medications" else re.split(r"\s*;\s*", inline)):
                     if part:
-                        add(section, part, number)
+                        add(section, part, number, index)
                 continue
             question = _LABELS["referral_question"].search(line)
             if question:
                 section = None
-                add("question", question.group("v"), number)
+                add("question", question.group("v"), number, index)
                 continue
             if section and (_BULLET.match(raw) or not (inline_heading or _OTHER_LABEL.match(line))):
-                add(section, line, number)
+                add(section, line, number, index)
                 continue
             section = None
             if evidence_date(line) and _RESULT_HINT.search(line) and not _LABELS["date_of_birth"].search(line)                     and not is_not_done(line):
-                add("results", line, number)
+                add("results", line, number, index)
     return facts
 
 

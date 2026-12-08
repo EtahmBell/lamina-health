@@ -200,6 +200,9 @@ test('Overview: the dots, summary and "See where" share one row; "Referrals you 
       return g && g.head < 48 && g.under < 24 && g.before < 80 ? 'ok' : JSON.stringify(g)
     }
     await expect.poll(settled, { message: 'heading one line, list right under it, no empty band before it' }).toBe('ok')
+    // With the heading in view, its first row is in view too (no band between them). How far down the page
+    // the section starts depends on what earlier specs left waiting and on the v3 Reading size.
+    await physician.locator('.agent-types-head').last().evaluate((node) => node.scrollIntoView({ block: 'start' }))
     await expect(physician.locator('.agent-v2-rows > li').first()).toBeInViewport({ ratio: 0.5 })
   }
   await check()

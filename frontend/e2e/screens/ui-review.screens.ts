@@ -34,7 +34,7 @@ let pendingInvite = '' // the join path from the admin's invitation (never print
 
 const SHOTS: Shot[] = [
   // Physician (practice admin)
-  { name: 'physician-home-busy', actor: 'physician', to: () => '/me/home', ready: text(/need you today|needs you today/) },
+  { name: 'physician-home-busy', actor: 'physician', to: () => '/me/home', ready: calmSettled },
   // UX rehaul: For you merged into Home and Activity (its route redirects to Activity).
   { name: 'physician-activity', actor: 'physician', to: () => '/me/activity', ready: (p) => expect(p.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible({ timeout: 30_000 }) },
   { name: 'physician-patients', actor: 'physician', to: () => '/me/patients', ready: text('Vega Verify-E2E') },
@@ -230,13 +230,13 @@ const SHOTS: Shot[] = [
   { name: 'calm-staff-activity-yesterday', actor: 'staff', before: () => seedStep('yesterday-activity'), to: () => '/me/activity', ready: text(/^Today /), act: openYesterday },
   { name: 'calm-empty-home', actor: 'second_physician', before: () => seedStep('shadow-second-physician'), to: () => '/me/home', ready: text('Nothing needs you right now.') },
   // ux-referral (appended): design_references/referral_mockups. Physician and staff, chat closed and
-  // open, the three pop-ups (Settle it, Why, Show details), staff tasks and the patient record.
+  // open, the three pop-ups (Correct it, Why, Show details), staff tasks and the patient record.
   { name: 'calm-ref-physician-packet', actor: 'physician', before: () => seedStep('referral-page-scenarios'), to: () => referralPath(seedState().referrals.packet!), ready: refSettled },
   { name: 'calm-ref-physician-why', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
     act: async (p) => { await refOpen(p, 'Why Lamina suggests this'); await expect(p.getByRole('dialog', { name: 'How Lamina triaged this' })).toBeVisible() } },
   { name: 'calm-ref-physician-conflict', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled },
   { name: 'calm-ref-physician-settle', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
-    act: async (p) => { await refOpen(p, 'Settle it'); await expect(p.getByRole('dialog', { name: /^Settle the / })).toBeVisible() } },
+    act: async (p) => { await refOpen(p, 'Correct it'); await expect(p.getByRole('dialog', { name: /^Correct the / })).toBeVisible() } },
   { name: 'calm-ref-physician-chat-open', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled, act: askFromBar('What is Cole’s blood pressure?') },
   { name: 'calm-ref-physician-show-details', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
     act: async (p) => { await askFromBar('Why this recommendation?')(p); if ((p.viewportSize()?.width ?? 1440) <= 760) { await p.getByRole('button', { name: 'Close conversation' }).click(); return }
@@ -271,7 +271,7 @@ const SHOTS: Shot[] = [
   { name: 'agent-ref-physician-why', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
     act: async (p) => { await refOpen(p, /^Why/); await expect(p.getByRole('dialog', { name: 'How Lamina triaged this' })).toBeVisible() } },
   { name: 'agent-ref-physician-settle', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
-    act: async (p) => { await refOpen(p, 'Settle'); await expect(p.getByRole('dialog', { name: /^Settle / })).toBeVisible() } },
+    act: async (p) => { await refOpen(p, 'Correct it'); await expect(p.getByRole('dialog', { name: /^Correct / })).toBeVisible() } },
   { name: 'agent-ref-physician-chat-tray', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
     act: async (p) => { await askFromBar('What is Cole’s blood pressure?')(p); await expandTray(p) } },
   { name: 'agent-ref-physician-chat-tray-collapsed', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
@@ -322,6 +322,32 @@ const SHOTS: Shot[] = [
   { name: 'agent-network', actor: 'physician', to: () => '/me/network', ready: text('Colleagues'),
     act: async (p) => { await p.getByLabel('Sort').selectOption('referrals') } },
   { name: 'agent-setup-review', actor: 'physician', to: () => '/me/setup?stage=review', ready: text('This is how your agent will represent you') },
+  // v3 (design_references/referral_v3_mockups): the five type styles, On this page, the packet pop-up, Activity.
+  { name: 'v3-ref-physician', actor: 'physician', before: () => seedStep('referral-page-scenarios'), to: () => referralPath(seedState().referrals.packet!), ready: refSettled },
+  { name: 'v3-ref-physician-scrolled', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await p.locator('#ref-documents').scrollIntoViewIfNeeded(); await p.waitForTimeout(400) } },
+  { name: 'v3-ref-physician-help', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await p.locator('#ref-clinical .calm-help-button').click(); await expect(p.getByRole('tooltip')).toBeVisible() } },
+  { name: 'v3-ref-packet-from-fact', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await p.locator('#ref-clinical .ref-fact').filter({ hasText: 'Lisinopril' }).click(); await expect(p.locator('.packet-line.on')).toBeVisible() } },
+  { name: 'v3-ref-packet-view', actor: 'physician', to: () => referralPath(seedState().referrals.packet!), ready: refSettled,
+    act: async (p) => { await p.locator('#ref-clinical').getByRole('button', { name: 'View packet' }).click(); await expect(p.locator('.packet-page')).toBeVisible() } },
+  { name: 'v3-ref-correct', actor: 'physician', to: (s) => referralPath(s.referrals.conflict_keep), ready: refSettled,
+    act: async (p) => { await refOpen(p, 'Correct it'); await expect(p.getByRole('dialog', { name: /^Correct the visit type for / })).toBeVisible() } },
+  { name: 'v3-ref-staff', actor: 'staff', to: () => referralPath(seedState().referrals.partial!), ready: refSettled },
+  { name: 'v3-activity', actor: 'physician', to: () => '/me/activity', ready: text('Today') },
+  { name: 'v3-activity-help', actor: 'physician', to: () => '/me/activity', ready: text('Today'),
+    act: async (p) => { await p.locator('main .calm-title-row .calm-help-button').click(); await expect(p.getByRole('tooltip')).toBeVisible() } },
+  { name: 'v3-home', actor: 'physician', to: () => '/me/home', ready: calmSettled },
+  { name: 'v3-staff-home', actor: 'staff', to: () => '/me/home', ready: calmSettled },
+  { name: 'v3-patients', actor: 'physician', to: () => '/me/patients', ready: main },
+  { name: 'v3-agent-overview', actor: 'physician', to: () => '/me/agent', ready: text('Referrals you take') },
+  { name: 'v3-agent-rules', actor: 'physician', to: () => '/me/rules?type=Thyroid%20nodule', ready: text('More specific') },
+  { name: 'v3-agent-capabilities', actor: 'physician', to: () => '/me/agent?tab=capabilities', ready: text(/^Off: does nothing/) },
+  { name: 'v3-network', actor: 'physician', to: () => '/me/network', ready: text('Colleagues') },
+  { name: 'v3-settings', actor: 'physician', to: () => '/me/practice', ready: text('Practice name') },
+  { name: 'v3-patient-record', actor: 'physician', before: () => seedStep('intake-inbox'), to: () => `/me/patients/${seedState().intake?.duplicate_patient ?? ''}`, ready: main },
+  { name: 'v3-sign-in', actor: 'office', to: () => '/claim/sign-in?return=%2Fme%2Fhome', ready: text('Sign in') },
 ]
 
 /** The referral page has loaded and its first-load fade has finished. */

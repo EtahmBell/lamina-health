@@ -2,30 +2,33 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { ApiError } from '../api.ts'
 import { getActivity, type ActivityEntry, type ActivitySummary, type PilotStatus } from '../pilotApi.ts'
-import { physicianLabel, pilotErrorCopy, pilotPaths } from '../pilotState.ts'
+import { pilotErrorCopy, pilotPaths } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
-import { askLamina, useAskScope } from './AskLamina.tsx'
-import { byDay, matchesFilter, stageOf, TODAY_ROWS, weekStart, type ActivityFilter } from './activity.ts'
+import { useAskScope } from './AskLamina.tsx'
+import { byDay, EARLIER_PAGE, earlierPage, matchesFilter, stageOf, TODAY_ROWS, weekStart, type ActivityFilter } from './activity.ts'
 import { useFirstLoadMotion } from './motion.ts'
-import { clockLabel, QuietLink, SectionState, timeLabel } from './parts.tsx'
+import { clockLabel, HelpTip, QuietLink, SectionState, timeLabel } from './parts.tsx'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
 
+/** The old footnote, now behind the "?" beside the title (v3 mockup 4). */
+export const ACTIVITY_HELP = 'Every action shows its true stage: a draft is “Prepared · not sent” until someone sends it, and a reply is “Received” until someone checks it. Bookings and orders live in your own systems.'
+
 /**
- * Activity (calm pass, mockup 6): one summary sentence counted from today's real events (practice
- * time zone), four quiet numbers, filter pills, then Today (six lines, then "Show all"), Yesterday
- * folded and Earlier this week folded. Each line: time, what happened (and who), its stage in words.
+ * Activity (v3 mockup 4): one summary sentence counted from today's real events (practice time zone),
+ * four quiet numbers, filter pills, then Today (six lines, then "Show all") and Earlier this week (or
+ * Earlier), ten lines at a time: "Show 10 more" and "Show all N" -- never every row at once by default.
+ * Each line: time, what happened (and who), its stage in words. The footnote is behind the "?".
  */
 export function ActivityPage({ status, navigate }: { status: PilotStatus; navigate: Navigate }) {
   const physician = status.role === 'physician'
-  const doctor = physicianLabel(status.physician_name)
   const [log, setLog] = useState<ActivityEntry[] | null>(null)
   const [summary, setSummary] = useState<ActivitySummary | null>(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<ActivityFilter>('all')
   const [allToday, setAllToday] = useState(false)
-  const [open, setOpen] = useState({ yesterday: false, earlier: false })
+  const [shown, setShown] = useState(EARLIER_PAGE)
   const logRead = useNewestAnswer()
   const load = useCallback(() => {
     logRead.read('activity', getActivity, (data) => { setLog(data.entries); setSummary(data.summary ?? null); setError('') },
@@ -33,6 +36,8 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
   }, [logRead])
   useEffect(load, [load])
   useOnPilotDataChange(load)
+  // A new filter starts the earlier list from its first ten again.
+  useEffect(() => { setShown(EARLIER_PAGE) }, [filter])
   const motion = useFirstLoadMotion(Boolean(log || error))
   useAskScope('activity', null, physician ? 'Ask about anything Lamina did…' : 'Ask about anything that happened…',
     ['Which referrals are waiting on information?', 'What happened today?'])
@@ -40,12 +45,15 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
   const entries = (log ?? []).filter((entry) => matchesFilter(entry, filter))
   const days = byDay(entries, summary)
   const today = allToday ? days.today : days.today.slice(0, TODAY_ROWS)
+  // Earlier this week (and older): yesterday and before, newest first, ten at a time.
+  const earlier = [...days.yesterday, ...days.earlier]
+  const page = earlierPage(earlier, shown)
   const weekOnly = days.earlier.every((entry) => (entry.day ?? '') >= weekStart(summary))
   const filters: Array<[ActivityFilter, string]> = [['all', 'All'], ['lamina', 'By Lamina'], ['people', 'By people'], ['sent', 'Sent'], ['received', 'Received'], ['documents', 'Documents']]
 
   return <div className="calm-page calm-activity">
     <main className="calm-main" aria-label="Activity">
-      <h1 className="calm-h1">Activity</h1>
+      <div className="calm-title-row"><h1 className="calm-h1">Activity</h1><HelpTip text={ACTIVITY_HELP} /></div>
       <p className={motion('calm-narrative')} style={motion.delay(0)}>{summary ? summary.sentence : error && !log ? 'Couldn’t load what happened today.' : <span className="calm-quiet">Gathering what happened…</span>}</p>
       {summary && <dl className="calm-numbers">{summary.numbers.map((number, index) => <div key={number.key} className={motion('calm-number')} style={motion.delay(120 + index * 60)}>
         <dt>{number.label}</dt><dd>{number.value}</dd>
@@ -66,32 +74,20 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
           {today.length === 0 ? <p className="quiet-state">{filter === 'all' ? 'Nothing recorded yet today.' : 'Nothing like that today.'}</p>
             : <EntryList entries={today} navigate={navigate} />}
         </section>
-        <FoldedDay id="activity-yesterday" title="Yesterday" entries={days.yesterday} open={open.yesterday} navigate={navigate}
-          onToggle={() => setOpen((value) => ({ ...value, yesterday: !value.yesterday }))} />
-        <FoldedDay id="activity-earlier" title={weekOnly ? 'Earlier this week' : 'Earlier'} entries={days.earlier} open={open.earlier} navigate={navigate}
-          onToggle={() => setOpen((value) => ({ ...value, earlier: !value.earlier }))} />
+        {earlier.length > 0 && <section className="calm-section" aria-labelledby="activity-earlier">
+          <div className="calm-section-head calm-section-head-start">
+            <h2 id="activity-earlier" className="calm-label">{weekOnly ? 'Earlier this week' : 'Earlier'}</h2>
+            <span className="calm-count-note">{earlier.length} {earlier.length === 1 ? 'action' : 'actions'}</span>
+          </div>
+          <EntryList entries={page.rows} navigate={navigate} withDay />
+          {page.more > 0 && <div className="calm-more-row">
+            <button type="button" className="calm-text-button" onClick={() => setShown((count) => count + EARLIER_PAGE)}>Show {page.more} more</button>
+            <button type="button" className="calm-text-button calm-text-button-muted" onClick={() => setShown(page.total)}>Show all {page.total}</button>
+          </div>}
+        </section>}
       </>}
-
-      <p className="calm-footer">A draft is “Prepared · not sent” until someone sends it; a reply is “Received” until someone verifies it. Bookings and orders live in your own systems.</p>
-      <nav className="calm-footer-links" aria-label={physician ? 'Your agent' : `${doctor}’s agent`}>
-        <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How your agent represents you' : `How it represents ${doctor}`}</QuietLink>
-        <QuietLink to={pilotPaths.agentTab('overview')} navigate={navigate}>{physician ? 'Teach your agent' : 'Suggest a change'}</QuietLink>
-        <button type="button" className="calm-text-button" onClick={() => askLamina(navigate, physician ? 'How would you triage a new referral that’s missing recent labs?' : 'How would the agent triage a new referral that’s missing recent labs?', 'activity', null, false)}>{physician ? 'Test your agent' : `Test ${doctor}’s agent`}</button>
-        <QuietLink to={pilotPaths.agentTab('capabilities')} navigate={navigate}>What it’s allowed to do</QuietLink>
-      </nav>
     </main>
   </div>
-}
-
-function FoldedDay({ id, title, entries, open, onToggle, navigate }: { id: string; title: string; entries: ActivityEntry[]; open: boolean; onToggle: () => void; navigate: Navigate }) {
-  if (entries.length === 0) return null
-  return <section className="calm-section calm-folded" aria-labelledby={id}>
-    <div className="calm-section-head">
-      <h2 id={id} className="calm-label">{title}</h2>
-      <button type="button" className="calm-text-button" aria-expanded={open} aria-controls={`${id}-list`} onClick={onToggle}>{open ? 'Hide' : `Show ${entries.length}`}</button>
-    </div>
-    {open && <div id={`${id}-list`}><EntryList entries={entries} navigate={navigate} withDay={title !== 'Yesterday'} /></div>}
-  </section>
 }
 
 function EntryList({ entries, navigate, withDay = false }: { entries: ActivityEntry[]; navigate: Navigate; withDay?: boolean }) {

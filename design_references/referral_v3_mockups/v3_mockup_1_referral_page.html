@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Referral page v3, serif reading text</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+input::placeholder{color:#737A85}
+@keyframes calmIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.calm-in{animation:calmIn 560ms ease-out both}
+@media (prefers-reduced-motion: reduce){.calm-in{animation:none}}
+</style>
+</helmet>
+<div style="height: 100vh; display: flex; overflow: hidden; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column">
+    <header>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 24px 40px; display: flex; align-items: center; gap: 44px; flex-wrap: wrap">
+      <a href="CalmHome.dc.html" aria-label="Lamina, home" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #1C2430">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 4.5v17M4.5 13h17" stroke="#34475B" stroke-width="1.3"/><circle cx="13" cy="3" r="2" fill="#A5553A"/><circle cx="13" cy="23" r="2" fill="#34475B"/><circle cx="3" cy="13" r="1.7" fill="#34475B"/><circle cx="23" cy="13" r="1.7" fill="#A5553A"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 20px; letter-spacing: 0.2em">LAMINA</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; gap: 30px; flex-grow: 1; font-size: 14px">
+        <a href="CalmHome.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Home</a><a href="CalmPatients.dc.html" aria-current="page" style="text-decoration: none; color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430; padding: 6px 0">Patients</a><a href="CalmActivity.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity</a>
+      </nav>
+      <button aria-label="Profile, your agent and settings" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 12px; font-weight: 600; letter-spacing: 0.04em">AT</button>
+    </div>
+  </header>
+    <div style="flex: 1 1 auto; overflow: auto">
+      <main style="max-width: 1220px; margin: 0 auto; padding: 32px 40px 48px">
+        <a href="CalmPatients.dc.html" style="font-size: 14px; text-decoration: none">← Patients</a>
+        <div class="calm-in" style="margin-top: 18px">
+          <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 40px; line-height: 1.15">Ruth Abernathy</h1>
+          <p style="margin: 8px 0 0; font-size: 15px; color: #3E4652">74 · Female · Born Sep 9, 1952 · referred by Dr. Casey Placeholder</p>
+        </div>
+        <div style="margin-top: 34px; display: flex; gap: 44px; align-items: flex-start">
+          <nav aria-label="On this page" style="position: sticky; top: 24px; align-self: flex-start; flex: 0 0 168px">
+            <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500; margin-bottom: 8px">On this page</div>
+            <a href="#" aria-current="true" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #1C2430; font-weight: 500"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #34475B"></span>Reason</a><a href="#" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #5A6270; font-weight: 400"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: transparent"></span>Clinical summary</a><a href="#" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #5A6270; font-weight: 400"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: transparent"></span>Checklist</a><a href="#" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #5A6270; font-weight: 400"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: transparent"></span>Requests</a><a href="#" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #5A6270; font-weight: 400"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: transparent"></span>Documents</a><a href="#" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #5A6270; font-weight: 400"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: transparent"></span>Contacts</a><a href="#" style="display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; text-decoration: none; color: #5A6270; font-weight: 400"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: transparent"></span>History</a>
+          </nav>
+          <div style="flex: 1 1 auto; min-width: 0; max-width: 640px">
+            <section class="calm-in" style="padding: 0 0 34px; animation-delay: 80ms">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">Reason for referral</h2><span style="flex: 1 1 auto"></span>
+              </div>
+              <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Low bone density after hip fracture.</p>
+              <p style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #3E4652"><span style="font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #5A6270">Referrer’s note</span><br> Please evaluate for osteoporosis treatment. DXA hip T-score −2.8.</p>
+              <div style="margin-top: 22px; display: grid; grid-template-columns: repeat(3, 1fr); background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 14px"><div style="padding: 14px 18px; "><div style="font-size: 12.5px; color: #5A6270">Urgency</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Routine, as marked</div></div><div style="padding: 14px 18px; border-left: 1px solid #E4E0D8;"><div style="font-size: 12.5px; color: #5A6270">Received</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Nov 29 · fax, 4 pages</div></div><div style="padding: 14px 18px; border-left: 1px solid #E4E0D8;"><div style="font-size: 12.5px; color: #5A6270">Referral type</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Osteoporosis</div></div></div>
+            </section>
+            <section class="calm-in" style="padding: 34px 0; border-top: 1px solid #E4E0D8; animation-delay: 140ms">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">Clinical summary</h2><button aria-label="Pulled from the referral packet. Context for this referral, not a chart: check your EHR before acting." title="Pulled from the referral packet. Context for this referral, not a chart: check your EHR before acting." style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FFFFFF; color: #5A6270; font-size: 12px; line-height: 1; cursor: help">?</button><span style="flex: 1 1 auto"></span>
+              </div>
+              <div style="display: grid; grid-template-columns: 150px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid #EEEAE3">
+                  <div style="font-size: 13.5px; color: #5A6270; padding-top: 2px">Relevant history</div>
+                  <ul style="list-style: none; margin: 0; padding: 0; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430"><li style="padding: 2px 0">Right hip fracture after a fall, Aug 2026</li><li style="padding: 2px 0">Early menopause at 44</li></ul>
+                </div><div style="display: grid; grid-template-columns: 150px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid #EEEAE3">
+                  <div style="font-size: 13.5px; color: #5A6270; padding-top: 2px">Medications</div>
+                  <ul style="list-style: none; margin: 0; padding: 0; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430"><li style="padding: 2px 0">Calcium 600 mg with vitamin D, daily</li><li style="padding: 2px 0">Lisinopril 10 mg, daily</li></ul>
+                </div><div style="display: grid; grid-template-columns: 150px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid #EEEAE3">
+                  <div style="font-size: 13.5px; color: #5A6270; padding-top: 2px">Recent results</div>
+                  <ul style="list-style: none; margin: 0; padding: 0; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430"><li style="padding: 2px 0">DXA, Oct 2026: hip T-score −2.8, spine −2.1</li><li style="padding: 2px 0">Vitamin D, Sep 2026: 22 ng/mL</li></ul>
+                </div><div style="display: grid; grid-template-columns: 150px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid #EEEAE3">
+                  <div style="font-size: 13.5px; color: #5A6270; padding-top: 2px">Allergies</div>
+                  <ul style="list-style: none; margin: 0; padding: 0; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430"><li style="padding: 2px 0">None listed</li></ul>
+                </div>
+              <p style="margin: 14px 0 0; font-size: 13.5px; color: #5A6270">From the referral packet, 4 pages. <button onClick="{{openPacket}}" style="border: none; background: transparent; padding: 0; font-size: 13.5px; color: #34475B; text-decoration: underline; cursor: pointer">View packet</button></p>
+            </section>
+            <section style="padding: 34px 0; border-top: 1px solid #E4E0D8">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">Checklist</h2><button aria-label="What Dr. Testwell needs in the packet before deciding, from the osteoporosis rule." title="What Dr. Testwell needs in the packet before deciding, from the osteoporosis rule." style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FFFFFF; color: #5A6270; font-size: 12px; line-height: 1; cursor: help">?</button><span style="flex: 1 1 auto"></span>
+              </div>
+              <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #1C2430; color: #3E4652">Nothing required for osteoporosis yet. <a href="#">Add requirements</a></p>
+            </section>
+            <section style="padding: 34px 0; border-top: 1px solid #E4E0D8">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">Requests</h2><button aria-label="What was asked of the referring office, and what came back." title="What was asked of the referring office, and what came back." style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FFFFFF; color: #5A6270; font-size: 12px; line-height: 1; cursor: help">?</button><span style="flex: 1 1 auto"></span>
+              </div>
+              <p style="margin: 0; font-size: 15.5px; line-height: 1.6; color: #1C2430; color: #3E4652">None yet.</p>
+            </section>
+            <section style="padding: 34px 0; border-top: 1px solid #E4E0D8">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">Documents</h2><span style="flex: 1 1 auto"></span><button style="border: none; background: transparent; padding: 4px 0; font-size: 14px; color: #34475B; cursor: pointer">+ Attach</button>
+              </div>
+              <button onClick="{{openPacket}}" style="width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid #E4E0D8; border-radius: 12px; background: #FFFFFF; text-align: left; cursor: pointer">
+                <span aria-hidden="true" style="flex: none; width: 30px; height: 38px; border: 1px solid #DAD5CB; border-radius: 4px; background: #FBFAF7"></span>
+                <span style="flex: 1 1 auto"><span style="display: block; font-size: 15px; color: #1C2430">Referral packet</span><span style="display: block; margin-top: 2px; font-size: 13px; color: #5A6270">4 pages · fax · Nov 29</span></span>
+                <span style="flex: none; font-size: 13.5px; color: #34475B">View</span>
+              </button>
+            </section>
+            <section style="padding: 34px 0; border-top: 1px solid #E4E0D8">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">Contacts</h2><button aria-label="As written on the referral." title="As written on the referral." style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FFFFFF; color: #5A6270; font-size: 12px; line-height: 1; cursor: help">?</button><span style="flex: 1 1 auto"></span>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px 32px"><div><div style="font-size: 12.5px; color: #5A6270">Referring clinician</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Dr. Casey Placeholder<br>Placeholder Family Medicine</div></div><div><div style="font-size: 12.5px; color: #5A6270">Contact</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Fax (555) 010-0199</div></div><div><div style="font-size: 12.5px; color: #5A6270">Insurance</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">Synthetic Health PPO, as written</div></div><div><div style="font-size: 12.5px; color: #5A6270">Patient phone</div><div style="margin-top: 4px; font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55; color: #1C2430">(555) 010-0142</div></div></div>
+              <a href="#" style="display: inline-block; margin-top: 16px; font-size: 14px">Patient record</a>
+            </section>
+            <section style="padding: 34px 0; border-top: 1px solid #E4E0D8">
+              <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px">
+                <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 24px; line-height: 1.25; color: #1C2430">History</h2><span style="flex: 1 1 auto"></span><button style="border: none; background: transparent; padding: 4px 0; font-size: 14px; color: #34475B; cursor: pointer">Show all 6</button>
+              </div>
+              <ul style="list-style: none; margin: 0; padding: 0"><li style="display: flex; gap: 18px; padding: 11px 0; border-top: 1px solid #EEEAE3"><span style="flex: none; width: 110px; font-size: 13.5px; color: #5A6270; padding-top: 2px">Today, 5:09 pm</span><span style="font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55">Lamina’s suggestion changed after your rule update <span style="color: #5A6270">· Lamina</span></span></li><li style="display: flex; gap: 18px; padding: 11px 0; border-top: 1px solid #EEEAE3"><span style="flex: none; width: 110px; font-size: 13.5px; color: #5A6270; padding-top: 2px">Today, 5:08 pm</span><span style="font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55">You corrected the visit type to in-person <span style="color: #5A6270">· Dr. Avery Testwell</span></span></li><li style="display: flex; gap: 18px; padding: 11px 0; border-top: 1px solid #EEEAE3"><span style="flex: none; width: 110px; font-size: 13.5px; color: #5A6270; padding-top: 2px">Today, 5:08 pm</span><span style="font-family: Newsreader, Georgia, serif; font-size: 17.5px; line-height: 1.55">Lamina triaged the referral <span style="color: #5A6270">· Lamina</span></span></li></ul>
+            </section>
+          </div>
+          <sc-if value="{{cardShown}}" hint-placeholder-val="{{ true }}">
+          <aside aria-label="Next step" class="calm-in" style="position: sticky; top: 24px; align-self: flex-start; flex: 0 0 300px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 18px; padding: 22px; box-sizing: border-box">
+            <div style="display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: #34475B"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #34475B"></span>Ready for your decision</div>
+            <h2 style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 21px; line-height: 1.3">See Ruth for osteoporosis?</h2>
+            <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: #3E4652">Lamina: accept · routine · in-person. <button onClick="{{openWhy}}" style="border: none; background: transparent; padding: 0; font-size: 13.5px; color: #34475B; text-decoration: underline; cursor: pointer">Why</button></p>
+            <p style="margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: #3E4652"><span aria-hidden="true" style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #A5553A; margin-right: 8px; transform: translateY(-2px)"></span>Your earlier correction and your newer rule disagree on visit type. <button onClick="{{openFix}}" style="border: none; background: transparent; padding: 0; font-size: 13.5px; color: #34475B; text-decoration: underline; cursor: pointer">Correct it</button></p>
+            <div style="margin-top: 18px; display: flex; flex-direction: column; gap: 8px">
+              <button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; width: 100%; text-align: center">Accept</button>
+              <div style="display: flex; gap: 8px"><button style="flex: 1 1 0; padding: 9px 10px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Redirect</button><button style="flex: 1 1 0; padding: 9px 10px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Decline</button></div>
+            </div>
+          </aside>
+          </sc-if>
+        </div>
+      </main>
+    </div>
+    <sc-if value="{{barShown}}" hint-placeholder-val="{{ true }}">
+      <div class="calm-in" style="flex: none; padding: 14px 32px 26px; display: flex; justify-content: center; animation-delay: 200ms">
+        <div style="width: 100%; max-width: 640px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 22px; box-shadow: 0 4px 18px rgba(28,36,48,0.07)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+          <span style="flex: none; font-size: 13px; color: #34475B; background: #E8ECF0; border-radius: 999px; padding: 4px 10px">About Ruth</span>
+          <label for="ask-lamina" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask Lamina</label>
+          <input id="ask-lamina" placeholder="Ask about Ruth…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 17px; color: #1C2430; padding: 9px 0">
+          <button onClick="{{openPanel}}" aria-label="Send to Lamina" style="width: 40px; height: 40px; flex: none; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+  <aside aria-label="Conversation with Lamina" style="{{panelStyle}}">
+    <div style="width: 440px; height: 100%; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 22px 24px; border-bottom: 1px solid #EEEAE3">
+        <div style="flex: 1 1 auto">
+          <div style="font-family: Newsreader, Georgia, serif; font-size: 20px">Lamina</div>
+          <div style="font-size: 13px; color: #5A6270; margin-top: 2px">One conversation, picked up from any page</div>
+        </div>
+        <button onClick="{{closePanel}}" aria-label="Close conversation" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div style="flex: 1 1 auto; overflow: auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 22px">
+        <div style="align-self: flex-end; max-width: 80%; background: #E8ECF0; border-radius: 16px 16px 4px 16px; padding: 10px 14px; font-size: 15px; line-height: 1.5">What is Ruth’s blood pressure?</div>
+        <div>
+          <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6">Ruth’s referral packet doesn’t include a blood pressure. Her chart in your EHR will have it.</p>
+          <p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6; color: #3E4652">From the packet I can tell you her DXA results, her vitamin D level and her medications.</p>
+          <button onClick="{{toggleSrc}}" aria-expanded="{{srcExpanded}}" style="margin-top: 14px; display: inline-flex; border: none; background: transparent; padding: 8px 0; font-size: 13px; color: #34475B; cursor: pointer">{{srcLabel}}</button>
+          <sc-if value="{{src}}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style: none; margin: 4px 0 0; padding: 12px 14px; border: 1px solid #E4E0D8; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #3E4652">
+              <li>Referral fax · 4 pages, received today</li><li>Searched: vitals, blood pressure, BP · no match</li>
+            </ul>
+          </sc-if>
+        </div>
+      </div>
+      <div style="border-top: 1px solid #EEEAE3; background: #FFFFFF">
+        <button onClick="{{toggleTray}}" aria-expanded="{{trayExpanded}}" style="width: 100%; display: flex; align-items: center; gap: 10px; border: none; background: transparent; padding: 14px 22px; text-align: left; cursor: pointer">
+          <span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #34475B; flex: none"></span>
+          <span style="flex: 1 1 auto; min-width: 0; font-size: 14px; color: #1C2430; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="font-weight: 500">Next step</span> · See Ruth for osteoporosis?</span>
+          <span aria-hidden="true" style="flex: none; font-size: 13px; color: #34475B">{{trayIcon}}</span>
+        </button>
+        <sc-if value="{{trayOpen}}" hint-placeholder-val="{{ false }}">
+          <div class="calm-in" style="padding: 0 22px 18px"><div style="display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: #34475B"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #34475B"></span>Ready for your decision</div>
+            <h2 style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 21px; line-height: 1.3">See Ruth for osteoporosis?</h2>
+            <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: #3E4652">Lamina: accept · routine · in-person. <button onClick="{{openWhy}}" style="border: none; background: transparent; padding: 0; font-size: 13.5px; color: #34475B; text-decoration: underline; cursor: pointer">Why</button></p>
+            <p style="margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: #3E4652"><span aria-hidden="true" style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #A5553A; margin-right: 8px; transform: translateY(-2px)"></span>Your earlier correction and your newer rule disagree on visit type. <button onClick="{{openFix}}" style="border: none; background: transparent; padding: 0; font-size: 13.5px; color: #34475B; text-decoration: underline; cursor: pointer">Correct it</button></p>
+            <div style="margin-top: 18px; display: flex; flex-direction: column; gap: 8px">
+              <button style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; width: 100%; text-align: center">Accept</button>
+              <div style="display: flex; gap: 8px"><button style="flex: 1 1 0; padding: 9px 10px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Redirect</button><button style="flex: 1 1 0; padding: 9px 10px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer">Decline</button></div>
+            </div></div>
+        </sc-if>
+      </div>
+      <div style="padding: 16px 20px 24px; border-top: 1px solid #EEEAE3">
+        <div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 999px; padding: 6px 6px 6px 18px">
+          <label for="followup" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask a follow-up</label>
+          <input id="followup" placeholder="Ask a follow-up…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 16px; color: #1C2430; padding: 8px 0">
+          <button aria-label="Send" style="width: 36px; height: 36px; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <sc-if value="{{showFix}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="Correct the visit type for Ruth" class="calm-in" style="width: 100%; max-width: 620px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">Correct the visit type for Ruth</h2>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <p style="margin: 10px 0 0; font-size: 15px; line-height: 1.6; color: #3E4652">Earlier today you changed Ruth’s visit type from eConsult to <strong style="font-weight: 500">in-person</strong>. Afterwards you updated your osteoporosis rule, which now says <strong style="font-weight: 500">either</strong> is fine.</p>
+        <div style="margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px">
+          <div style="border: 1px solid #DAD5CB; border-radius: 14px; padding: 18px; background: #FFFFFF; display: flex; flex-direction: column; align-items: flex-start">
+            <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Your correction</div>
+            <div style="margin-top: 8px; font-family: Newsreader, Georgia, serif; font-size: 20px">In-person visit</div>
+            <p style="margin: 8px 0 16px; font-size: 13.5px; line-height: 1.5; color: #5A6270">Keeps what you chose for Ruth.</p>
+            <button onClick="{{closeModal}}" style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; margin-top: auto">Keep in-person</button>
+          </div>
+          <div style="border: 1px solid #DAD5CB; border-radius: 14px; padding: 18px; background: #FFFFFF; display: flex; flex-direction: column; align-items: flex-start">
+            <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Your newer rule</div>
+            <div style="margin-top: 8px; font-family: Newsreader, Georgia, serif; font-size: 20px">Either</div>
+            <p style="margin: 8px 0 16px; font-size: 13.5px; line-height: 1.5; color: #5A6270">eConsult or in-person, whichever the office books first.</p>
+            <button onClick="{{closeModal}}" style="flex: none; padding: 9px 18px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14px; cursor: pointer; margin-top: auto">Follow the rule</button>
+          </div>
+        </div>
+        <p style="margin: 18px 0 0; font-size: 13px; color: #5A6270; line-height: 1.5">This only changes Ruth’s referral. Your rule stays as it is, and the choice is recorded in her history.</p>
+      </div>
+    </div></sc-if>
+  <sc-if value="{{showWhy}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="How Lamina triaged this" class="calm-in" style="width: 100%; max-width: 620px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">How Lamina triaged this</h2>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <p style="margin: 10px 0 0; font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 1.55">Accept · routine priority · in-person visit</p>
+        <div style="margin-top: 22px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">Why</div>
+        <ul style="margin: 8px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.65; color: #1C2430">
+          <li>“Low bone density” matches what your osteoporosis rule says you see.</li>
+          <li>Nothing in the packet asks for urgent review, so priority is routine.</li>
+          <li>Visit type is in-person because you corrected it. Your rule alone would allow either.</li>
+        </ul>
+        <div style="margin-top: 22px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #5A6270; font-weight: 500">What it relied on</div>
+        <ul style="list-style: none; margin: 8px 0 0; padding: 0">
+          <li style="padding: 10px 0; border-bottom: 1px solid #EEEAE3; font-size: 15px">Osteoporosis rule, version 2 <span style="color: #5A6270">· confirmed by you</span></li>
+          <li style="padding: 10px 0; border-bottom: 1px solid #EEEAE3; font-size: 15px">Your correction to Ruth’s visit type <span style="color: #5A6270">· today, 5:08 pm</span></li>
+          <li style="padding: 10px 0; border-bottom: 1px solid #EEEAE3; font-size: 15px">Referral fax, pages 1–4</li>
+        </ul>
+        <details style="margin-top: 18px; font-size: 13px; color: #5A6270"><summary style="cursor: pointer">Technical details</summary><p style="margin: 8px 0 0">Rules snapshot rs_a9408ea54f1afeb1 · deterministic rule checks · no model used for this triage</p></details>
+      </div>
+    </div></sc-if>
+  <sc-if value="{{showPacket}}" hint-placeholder-val="{{ false }}"><div style="position: fixed; inset: 0; background: rgba(28,36,48,0.26); display: flex; align-items: center; justify-content: center; padding: 32px; z-index: 10">
+      <div role="dialog" aria-modal="true" aria-label="Referral packet" class="calm-in" style="width: 100%; max-width: 760px; max-height: calc(100vh - 64px); overflow: auto; background: #FBFAF7; border: 1px solid #E4E0D8; border-radius: 20px; box-shadow: 0 24px 60px rgba(28,36,48,0.18); padding: 30px 34px 32px; box-sizing: border-box">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+          <div><h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 26px">Referral packet</h2><div style="margin-top: 4px; font-size: 13.5px; color: #5A6270">Fax from Placeholder Family Medicine · Nov 29 · 4 pages</div></div>
+          <button onClick="{{closeModal}}" aria-label="Close" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div role="tablist" aria-label="Pages" style="margin-top: 18px; display: flex; gap: 6px">
+          <button role="tab" aria-selected="false" style="padding: 6px 14px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #3E4652; font-size: 13px">Page 1</button><button role="tab" aria-selected="false" style="padding: 6px 14px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #3E4652; font-size: 13px">Page 2</button><button role="tab" aria-selected="true" style="padding: 6px 14px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 13px">Page 3</button><button role="tab" aria-selected="false" style="padding: 6px 14px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; color: #3E4652; font-size: 13px">Page 4</button>
+        </div>
+        <div style="margin-top: 16px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 10px; padding: 26px 30px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.8; color: #1C2430; min-height: 220px"><div>Labs:</div><div style="background: #F6EBDD; border-radius: 4px; padding: 0 4px; margin: 0 -4px">Vitamin D 2026-09-14: 22 ng/mL</div><div>Calcium 2026-09-14: 9.4 mg/dL</div><div>Creatinine 2026-09-14: 0.9 mg/dL</div></div>
+        <p style="margin: 12px 0 0; font-size: 13px; color: #5A6270">Highlighted: the line behind “Vitamin D, Sep 2026: 22 ng/mL” in the clinical summary.</p>
+      </div>
+    </div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const panel = (this.state && this.state.panel !== undefined) ? this.state.panel : false;
+const srcOpen = Boolean(this.state && this.state.src);
+const shared = {
+barShown: !panel,
+panelStyle: 'flex: none; width: ' + (panel ? 440 : 0) + 'px; overflow: hidden; background: #FBFAF7; border-left: ' + (panel ? '1px solid #E4E0D8' : '0 solid transparent') + '; box-shadow: ' + (panel ? '-8px 0 30px rgba(28,36,48,0.06)' : 'none') + '; transition: width 380ms cubic-bezier(.2,.7,.2,1), box-shadow 380ms',
+openPanel: () => this.setState({ panel: true }),
+closePanel: () => this.setState({ panel: false }),
+src: srcOpen,
+srcExpanded: srcOpen ? 'true' : 'false',
+toggleSrc: () => this.setState({ src: !srcOpen }),
+srcLabel: srcOpen ? 'Hide sources' : 'Based on 2 sources ›'
+};
+const modal = (this.state && this.state.modal !== undefined) ? this.state.modal : 'none';
+const trayOpen = (this.state && this.state.tray !== undefined) ? this.state.tray : false;
+return Object.assign(shared, {
+cardShown: !panel,
+showFix: modal === 'fix',
+showWhy: modal === 'why',
+showPacket: modal === 'packet',
+openPacket: () => this.setState({ modal: 'packet' }),
+openFix: () => this.setState({ modal: 'fix' }),
+openWhy: () => this.setState({ modal: 'why' }),
+closeModal: () => this.setState({ modal: 'none' }),
+trayOpen,
+trayExpanded: trayOpen ? 'true' : 'false',
+trayIcon: trayOpen ? 'Hide ▾' : 'Show ▴',
+toggleTray: () => this.setState({ tray: !trayOpen })
+});
+}
+}
+</script>
+</body>
+</html>

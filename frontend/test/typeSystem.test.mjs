@@ -1,0 +1,102 @@
+/* The type system (design_references/referral_v3_mockups/README.md): five styles, nothing else.
+ * Fails when any pilot stylesheet or inline style uses a font size, family or weight outside the five
+ * tokens, an uppercase transform, letter-spacing, or italics. */
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const quiet = readdirSync(new URL('../src/quiet/', import.meta.url))
+const sheets = quiet.filter((name) => name.endsWith('.css') && name !== 'tokens.css' && name !== 'legacy.css')
+/** The LAMINA wordmark is the logo: the only letter-spaced text (shell, and sign-in/onboarding/setup). */
+const WORDMARKS = ['.calm-wordmark', '.claim-shell .brand .wordmark']
+const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+
+/** Every declaration of `prop` in a stylesheet, with the selector it belongs to. */
+function declarations(css, prop) {
+  const out = []
+  const pattern = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;}]+)`, 'g')
+  for (const match of strip(css).matchAll(pattern)) {
+    const before = strip(css).slice(0, match.index)
+    const selector = before.slice(before.lastIndexOf('}') + 1, before.lastIndexOf('{')).trim()
+    out.push({ selector, value: match[1].trim() })
+  }
+  return out
+}
+
+test('tokens.css holds exactly the five styles: Title, Heading, Reading, Interface, Small', () => {
+  const tokens = strip(read('../src/quiet/tokens.css'))
+  const sizes = [...tokens.matchAll(/--type-([a-z]+)-size:\s*([^;]+);/g)].map((match) => `${match[1]} ${match[2].trim()}`)
+  assert.deepEqual(sizes, ['title 38px', 'heading 22px', 'reading 17px', 'interface 15px', 'small 13px', 'title 32px'], 'five sizes (the title is 32 on phones)')
+  assert.match(tokens, /--type-serif: "Newsreader", Georgia, serif;/, 'the serif is Newsreader, as on main')
+  assert.match(tokens, /--type-sans: "Inter",/)
+  assert.deepEqual([...tokens.matchAll(/--type-(regular|selected):\s*(\d+)/g)].map((match) => `${match[1]} ${match[2]}`), ['regular 400', 'selected 500'])
+  assert.match(tokens, /--type-reading-line: 1\.55;/)
+  assert.deepEqual([...tokens.matchAll(/--type-(ink|body|secondary):\s*(#[0-9a-f]+)/gi)].map((match) => match[2].toLowerCase()), ['#1c2430', '#3e4652', '#5a6270'])
+  assert.match(tokens, /@media \(max-width: 640px\)[^}]*--type-title-size: 32px/)
+  // Nothing else in tokens.css is a font token.
+  assert.doesNotMatch(tokens, /--t-[a-z]/, 'the old tokens are gone')
+})
+
+test('every pilot stylesheet uses only the five sizes, the two families and the two weights', () => {
+  for (const name of sheets) {
+    const css = read(`../src/quiet/${name}`)
+    for (const { selector, value } of declarations(css, 'font-size')) {
+      assert.match(value, /^(var\(--type-(title|heading|reading|interface|small)-size\)|inherit)$/, `${name} ${selector}: font-size ${value}`)
+    }
+    for (const { selector, value } of declarations(css, 'font-family')) {
+      assert.match(value, /^(var\(--type-(serif|sans)\)|inherit)$/, `${name} ${selector}: font-family ${value}`)
+    }
+    for (const { selector, value } of declarations(css, 'font-weight')) {
+      assert.match(value, /^(var\(--type-(regular|selected)\)|inherit)$/, `${name} ${selector}: font-weight ${value}`)
+    }
+    for (const { selector, value } of declarations(css, 'font')) {
+      assert.equal(value, 'inherit', `${name} ${selector}: the font shorthand only ever inherits`)
+    }
+    for (const { selector, value } of declarations(css, 'line-height')) {
+      assert.doesNotMatch(value, /px|rem|em$/, `${name} ${selector}: unitless line-height (${value})`)
+    }
+  }
+})
+
+test('no uppercase, no letter-spacing and no italics anywhere in the pilot (the LAMINA wordmark is the logo)', () => {
+  for (const name of sheets) {
+    const css = read(`../src/quiet/${name}`)
+    for (const { selector, value } of declarations(css, 'text-transform')) assert.equal(value, 'none', `${name} ${selector}: text-transform ${value}`)
+    for (const { selector, value } of declarations(css, 'font-style')) assert.equal(value, 'normal', `${name} ${selector}: font-style ${value}`)
+    for (const { selector, value } of declarations(css, 'letter-spacing')) {
+      if (WORDMARKS.includes(selector)) continue
+      assert.match(value, /^(normal|0)$/, `${name} ${selector}: letter-spacing ${value}`)
+    }
+  }
+  assert.deepEqual(sheets.flatMap((name) => declarations(read(`../src/quiet/${name}`), 'letter-spacing').filter((item) => !/^(normal|0)$/.test(item.value)).map((item) => item.selector)),
+    WORDMARKS, 'the wordmark is the only letter-spaced text')
+  // The floor resets the shared stylesheet's uppercase labels, letter-spacing and italics on every pilot surface.
+  const floor = strip(read('../src/quiet/type.css'))
+  assert.match(floor, /:where\(\.quiet, \.calm-backdrop, \.claim-shell\) :where\(\*\) \{[^}]*letter-spacing: normal; text-transform: none; font-style: normal;/)
+  assert.match(floor, /:where\(strong, b, em, i, cite, mark\) \{ font-weight: inherit; font-style: normal;/)
+})
+
+test('pilot components use no inline font sizes, weights, families, uppercase, letter-spacing or italic text', () => {
+  const pilotSources = [
+    ...quiet.filter((name) => name.endsWith('.tsx')).map((name) => `quiet/${name}`),
+    ...readdirSync(new URL('../src/', import.meta.url)).filter((name) => /^(Pilot.*\.tsx|pilotUi\.tsx|trustedBrowser\.ts|Claim\.tsx)$/.test(name)),
+  ]
+  assert.ok(pilotSources.length > 20)
+  for (const file of pilotSources) {
+    const source = read(`../src/${file}`)
+    assert.doesNotMatch(source, /\b(fontSize|fontWeight|fontFamily|fontStyle|letterSpacing|textTransform)\s*:/, `${file}: inline type`)
+    assert.doesNotMatch(source, /style=["'][^"']*(font-|letter-spacing|text-transform)/, `${file}: inline type`)
+    assert.doesNotMatch(source, /<(em|i|cite)>[^<]/, `${file}: no italic text`)
+  }
+})
+
+test('the shared stylesheet sits under the pilot in a low cascade layer; the demo loads it as before', () => {
+  assert.match(strip(read('../src/quiet/legacy.css')), /^\s*@import "\.\.\/styles\.css" layer\(legacy\);\s*$/)
+  const styles = read('../src/quiet/styles.ts')
+  const order = ['legacy', 'tokens', 'type', 'calm', 'referral', 'polish', 'agent'].map((name) => styles.indexOf(`import './${name}.css'`))
+  assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), 'cascade order')
+  const main = read('../src/main.tsx')
+  assert.doesNotMatch(main, /^import '\.\/styles\.css'/m, 'no unlayered copy in a pilot build')
+  assert.match(main, /productMode === 'pilot' \? import\('\.\/quiet\/styles\.ts'\) : import\('\.\/styles\.css'\)/)
+})

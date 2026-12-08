@@ -1,0 +1,154 @@
+/* Referral page v3, Activity v3 and the small fixes (design_references/referral_v3_mockups). Synthetic data only. */
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { EARLIER_PAGE, earlierPage } from '../src/quiet/activity.ts'
+import { referralHref, reviewTarget } from '../src/quiet/agentView.ts'
+import { currentSection, documentLine, headerLine, packetNote, REFERRAL_SECTIONS } from '../src/quiet/referralView.ts'
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
+const quiet = (name) => read(`../src/quiet/${name}`)
+const referralPath = (id) => `/me/referrals/${encodeURIComponent(id)}`
+
+// ------------------------------------------------------------------ On this page
+
+test('On this page: a dot on the section being read, moving as the page scrolls', () => {
+  assert.deepEqual(REFERRAL_SECTIONS.map((section) => section.label), ['Reason', 'Clinical summary', 'Checklist', 'Requests', 'Documents', 'Contacts', 'History'])
+  const at = (...tops) => REFERRAL_SECTIONS.map((section, index) => ({ id: section.id, top: tops[index] }))
+  assert.equal(currentSection(at(0, 400, 800, 1200, 1600, 2000, 2400), 120, false), 'ref-reason', 'at the top: Reason')
+  assert.equal(currentSection(at(-500, -100, 300, 700, 1100, 1500, 1900), 120, false), 'ref-clinical', 'scrolled into the clinical summary')
+  assert.equal(currentSection(at(-900, -500, 110, 500, 900, 1300, 1700), 120, false), 'ref-checklist', 'a heading within the offset counts as read')
+  assert.equal(currentSection(at(-3000, -2600, -2200, -1800, -1400, 200, 500), 120, true), 'ref-history', 'at the bottom: the last section, even if short')
+  assert.equal(currentSection([], 120, false), null)
+  const page = quiet('ReferralPage.tsx')
+  assert.match(page, /aria-current=\{current === section\.id \? 'true' : undefined\}/, 'the current link is marked for assistive tech')
+  assert.match(page, /<div className="calm-field ref-onpage-label">On this page<\/div>/, 'a Small label, Interface links')
+  assert.match(page, /scroller\.addEventListener\('scroll', onScroll, \{ passive: true \}\)/, 'updated as you scroll')
+  assert.doesNotMatch(page, /<nav className="ref-onpage"[^>]*>\s*\{SECTIONS/, 'no top tab row')
+  const css = quiet('referral.css')
+  assert.match(css, /\.ref-onpage \{ grid-column: 1; grid-row: 1; position: sticky; top: 24px;/)
+  assert.match(css, /\.ref-onpage a\.on \.ref-onpage-dot \{ background: var\(--q-slate\); \}/)
+})
+
+// ------------------------------------------------------------------ header, reason, documents
+
+const detail = (extra = {}) => ({
+  referral: {
+    patient: { name: 'Ruth Abernathy', date_of_birth: '1952-09-09', sex: 'female' },
+    sender: { name: 'Dr. Casey Placeholder', practice: 'Placeholder Family Medicine' },
+    documents: [{ id: 'd1', filename: 'Referral packet', content_type: 'application/pdf', size_bytes: 40_000, uploaded_at: '2026-11-29T17:08:00Z', extraction_status: 'extracted', page_count: 4 }],
+    ...extra,
+  },
+  history: [{ event_type: 'intake_routed', metadata: { channel: 'fax' }, created_at: '2026-11-29T17:08:00Z' }],
+})
+
+test('header: the name, then one line -- age · born · referred by', () => {
+  assert.equal(headerLine(detail(), '2026-12-08'), '74 · Female · Born Sep 9, 1952 · referred by Dr. Casey Placeholder')
+  const page = quiet('ReferralPage.tsx')
+  assert.match(page, /<h1 className="calm-h1">\{referral\.patient\.name\}<\/h1>\s*<p className="ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
+  assert.match(quiet('referral.css'), /\.ref-identity \{ color: var\(--type-secondary\);/, 'Reading, secondary colour')
+})
+
+test('reason: the reason, the referrer’s note as one plain line, and one soft panel', () => {
+  const page = quiet('ReferralPage.tsx')
+  assert.match(page, /<p className="ref-quote">Referrer’s note: \{question\.text\}<\/p>/, 'no quotes, no italics, no page note')
+  assert.match(page, /<dl className="ref-facts ref-panel">/)
+  const css = quiet('referral.css')
+  assert.match(css, /\.ref-facts\.ref-panel \{[^}]*border: 1px solid var\(--q-border\); border-radius: 14px; background: #fbfaf7; \}/)
+  assert.match(css, /\.ref-facts\.ref-panel > div \+ div \{ border-left: 1px solid var\(--q-border\); \}/, 'dividers between the three')
+})
+
+test('clinical summary: label left (Small), items right (Reading); "From the referral packet, N pages. View packet"', () => {
+  assert.equal(packetNote(detail()), 'From the referral packet, 4 pages.')
+  assert.equal(packetNote(detail({ documents: [] })), 'From the referral packet.')
+  const css = quiet('referral.css')
+  assert.match(css, /\.ref-summary \.ref-group \{ display: grid; grid-template-columns: 150px minmax\(0, 1fr\);/)
+  assert.match(css, /\.ref-fact \{[^}]*font-family: var\(--type-serif\); font-size: var\(--type-reading-size\);/)
+})
+
+test('section subtitles moved behind a "?" with an accessible label', () => {
+  const page = quiet('ReferralPage.tsx')
+  assert.doesNotMatch(page, /sub=\{?["`]/, 'no subtitles under section headings')
+  assert.doesNotMatch(page, /<p className="ref-sub">\{sub\}<\/p>/)
+  for (const help of ['help="What was asked of the referring office, and what came back."', 'help="As written on the referral."', 'help={CLINICAL_HELP}', 'help={`What ${reader.physician']) assert.ok(page.includes(help), help)
+  const tip = quiet('parts.tsx')
+  assert.match(tip, /aria-label=\{label \?\? text\}/, 'the help is the button’s accessible name')
+  assert.match(tip, /onMouseEnter=\{\(\) => setOpen\(true\)\}/, 'hover')
+  assert.match(tip, /onClick=\{\(\) => \{ setPinned\(!pinned\); setOpen\(!pinned\) \}\}/, 'tap')
+  assert.match(tip, /role="tooltip"/)
+})
+
+test('documents: one row each -- icon, name, pages · channel · date, View -- opening the packet pop-up', () => {
+  assert.match(documentLine(detail().referral.documents[0], detail()), /^4 pages · fax · Nov 29(, 2026)?$/)
+  assert.match(documentLine({ ...detail().referral.documents[0], page_count: null, extraction_status: 'unsupported' }, { ...detail(), history: [] }), /^39 KB · upload · .* · not read automatically$/)
+  const page = quiet('ReferralPage.tsx')
+  assert.match(page, /<button type="button" className="ref-doc-row" onClick=\{\(\) => onOpen\(\{ documentId: document\.id \}\)\}/)
+  assert.match(page, /<span className="ref-doc-icon" aria-hidden="true" \/>/)
+  assert.match(page, /<span className="ref-doc-view">View<\/span>/)
+})
+
+// ------------------------------------------------------------------ the packet pop-up
+
+test('View packet opens inside Lamina at a fact’s page, with its source line highlighted', () => {
+  const viewer = quiet('PacketViewer.tsx')
+  assert.match(viewer, /getDocumentPages\(documentId\)/, 'the extracted pages from the API, not a blob URL')
+  assert.doesNotMatch(viewer, /createObjectURL|window\.open/)
+  assert.match(viewer, /const \[page, setPage\] = useState\(Math\.max\(1, target\.page \?\? 1\)\)/, 'starts on the fact’s page')
+  assert.match(viewer, /role="tablist" aria-label="Pages"/)
+  assert.match(viewer, /role="tab" id=\{`packet-tab-\$\{number\}`\}\s*aria-selected=\{number === page\}/)
+  assert.match(viewer, /const on = highlight && highlight\.page === page && highlight\.line === index/, 'the fact’s own line is highlighted')
+  assert.match(viewer, /Highlighted: the line behind “\{target\.fact\}” in the clinical summary\./)
+  assert.match(viewer, /marked\.current\?\.scrollIntoView\(\{ block: 'center' \}\)/, 'the highlighted line is scrolled into view')
+  assert.match(viewer, /Lamina couldn’t read this document’s text/, 'an unreadable scan says so and offers the original')
+  assert.match(quiet('referral.css'), /\.packet-line\.on \{[^}]*background: #f6ebdd; \}/)
+  const api = read('../src/pilotApi.ts')
+  assert.match(api, /export const getDocumentPages = \(documentId: string\) => apiRequest<DocumentPages>\(`\/api\/me\/practice\/documents\/\$\{encodeURIComponent\(documentId\)\}\/pages`\)/)
+  assert.match(api, /text: string; page: number; line\?: number; document_id: string/)
+})
+
+// ------------------------------------------------------------------ Correct it
+
+test('"Settle" is "Correct it" everywhere', () => {
+  const sources = ['NextStep.tsx', 'referralView.ts', 'ReferralPage.tsx', 'ReviewPopup.tsx', 'HomePage.tsx', 'needs.ts'].map(quiet).join('\n')
+  assert.doesNotMatch(sources, /'Settle|"Settle|>Settle|Settle the|Settle \$|can settle|to settle/)
+  assert.match(quiet('NextStep.tsx'), /'Correct it' : 'See both'/)
+})
+
+// ------------------------------------------------------------------ Home names
+
+test('Home: a patient’s name opens their referral page; Review / Resolve still open the pop-up', () => {
+  const item = { kind: 'ready_for_review', referral_id: 'r 1', path: '/me/referrals/r%201' }
+  assert.equal(referralHref(item, referralPath), '/me/referrals/r%201')
+  assert.equal(referralHref({ kind: 'intake_waiting', referral_id: null, path: '/me/intake' }, referralPath), null, 'not about a referral: plain text')
+  assert.equal(reviewTarget(item), 'r 1', 'the action button still opens the pop-up')
+  const home = quiet('HomePage.tsx')
+  assert.match(home, /<RowText name=\{row\.name\} reason=\{row\.reason\} href=\{referralHref\(row\.item, pilotPaths\.referral\)\} navigate=\{navigate\} \/>/, 'Needs you')
+  assert.match(home, /<QuietLink to=\{referralHref\(story\.start\.item, pilotPaths\.referral\) \?\? story\.start\.item\.path\} navigate=\{navigate\}>\{story\.start\.name\}<\/QuietLink>/, 'the narrative sentence')
+  assert.match(home, /onClick=\{\(\) => go\(row\.item\)\} aria-label=\{`\$\{row\.action\}: \$\{row\.name\}`\}/, 'Review / Resolve → pop-up')
+  assert.match(quiet('SeeAll.tsx'), /href=\{referralHref\(entry\.item, pilotPaths\.referral\)\} navigate=\{navigate\}/, 'See all')
+  const row = quiet('RowText.tsx')
+  assert.match(row, /<a className="calm-row-link" href=\{href\} onClick=\{\(event\) => \{ event\.preventDefault\(\); navigate\(href\) \}\}>\{name\}<\/a>/)
+})
+
+// ------------------------------------------------------------------ Activity
+
+test('Activity: earlier rows ten at a time, "Show 10 more" and "Show all N"; never all at once by default', () => {
+  const rows = Array.from({ length: 84 }, (_, index) => index)
+  assert.equal(EARLIER_PAGE, 10)
+  assert.deepEqual(earlierPage(rows, EARLIER_PAGE), { rows: rows.slice(0, 10), more: 10, total: 84 })
+  assert.deepEqual(earlierPage(rows, 80).more, 4, 'the last page says how many are left')
+  assert.deepEqual(earlierPage(rows, 84).more, 0)
+  assert.deepEqual(earlierPage(rows.slice(0, 7), EARLIER_PAGE), { rows: rows.slice(0, 7), more: 0, total: 7 })
+  const page = quiet('ActivityPage.tsx')
+  assert.match(page, /const \[shown, setShown\] = useState\(EARLIER_PAGE\)/, 'ten by default')
+  assert.match(page, />Show \{page\.more\} more<\/button>/)
+  assert.match(page, />Show all \{page\.total\}<\/button>/)
+  assert.match(page, /<span className="calm-count-note">\{earlier\.length\} \{earlier\.length === 1 \? 'action' : 'actions'\}<\/span>/)
+})
+
+test('Activity: no footnote paragraph or footer links; the footnote is behind the "?" beside the title', () => {
+  const page = quiet('ActivityPage.tsx')
+  assert.doesNotMatch(page, /calm-footer|calm-footer-links|Test your agent|What it’s allowed to do/)
+  assert.match(page, /<div className="calm-title-row"><h1 className="calm-h1">Activity<\/h1><HelpTip text=\{ACTIVITY_HELP\} \/><\/div>/)
+  assert.match(page, /a draft is “Prepared · not sent” until someone sends it, and a reply is “Received” until someone checks it\. Bookings and orders live in your own systems\./)
+})

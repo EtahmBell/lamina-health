@@ -101,7 +101,7 @@ test('Your agent: four tabs; old tab links resolve; one type scale (tokens only)
   assert.match(pilot, /case 'public_settings': return gate\(null, \(status\) => <AgentPage status=\{status\} navigate=\{navigate\} tab="public" \/>\)/)
   const sizes = [...agentCss.matchAll(/font-size:\s*([^;}]+)/g)].map((match) => match[1].trim())
   assert.ok(sizes.length > 20)
-  for (const size of sizes) assert.match(size, /^var\(--t-[a-z0-9-]+\)$/, `raw font size ${size} in agent.css`)
+  for (const size of sizes) assert.match(size, /^var\(--type-(title|heading|reading|interface|small)-size\)$/, `raw font size ${size} in agent.css`)
   assert.doesNotMatch(agentCss, /font-family: (?!var\()/, 'fonts only through tokens')
 })
 
@@ -220,14 +220,15 @@ test('Network: a per-colleague referral count and a "Most referrals" sort', () =
 test('the calm pilot stylesheets load only in a pilot build; the demo keeps main\'s look', () => {
   const main = read('../src/main.tsx')
   assert.doesNotMatch(main, /import '\.\/quiet\/[a-z]+\.css'/, 'no calm stylesheet is imported for every build')
-  assert.match(main, /productMode === 'pilot' \? import\('\.\/quiet\/styles\.ts'\) : Promise\.resolve\(\)/)
+  // v3: the demo imports styles.css itself; a pilot build gets it only inside the low `legacy` layer.
+  assert.match(main, /productMode === 'pilot' \? import\('\.\/quiet\/styles\.ts'\) : import\('\.\/styles\.css'\)/)
   assert.match(main, /pilotStyles\.catch\(\(\) => undefined\)\.then\(\(\) => createRoot/, 'the pilot renders after its styles load')
   const styles = read('../src/quiet/styles.ts')
-  const order = ['tokens', 'calm', 'referral', 'polish', 'agent'].map((name) => styles.indexOf(`import './${name}.css'`))
+  const order = ['legacy', 'tokens', 'type', 'calm', 'referral', 'polish', 'agent'].map((name) => styles.indexOf(`import './${name}.css'`))
   assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), 'cascade order kept')
   const sources = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map((f) => f.split(String.fromCharCode(92)).join('/'))
   for (const file of sources.filter((f) => /\.tsx?$/.test(f) && f !== 'quiet/styles.ts')) {
-    assert.doesNotMatch(read(`../src/${file}`), /import ['"][./]*(quiet\/)?(tokens|calm|referral|polish|agent)\.css['"]/, file)
+    assert.doesNotMatch(read(`../src/${file}`), /import ['"][./]*(quiet\/)?(legacy|tokens|type|calm|referral|polish|agent)\.css['"]/, file)
   }
   assert.equal((read('../src/styles.css').match(/^\.sr-only \{/gm) ?? []).length, 1, 'one .sr-only rule, as on main')
 })

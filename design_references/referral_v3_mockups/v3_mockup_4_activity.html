@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Activity v3</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+input::placeholder{color:#737A85}
+@keyframes calmIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.calm-in{animation:calmIn 560ms ease-out both}
+@media (prefers-reduced-motion: reduce){.calm-in{animation:none}}
+</style>
+</helmet>
+<div style="height: 100vh; display: flex; overflow: hidden; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column">
+    <header>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 24px 40px; display: flex; align-items: center; gap: 44px; flex-wrap: wrap">
+      <a href="CalmHome.dc.html" aria-label="Lamina, home" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #1C2430">
+        <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 4.5v17M4.5 13h17" stroke="#34475B" stroke-width="1.3"/><circle cx="13" cy="3" r="2" fill="#A5553A"/><circle cx="13" cy="23" r="2" fill="#34475B"/><circle cx="3" cy="13" r="1.7" fill="#34475B"/><circle cx="23" cy="13" r="1.7" fill="#A5553A"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 20px; letter-spacing: 0.2em">LAMINA</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; gap: 30px; flex-grow: 1; font-size: 14px">
+        <a href="CalmHome.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Home</a><a href="CalmPatients.dc.html" style="text-decoration: none; color: #5A6270; padding: 6px 0">Patients</a><a href="CalmActivity.dc.html" aria-current="page" style="text-decoration: none; color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430; padding: 6px 0">Activity</a>
+      </nav>
+      <button aria-label="Profile, your agent and settings" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 12px; font-weight: 600; letter-spacing: 0.04em">AT</button>
+    </div>
+  </header>
+    <div style="flex: 1 1 auto; overflow: auto">
+      <main style="max-width: 760px; margin: 0 auto; padding: 48px 40px 48px">
+        <div style="display: flex; align-items: center; gap: 10px"><h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 38px; line-height: 1.15; color: #1C2430">Activity</h1><button aria-label="Every action shows its true stage: a draft is “Prepared · not sent” until someone sends it, and a reply is “Received” until someone checks it. Bookings and orders live in your own systems." title="Every action shows its true stage: a draft is “Prepared · not sent” until someone sends it, and a reply is “Received” until someone checks it. Bookings and orders live in your own systems." style="flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FFFFFF; color: #5A6270; font-size: 12px; line-height: 1; cursor: help">?</button></div>
+        <p class="calm-in" style="margin-top: 10px; margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 19px; line-height: 1.55; color: #3E4652">Nothing has happened yet today.</p>
+        <div style="margin-top: 26px; padding: 20px 0; border-top: 1px solid #E4E0D8; border-bottom: 1px solid #E4E0D8; display: flex; flex-wrap: wrap; gap: 24px">
+          <div style="flex: 1 1 120px"><div style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.3; color: #1C2430">0</div><div style="margin-top: 4px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; color: #5A6270">referrals triaged</div></div><div style="flex: 1 1 120px"><div style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.3; color: #1C2430">0</div><div style="margin-top: 4px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; color: #5A6270">requests sent</div></div><div style="flex: 1 1 120px"><div style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.3; color: #1C2430">0</div><div style="margin-top: 4px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; color: #5A6270">replies received</div></div><div style="flex: 1 1 120px"><div style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.3; color: #1C2430">0</div><div style="margin-top: 4px; font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; color: #5A6270">handed to scheduling</div></div>
+        </div>
+        <div aria-label="Filter activity" style="margin-top: 24px; display: flex; gap: 8px; flex-wrap: wrap">
+          <button aria-pressed="true" style="padding: 8px 16px; border-radius: 999px; border: 1px solid #34475B; background: #34475B; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #FFFFFF">All</button><button aria-pressed="false" style="padding: 8px 16px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #1C2430">By Lamina</button><button aria-pressed="false" style="padding: 8px 16px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #1C2430">By people</button><button aria-pressed="false" style="padding: 8px 16px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #1C2430">Sent</button><button aria-pressed="false" style="padding: 8px 16px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #1C2430">Received</button><button aria-pressed="false" style="padding: 8px 16px; border-radius: 999px; border: 1px solid #DAD5CB; background: transparent; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #1C2430">Documents</button>
+        </div>
+        <section style="margin-top: 32px">
+          <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.3; color: #1C2430">Today</h2>
+          <p style="margin: 8px 0 0; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #5A6270">Nothing yet.</p>
+        </section>
+        <section style="margin-top: 32px">
+          <div style="display: flex; align-items: baseline; gap: 10px"><h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 22px; line-height: 1.3; color: #1C2430">Earlier this week</h2><span style="font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 1.5; color: #5A6270">84 actions</span></div>
+          <ul style="margin: 12px 0 0; list-style: none; padding: 0; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 16px; overflow: hidden"><sc-for list="{{rows}}" as="e" hint-placeholder-count="10">
+            <li style="{{e.style}}">
+              <span style="flex: none; width: 120px; font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #5A6270; padding-top: 2px">{{e.when}}</span>
+              <span style="flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 1.5; color: #1C2430">{{e.what}}</span>
+              <span style="flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: #34475B; white-space: nowrap; padding-top: 2px"><span aria-hidden="true" style="{{e.dot}}"></span>{{e.stage}}</span>
+            </li>
+          </sc-for></ul>
+          <div style="margin-top: 10px; display: flex; gap: 20px">
+            <button onClick="{{more}}" style="border: none; background: transparent; padding: 6px 0; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #34475B; cursor: pointer">{{moreLabel}}</button>
+            <button style="border: none; background: transparent; padding: 6px 0; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55; color: #1C2430; color: #5A6270; cursor: pointer">Show all 84</button>
+          </div>
+        </section>
+      </main>
+    </div>
+    <sc-if value="{{barShown}}" hint-placeholder-val="{{ true }}">
+      <div class="calm-in" style="flex: none; padding: 14px 32px 26px; display: flex; justify-content: center; animation-delay: 200ms">
+        <div style="width: 100%; max-width: 640px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 6px 6px 6px 22px; box-shadow: 0 4px 18px rgba(28,36,48,0.07)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+          <label for="ask-lamina" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask Lamina</label>
+          <input id="ask-lamina" placeholder="Ask about anything Lamina did…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 17px; color: #1C2430; padding: 9px 0">
+          <button onClick="{{openPanel}}" aria-label="Send to Lamina" style="width: 40px; height: 40px; flex: none; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </sc-if>
+  </div>
+  <aside aria-label="Conversation with Lamina" style="{{panelStyle}}">
+    <div style="width: 440px; height: 100%; display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 22px 24px; border-bottom: 1px solid #EEEAE3">
+        <div style="flex: 1 1 auto">
+          <div style="font-family: Newsreader, Georgia, serif; font-size: 20px">Lamina</div>
+          <div style="font-size: 13px; color: #5A6270; margin-top: 2px">One conversation, picked up from any page</div>
+        </div>
+        <button onClick="{{closePanel}}" aria-label="Close conversation" style="width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3E4652" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <div style="flex: 1 1 auto; overflow: auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 22px">
+        <div style="align-self: flex-end; max-width: 80%; background: #E8ECF0; border-radius: 16px 16px 4px 16px; padding: 10px 14px; font-size: 15px; line-height: 1.5">What did you send today?</div>
+        <div>
+          <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6">One request went out: Iris Delacroix’s thyroid ultrasound, to Dr. Casey Placeholder at 11:05 am.</p>
+          <p style="margin: 12px 0 0; font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 1.6; color: #3E4652">Lena Fischer’s packet is prepared but not sent. It’s waiting for Front desk.</p>
+          <button onClick="{{toggleSrc}}" aria-expanded="{{srcExpanded}}" style="margin-top: 14px; display: inline-flex; border: none; background: transparent; padding: 8px 0; font-size: 13px; color: #34475B; cursor: pointer">{{srcLabel}}</button>
+          <sc-if value="{{src}}" hint-placeholder-val="{{ false }}">
+            <ul style="list-style: none; margin: 4px 0 0; padding: 12px 14px; border: 1px solid #E4E0D8; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #3E4652">
+              <li>Fax confirmation · today, 11:06 am</li><li>Packet draft · today, 9:40 am</li>
+            </ul>
+          </sc-if>
+        </div>
+      </div>
+      <div style="padding: 16px 20px 24px; border-top: 1px solid #EEEAE3">
+        <div style="display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #E4E0D8; border-radius: 999px; padding: 6px 6px 6px 18px">
+          <label for="followup" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask a follow-up</label>
+          <input id="followup" placeholder="Ask a follow-up…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 16px; color: #1C2430; padding: 8px 0">
+          <button aria-label="Send" style="width: 36px; height: 36px; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </aside>
+  
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const panel = (this.state && this.state.panel !== undefined) ? this.state.panel : false;
+const srcOpen = Boolean(this.state && this.state.src);
+const shared = {
+barShown: !panel,
+panelStyle: 'flex: none; width: ' + (panel ? 440 : 0) + 'px; overflow: hidden; background: #FBFAF7; border-left: ' + (panel ? '1px solid #E4E0D8' : '0 solid transparent') + '; box-shadow: ' + (panel ? '-8px 0 30px rgba(28,36,48,0.06)' : 'none') + '; transition: width 380ms cubic-bezier(.2,.7,.2,1), box-shadow 380ms',
+openPanel: () => this.setState({ panel: true }),
+closePanel: () => this.setState({ panel: false }),
+src: srcOpen,
+srcExpanded: srcOpen ? 'true' : 'false',
+toggleSrc: () => this.setState({ src: !srcOpen }),
+srcLabel: srcOpen ? 'Hide sources' : 'Based on 3 sources ›'
+};
+const n = (this.state && this.state.n) || 10;
+const dots = {
+prepared: 'width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #34475B; box-sizing: border-box',
+done: 'width: 7px; height: 7px; border-radius: 50%; background: #34475B',
+received: 'width: 7px; height: 7px; border-radius: 50%; background: #A5553A'
+};
+const base = [["Nov 30", "4:12 pm", "Partial reply from Dr. Sample’s office for Victor Alvarez", "Received", "received"], ["Nov 30", "2:30 pm", "Front desk marked Morgan Rivera ready for your decision", "Done", "done"], ["Nov 30", "11:25 am", "Lamina triaged Ruth Abernathy’s referral", "Done", "done"], ["Nov 30", "11:25 am", "Referral packet attached for Ruth Abernathy", "Read by Lamina", "done"], ["Nov 30", "11:05 am", "Request for Iris Delacroix’s thyroid ultrasound", "Sent", "done"], ["Nov 30", "9:40 am", "Packet for Lena Fischer, waiting for Front desk", "Prepared · not sent", "prepared"], ["Nov 29", "5:08 pm", "You updated the osteoporosis rule to version 2", "Done", "done"], ["Nov 29", "5:02 pm", "Lab request for Hana Kobayashi", "Sent", "done"], ["Nov 29", "3:20 pm", "Samuel Okoro handed to scheduling", "Approved", "done"], ["Nov 29", "1:45 pm", "You declined Nora Quinn; Front desk to tell the referring office", "Decision made", "done"]];
+const all = [];
+for (let i = 0; i < 30; i++) { const e = base[i % base.length]; all.push(e); }
+return Object.assign(shared, {
+rows: all.slice(0, n).map((e, i) => ({ when: e[0] + ', ' + e[1], what: e[2], stage: e[3], dot: dots[e[4]],
+style: 'display: flex; align-items: flex-start; gap: 16px; padding: 14px 20px;' + (i ? ' border-top: 1px solid #EEEAE3;' : '') })),
+more: () => this.setState({ n: n + 10 }),
+moreLabel: 'Show 10 more'
+});
+}
+}
+</script>
+</body>
+</html>

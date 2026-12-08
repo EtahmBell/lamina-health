@@ -14,7 +14,7 @@ import { fieldWord, firstName, nextStepModel, valueWord, whyModel, type ActionId
  * The Next step card (design_references/agent_mockups, the same component everywhere): on the
  * referral page (right, 300 px, sticky), in the conversation panel's tray, in Home's Review pop-up
  * and as a phone bottom sheet. In order: the stage with its dot; ONE question in serif; ONE Lamina
- * line with "Why"; the conflict as one line (only when there is one) with "Settle"; the main button
+ * line with "Why"; the conflict as one line (only when there is one) with "Correct it"; the main button
  * at full width; the secondary buttons side by side. Footnotes and "Then:" live in the pop-ups and
  * confirmations, never on the card.
  */
@@ -32,7 +32,7 @@ export function NextStepCard({ model, busy, variant, onAction, onWhy, onSettle, 
       aria-label={`Why: how Lamina triaged this`}>Why</button></>}</p>}
     {model.note && !model.settle && <p className="ns-note">{model.note}</p>}
     {model.settle && <p className="ns-conflict"><span className="calm-dot prepared" aria-hidden="true" />{model.settle.full}{' '}
-      <button type="button" className="ns-link strong" onClick={onSettle}>{model.settle.canResolve ? 'Settle' : 'See both'}</button></p>}
+      <button type="button" className="ns-link strong" onClick={onSettle}>{model.settle.canResolve ? 'Correct it' : 'See both'}</button></p>}
     {main && <div className="ref-actions ns-actions" role="group" aria-label="Next step actions">
       <button type="button" className="calm-pill primary ns-main" disabled={busy} onClick={() => onAction(main.id)}>{main.label}</button>
       {rest.length > 0 && <div className="ns-secondary">{rest.map((action) => <button key={action.id} type="button" className="calm-pill" disabled={busy}
@@ -58,7 +58,7 @@ export type DialogKind = null | 'why' | 'settle' | 'accept' | 'redirect' | 'decl
 
 /**
  * Everything the card's buttons do, for any surface: the same endpoints as the referral page always
- * used, the same pop-ups (Why, Settle, accept/redirect/decline, ready, flag, request, type, correct,
+ * used, the same pop-ups (Why, Correct it, accept/redirect/decline, ready, flag, request, type, correct,
  * tell the office). `onPageAction` handles what only the full page can show (open a request or a
  * reply in Requests, the patient record); without it those open the full referral.
  */
@@ -194,7 +194,7 @@ export function WhyDialog({ detail, reader, onClose, adjust }: { detail: Referra
 export function SettleDialog({ detail, reader, busy, onClose, onChoose }: { detail: ReferralDetail; reader: Reader; busy: boolean; onClose: () => void; onChoose: (conflict: CorrectionConflict, choice: 'keep_correction' | 'apply_rule') => void }) {
   const first = firstName(detail.referral.patient.name)
   const conflicts = detail.correction_conflicts ?? []
-  const title = conflicts.length === 1 ? `Settle the ${fieldWord(conflicts[0].field)} for ${first}` : `Settle ${conflicts.length} things for ${first}`
+  const title = conflicts.length === 1 ? `Correct the ${fieldWord(conflicts[0].field)} for ${first}` : `Correct ${conflicts.length} things for ${first}`
   return <Dialog label={title} onClose={onClose} wide>
     <DialogHead title={title} onClose={onClose} />
     {conflicts.map((conflict) => {
@@ -210,19 +210,19 @@ export function SettleDialog({ detail, reader, busy, onClose, onChoose }: { deta
           Afterwards {ruleBy} updated the {conflict.referral_type} rule (version {conflict.rule_version}), which now says <strong>{valueWord(conflict.rule_value)}</strong>.</p>
         <div className="ref-choices">
           <div className="ref-choice">
-            <div className="calm-label">{mine ? 'Your correction' : `${conflict.corrected_by_name ?? 'The'} correction`}</div>
+            <div className="calm-field">{mine ? 'Your correction' : `${conflict.corrected_by_name ?? 'The'} correction`}</div>
             <div className="ref-choice-value">{capital(valueWord(conflict.corrected_value))}</div>
             <p>Keeps what {mine ? 'you' : corrector} chose for {first}. The correction still applies until someone chooses.</p>
             {canChoose && <button type="button" className="calm-pill primary" disabled={busy} onClick={() => onChoose(conflict, 'keep_correction')}>Keep {valueWord(conflict.corrected_value)}</button>}
           </div>
           <div className="ref-choice">
-            <div className="calm-label">{reader.physician && conflict.rule_by_you ? 'Your newer rule' : 'The newer rule'}</div>
+            <div className="calm-field">{reader.physician && conflict.rule_by_you ? 'Your newer rule' : 'The newer rule'}</div>
             <div className="ref-choice-value">{capital(valueWord(conflict.rule_value))}</div>
             <p>What the {conflict.referral_type} rule says now (version {conflict.rule_version}).</p>
             {canChoose && <button type="button" className="calm-pill" disabled={busy} onClick={() => onChoose(conflict, 'apply_rule')}>Follow the rule</button>}
           </div>
         </div>
-        {!canChoose && <p className="ref-sub">{reader.physician ? conflictDecider(conflict) : `Only ${reader.doctor} can settle this.`}</p>}
+        {!canChoose && <p className="ref-sub">{reader.physician ? conflictDecider(conflict) : `Only ${reader.doctor} can correct this.`}</p>}
       </div>
     })}
     <p className="ref-sub ref-dialog-note">This only changes {first}’s referral. The rule stays as it is, and the choice is recorded in the history.</p>

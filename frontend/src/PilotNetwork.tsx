@@ -72,7 +72,7 @@ export function NetworkPage({ status, navigate }: { status: PilotStatus; navigat
     : 'By fax, phone or email, as they do today.'
 
   return <main className="network-v2" aria-labelledby="network-title">
-    <p className="calm-label">Network</p>
+    <p className="calm-field">Network</p>
     <h1 id="network-title" className="agent-v2-title">Colleagues</h1>
     <p className="agent-v2-lead network-v2-lead">Physicians your practice works with: colleagues you added from the national registry, and clinicians who referred patients to you. Lamina never connects, suggests or posts on your behalf.</p>
 

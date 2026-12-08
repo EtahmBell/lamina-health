@@ -544,6 +544,12 @@ async def upload_document(
     ))
 
 
+@router.get("/documents/{document_id}/pages")
+def document_pages(document_id: str, context: Practice, services: Services) -> dict:
+    """The document's extracted text, page by page, for the in-Lamina packet viewer."""
+    return _run(lambda: services.intake.document_pages(context, document_id))
+
+
 @router.get("/documents/{document_id}/link")
 def document_link(document_id: str, context: Practice, services: Services) -> dict:
     """S3: a signed download link that expires in 60 seconds, for a member of this practice only.

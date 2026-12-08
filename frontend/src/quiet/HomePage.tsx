@@ -15,7 +15,7 @@ import { publishWaitingCount } from './askState.ts'
 import { FitQuestions } from './FitQuestions.tsx'
 import { calmHome, itemKey, narrativeOf, waitingItems, type GroupId, type Voice } from './needs.ts'
 import { RowText } from './RowText.tsx'
-import { reviewTarget } from './agentView.ts'
+import { referralHref, reviewTarget } from './agentView.ts'
 import { ReviewPopup } from './ReviewPopup.tsx'
 import { usePhone } from './slots.ts'
 import { SeeAll } from './SeeAll.tsx'
@@ -108,7 +108,7 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
           : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="calm-quiet">Try again below.</span></>
           : <>{story.lead}{story.start && <> Start with {story.start.item
             ? story.start.item.patient_name
-              ? <><QuietLink to={story.start.item.path} navigate={navigate}>{story.start.name}</QuietLink>: {story.why}.</>
+              ? <><QuietLink to={referralHref(story.start.item, pilotPaths.referral) ?? story.start.item.path} navigate={navigate}>{story.start.name}</QuietLink>: {story.why}.</>
               : <><QuietLink to={story.start.item.path} navigate={navigate}>{story.start.item.kind === 'intake_waiting' ? 'the received documents in Intake' : story.start.name.charAt(0).toLowerCase() + story.start.name.slice(1)}</QuietLink>.</>
             : <><button type="button" className="calm-inline-link" onClick={() => openFit(0)}>your {calm.fit.length === 1 ? 'fit question' : `${calm.fit.length} fit questions`}</button>.</>}</>}</>}
       </p>
@@ -121,7 +121,7 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
         <SectionState error={error} onRetry={load}
           empty={home && calm.total === 0 && (physician ? 'Nothing is waiting. I’ll say when something comes back to you.' : 'Nothing is waiting on you.')} />
         {calm.rows.length > 0 && <ul className="calm-rows">{calm.rows.map((row, index) => <li key={row.key} className={motion('calm-row')} style={motion.delay(rowDelay(index))}>
-          <RowText name={row.name} reason={row.reason} />
+          <RowText name={row.name} reason={row.reason} href={referralHref(row.item, pilotPaths.referral)} navigate={navigate} />
           {row.item && <button type="button" className="calm-pill" onClick={() => toggleLater(row.key)} aria-label={`Later: ${row.name}`}>Later</button>}
           <button type="button" className="calm-pill primary" onClick={() => go(row.item)} aria-label={`${row.action}: ${row.name}`}>{row.action}</button>
         </li>)}</ul>}
@@ -147,7 +147,7 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
         <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How it represents you' : `How it represents ${doctor}`}</QuietLink>
       </p>
     </main>
-    {modal?.kind === 'all' && <SeeAll calm={calm} voice={voice} later={later} focus={modal.focus} onClose={() => setModal(null)} onLater={toggleLater}
+    {modal?.kind === 'all' && <SeeAll calm={calm} voice={voice} later={later} focus={modal.focus} onClose={() => setModal(null)} onLater={toggleLater} navigate={navigate}
       onOpen={(item) => { const referralId = reviewTarget(item); if (referralId) setModal({ kind: 'review', referralId }); else { setModal(null); navigate(item.path) } }}
       onAnswer={(item) => { loadReferrals(); setModal({ kind: 'fit', start: Math.max(0, calm.fit.findIndex((fit) => itemKey(fit) === itemKey(item))), items: calm.fit }) }} />}
     {modal?.kind === 'review' && <ReviewPopup referralId={modal.referralId} status={status} navigate={navigate} onClose={() => setModal(null)} />}

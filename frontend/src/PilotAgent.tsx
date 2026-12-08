@@ -39,7 +39,7 @@ export function ProposalSummary({ proposal, voice = { physician: true, doctor: '
       ? <p className="pilot-proposal-basis">{proposal.source_text.replace(/\bin_person\b/g, 'in-person').replace(/\beconsult\b/g, 'eConsult')}</p>
       : <p className="pilot-quote">“{proposal.source_text}”</p>}
     {proposal.structured
-      ? <><p><strong>Drafted as a rule:</strong> for <em>{proposal.referral_type === 'Unassigned' ? 'which referral type?' : proposal.referral_type}</em> referrals —</p><ul>{lines.map((line) => <li key={line}>{line}</li>)}</ul></>
+      ? <><p><strong>Drafted as a rule:</strong> for <span>{proposal.referral_type === 'Unassigned' ? 'which referral type?' : proposal.referral_type}</span> referrals —</p><ul>{lines.map((line) => <li key={line}>{line}</li>)}</ul></>
       : <p className="muted-note">I couldn’t turn this into a structured rule, so I kept it as a note. {voice.physician ? 'Edit it into a rule if you want me to act on it.' : `Only ${voice.doctor} can turn it into a rule.`}</p>}
     {/* What was NOT turned into a rule (negations, exceptions, vague recency) — check before confirming. */}
     {(proposal.review_notes ?? []).length > 0 && <div className="pilot-panel"><p><strong>Check before confirming</strong></p><ul>{(proposal.review_notes ?? []).map((note) => <li key={note}>{note}</li>)}</ul></div>}

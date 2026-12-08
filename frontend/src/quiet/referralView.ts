@@ -124,19 +124,19 @@ export const officeOf = (detail: Pick<ReferralDetail, 'referral'>) => {
 const lowerType = (type: string) => type.charAt(0).toLowerCase() + type.slice(1)
 const capitalFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** The settle line: a correction and a newer rule disagree (one line; the choice opens as a pop-up). */
+/** The conflict line: a correction and a newer rule disagree (one line; "Correct it" opens the choice as a pop-up). */
 export function settleLine(conflicts: CorrectionConflict[] | undefined, reader: Reader): SettleLine | null {
   const conflict = conflicts?.[0]
   if (!conflict) return null
   const field = fieldWord(conflict.field)
   const more = (conflicts?.length ?? 0) > 1 ? ` (and ${conflicts!.length - 1} more)` : ''
-  const Field = field.charAt(0).toUpperCase() + field.slice(1)
   if (!reader.physician) {
-    return { full: `${Field}: a correction and a newer rule disagree${more}.`, slim: `${reader.doctor} is settling the ${field}.`, canResolve: false }
+    return { full: `An earlier correction and a newer rule disagree on ${field}${more}.`, slim: `${reader.doctor} is correcting the ${field}.`, canResolve: false }
   }
-  // One line (ux-agent): what differs; who said what, and the choice, are in the Settle pop-up.
+  // One line (v3 mockup 1): who said what, and the choice, are in the "Correct it" pop-up.
+  const correction = conflict.corrected_by_you === false ? 'An earlier correction' : 'Your earlier correction'
   const rule = conflict.rule_by_you === false ? 'the newer rule' : 'your newer rule'
-  return { full: `${Field} differs from ${rule}${more}.`, slim: `Settle the ${field} first.`, canResolve: conflict.can_resolve !== false }
+  return { full: `${correction} and ${rule} disagree on ${field}${more}.`, slim: `Correct the ${field} first.`, canResolve: conflict.can_resolve !== false }
 }
 
 function suggestionOf(detail: ReferralDetail, reader: Reader): NextStepModel['suggestion'] {
@@ -370,7 +370,7 @@ function nextStepBase(detail: ReferralDetail, reader: Reader): NextStepModel {
     }
     if (task) return { ...base, ...task, actions: onePrimary([...task.actions, ...(duplicate ? [duplicate] : [])]) }
     // The physician's move: nothing for staff to do here (said plainly).
-    const waiting = key === 'conflict' ? `Waiting for ${reader.doctor} to settle a correction`
+    const waiting = key === 'conflict' ? `Waiting for ${reader.doctor} to correct a disagreement`
       : key === 'fit_question' ? `Waiting for ${reader.doctor} to answer a fit question`
       : key === 'flagged' ? `Flagged for ${reader.doctor}`
       : `Waiting for ${reader.doctor}’s decision`
@@ -716,3 +716,51 @@ export const referrerQuestion = (facts: PacketFact[]) => facts.find((fact) => fa
 
 /** Today's date in the practice's zone, for ages. */
 export const practiceToday = (now: Date = new Date()) => dayIn(now)
+
+/* ------------------------------------------------------------------ v3 referral page */
+
+/** The one line under the patient's name (v3 mockup 1): "74 · Female · Born Sep 9, 1952 · referred by Dr. Casey Placeholder". */
+export function headerLine(detail: Pick<ReferralDetail, 'referral'>, today: string): string {
+  const identity = identityLine(detail.referral.patient, today)
+  const sender = detail.referral.sender.name.trim()
+  return [identity, sender ? `referred by ${sender}` : ''].filter(Boolean).join(' · ')
+}
+
+/** Pages across the referral's documents (0 when no document reports a page count). */
+export const packetPageCount = (detail: Pick<ReferralDetail, 'referral'>) => pages(detail)
+
+/** "From the referral packet, 4 pages." -- the line under the clinical summary. */
+export function packetNote(detail: Pick<ReferralDetail, 'referral'>): string {
+  const count = pages(detail)
+  return count ? `From the referral packet, ${count} page${count === 1 ? '' : 's'}.` : 'From the referral packet.'
+}
+
+/** A document row's second line: "4 pages · fax · Nov 29" (size when the page count is unknown). */
+export function documentLine(document: ReferralDetail['referral']['documents'][number], detail: Pick<ReferralDetail, 'referral' | 'history'>): string {
+  const count = document.page_count ?? 0
+  const size = count ? `${count} page${count === 1 ? '' : 's'}` : `${Math.max(1, Math.round(document.size_bytes / 1024))} KB`
+  const { how } = arrival(detail)
+  const channel = how === 'fax' || how === 'email' ? how : 'upload'
+  const read = document.extraction_status === 'extracted' ? '' : 'not read automatically'
+  return [size, channel, dateLabel(document.uploaded_at), read].filter(Boolean).join(' · ')
+}
+
+/** The sections of the referral page, in reading order (the "On this page" list). */
+export const REFERRAL_SECTIONS = [
+  { id: 'ref-reason', label: 'Reason' }, { id: 'ref-clinical', label: 'Clinical summary' }, { id: 'ref-checklist', label: 'Checklist' },
+  { id: 'ref-requests', label: 'Requests' }, { id: 'ref-documents', label: 'Documents' }, { id: 'ref-contacts', label: 'Contacts' },
+  { id: 'ref-history', label: 'History' },
+] as const
+
+/**
+ * Which section the "On this page" dot marks: the last section whose top has scrolled to within
+ * `offset` px of the top of the scroll area; the first one before any has; the last one once the page
+ * is scrolled to the bottom (a short last section can never reach the top).
+ */
+export function currentSection(tops: Array<{ id: string; top: number }>, offset: number, atBottom: boolean): string | null {
+  if (tops.length === 0) return null
+  if (atBottom) return tops[tops.length - 1].id
+  let current = tops[0].id
+  for (const { id, top } of tops) if (top <= offset) current = id
+  return current
+}

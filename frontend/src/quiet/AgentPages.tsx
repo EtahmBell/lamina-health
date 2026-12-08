@@ -65,7 +65,7 @@ export function AgentPage({ status, navigate, tab }: { status: PilotStatus; navi
     : `Shadow mode: it recommends; ${deciders}.`
   return <main className="agent-v2" aria-labelledby="agent-title">
     <header className="agent-v2-head">
-      <p className="calm-label">{physician ? 'Your agent' : 'Your practice’s agent'}</p>
+      <p className="calm-field">{physician ? 'Your agent' : 'Your practice’s agent'}</p>
       <h1 id="agent-title" className="agent-v2-title">{fullName}’s agent</h1>
       <p className="agent-v2-mode">{mode && <><span className={`calm-dot ${lifecycle?.state === 'initializing' ? 'prepared' : 'done'}`} aria-hidden="true" />{mode}</>}</p>
     </header>
@@ -375,7 +375,7 @@ function EditRuleDialog({ target, voice, onClose, onSaved }: { target: EditTarge
   const confirmed = usage?.confirmed_at ? ` Version ${usage.version} confirmed ${by}on ${formatDate(usage.confirmed_at)}.` : ''
   const title = row.editable ? 'Edit rule' : physician ? 'Rule' : 'Suggest a change'
   return <Dialog label={title} onClose={onClose}>
-    <DialogHead title={title} sub={<span className="calm-label">{type.referral_type} · {sectionLabel}</span>} onClose={onClose} />
+    <DialogHead title={title} sub={<span className="calm-field">{type.referral_type} · {sectionLabel}</span>} onClose={onClose} />
     {retiring ? <>
       <p className="ref-dialog-text">{scopeRow ? <>Stop using every rule for {lowerType} referrals? New triage won’t judge them against a rule until you add one again.</>
         : <>Retire “{sentenceCase(row.text)}”? New triage stops using it. Past triage keeps the version it used.</>} This is recorded with your name.</p>
@@ -718,7 +718,7 @@ function PublicTab({ status, voice }: { status: PilotStatus; voice: Voice }) {
           // Staff read what is shared; the choice is the physician's (never shown as disabled controls).
           : <p className="agent-public-link">{types.filter((type) => type.shared).map((type) => type.name).join(', ') || 'Nothing shared yet.'}</p>}
         <p className="agent-v2-hint">For each type: what {physician ? 'you see' : `${doctor} sees`} and what to include. Never urgency signals, “always comes to you” rules or anything unconfirmed.</p>
-        {physician ? <><label className="calm-label agent-public-label" htmlFor="public-intro">One-line introduction</label>
+        {physician ? <><label className="calm-field agent-public-label" htmlFor="public-intro">One-line introduction</label>
           <textarea id="public-intro" className="agent-public-input" rows={2} value={draft.intro} onChange={set('intro')} disabled={busy} /></>
           : <><h2 className="calm-label agent-public-label">One-line introduction</h2><p className="agent-public-link">{draft.intro || '—'}</p></>}
         <h2 className="calm-label agent-public-label">Link</h2>

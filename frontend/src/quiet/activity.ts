@@ -6,6 +6,13 @@ export type ActivityFilter = 'all' | 'lamina' | 'people' | 'sent' | 'received' |
 /** ux-agent: received documents (fax, email, upload, the referring office's files) -- Activity's way into Intake. */
 export const DOCUMENT_EVENTS = new Set(['intake_document_received', 'intake_extracted', 'sender_document_received', 'referral_document_uploaded', 'document_uploaded'])
 export type Dot = 'prepared' | 'done' | 'received'
+/** Earlier this week (and older) shows ten lines at a time (v3 mockup 4). */
+export const EARLIER_PAGE = 10
+/** The earlier list's page: the first `shown` rows, then how many "Show N more" would add, and the total for "Show all N". */
+export function earlierPage<T>(rows: T[], shown: number): { rows: T[]; more: number; total: number } {
+  const visible = rows.slice(0, Math.max(0, shown))
+  return { rows: visible, more: Math.min(EARLIER_PAGE, rows.length - visible.length), total: rows.length }
+}
 export const TODAY_ROWS = 6
 
 const DECISIONS: Record<string, string> = {

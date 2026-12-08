@@ -1,0 +1,64 @@
+/* ======================================================================================
+ * The type floor: the five styles (quiet/tokens.css) on plain elements, for every pilot surface --
+ * the shell (.quiet), pop-ups portaled to <body> (.calm-backdrop) and sign-in, onboarding and
+ * two-step setup (.claim-shell).
+ *
+ * The shared stylesheet (styles.css) loads in a pilot build inside the low `legacy` cascade layer
+ * (quiet/legacy.css), so none of its sizes, weights, uppercase labels or italics can outrank these.
+ * Everything here uses :where() (zero specificity): any pilot class rule wins over the floor.
+ * ====================================================================================== */
+:where(.quiet, .calm-backdrop, .claim-shell) {
+  font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular);
+  line-height: var(--type-interface-line); color: var(--type-ink);
+}
+/* Nothing inherits a legacy size, weight, case, spacing or slant: every element starts from its parent. */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(*) {
+  font-family: inherit; font-size: inherit; font-weight: inherit; line-height: inherit;
+  letter-spacing: normal; text-transform: none; font-style: normal;
+}
+
+/* Title */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(h1) {
+  font-family: var(--type-serif); font-size: var(--type-title-size); font-weight: var(--type-regular); line-height: var(--type-title-line);
+}
+/* Heading */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(h2, h3, h4, h5, h6) {
+  font-family: var(--type-serif); font-size: var(--type-heading-size); font-weight: var(--type-regular); line-height: var(--type-heading-line);
+}
+/* Reading */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(p, li, dd, blockquote, td, figcaption) {
+  font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line);
+}
+/* Interface */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(button, input, select, textarea, summary, label, th, code, kbd, pre) {
+  font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line);
+}
+/* Small */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(small, dt, legend, caption, time) {
+  font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line);
+  color: var(--type-secondary);
+}
+/* Hierarchy within a style comes from colour only: emphasis is ink, never bold or slanted. */
+:where(.quiet, .calm-backdrop, .claim-shell) :where(strong, b, em, i, cite, mark) { font-weight: inherit; font-style: normal; color: var(--type-ink); }
+
+/* Small: a field label ("Urgency", "Referral type"), the eyebrow above a title. */
+.calm-field { display: block; margin: 0; font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular);
+  line-height: var(--type-small-line); color: var(--type-secondary); }
+
+/* The "?" beside a heading: help text on hover or tap (Small), with an accessible label. */
+.calm-help { position: relative; display: inline-flex; flex: none; }
+.calm-help-button { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--q-border-strong, #dad5cb); border-radius: 50%;
+  background: var(--q-surface, #fff); padding: 0; color: var(--type-secondary); font-family: var(--type-sans); font-size: var(--type-small-size);
+  font-weight: var(--type-regular); line-height: 1; cursor: help; }
+.calm-help-button:hover, .calm-help-button[aria-expanded="true"] { border-color: var(--q-slate, #34475b); color: var(--q-slate, #34475b); }
+.calm-help-button:focus-visible { outline: 2px solid var(--q-slate, #34475b); outline-offset: 2px; }
+.calm-help-tip { position: absolute; z-index: 20; top: calc(100% + 8px); left: -8px; width: max-content; max-width: min(320px, 80vw); box-sizing: border-box;
+  border: 1px solid var(--q-border, #e4e0d8); border-radius: 12px; background: var(--q-surface, #fff); padding: 10px 12px; box-shadow: 0 10px 28px rgba(28, 36, 48, .12);
+  font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); color: var(--type-body);
+  text-align: left; white-space: normal; }
+@media (max-width: 760px) { .calm-help-button { width: 32px; height: 32px; } }
+
+/* Shared markup (Claim.tsx, pilotUi.tsx) that the demo also renders: its eyebrow above a title is a
+ * label, so Small in the pilot. The demo build never loads this sheet. */
+.quiet .eyebrow, .calm-backdrop .eyebrow, .claim-shell .eyebrow { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular);
+  line-height: var(--type-small-line); color: var(--type-secondary); }

@@ -120,7 +120,7 @@ function PracticeSection({ status, onChanged }: { status: PilotStatus; onChanged
     </select></label>
     <div className="ref-field"><span id="settings-fax">Referral fax number</span>
       {faxes.length > 0 ? <p className="settings-value" aria-labelledby="settings-fax">{faxes.map((item) => faxWords(item.address)).join(', ')}
-        <span className="settings-sub"> · Connected to your fax line; the Lamina team changes it.</span></p>
+        <span className="settings-sub">Connected to your fax line; the Lamina team changes it.</span></p>
         : <div className="settings-inline"><input aria-labelledby="settings-fax" value={fax} inputMode="tel" onChange={(event) => setFax(event.target.value)} disabled={busy} placeholder="e.g. (555) 010-0100" />
           <button type="button" className="calm-pill" disabled={busy || !fax.trim()} onClick={() => void run(async () => { setAddresses(await addIntakeAddress('fax', fax.trim())); setFax('') }, 'Fax number added.')}>Add</button></div>}
     </div>

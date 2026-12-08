@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  getReferral, markReferralSeen, openReferralDocument, uploadReferralDocument, type PilotStatus, type ReferralDetail, type TriageChange,
+  getReferral, markReferralSeen, uploadReferralDocument, type PilotStatus, type ReferralDetail, type TriageChange,
 } from '../pilotApi.ts'
 import {
   actorText, canUse, changeText, eventLabel, isClosed, itemLabel, physicianLabel, pilotPaths, shortDoctor,
@@ -13,20 +13,19 @@ import { getPanelOpen, subscribePanelOpen } from './askState.ts'
 import { shortDateTimeLabel, whenLabel } from './dates.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
 import { NextStepTray, useNextStep } from './NextStep.tsx'
+import { PacketViewer, type PacketTarget } from './PacketViewer.tsx'
+import { HelpTip } from './parts.tsx'
 import { errorText, InformationRequestPanel, RequirementRow } from './referralParts.tsx'
 import {
-  checklistRows, firstName, HISTORY_VISIBLE, historyRows, identityLine, packetGroups, practiceToday, receivedDetail,
-  referredLine, referrerQuestion, requestRows, urgencyText, type PacketFact, type Reader,
+  checklistRows, currentSection, documentLine, firstName, headerLine, HISTORY_VISIBLE, historyRows, packetGroups, packetNote, practiceToday,
+  receivedDetail, REFERRAL_SECTIONS, referrerQuestion, requestRows, urgencyText, type PacketFact, type Reader,
 } from './referralView.ts'
 import { usePhone, useSlot } from './slots.ts'
 
 type Navigate = (path: string) => void
 
-const SECTIONS = [
-  { id: 'ref-reason', label: 'Reason' }, { id: 'ref-clinical', label: 'Clinical summary' }, { id: 'ref-checklist', label: 'Checklist' },
-  { id: 'ref-requests', label: 'Requests' }, { id: 'ref-documents', label: 'Documents' }, { id: 'ref-contacts', label: 'Contacts' },
-  { id: 'ref-history', label: 'History' },
-] as const
+/** How far below the top of the scroll area a section counts as the one being read. */
+const SPY_OFFSET = 120
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 /** Scroll a section into view inside the shell's page column and move focus to its heading. */
@@ -39,8 +38,43 @@ function jumpTo(id: string) {
 }
 
 /**
- * The referral page (design_references/agent_mockups 01-03; sections from referral_mockups): the
- * header, then the organised referral on the left (Reason, Clinical summary, Checklist, Requests,
+ * "On this page" (v3 mockup 1): a sticky list on the left, a dot on the section being read, updated
+ * as the page scrolls. Below 1080 px it becomes a row above the sections.
+ */
+function OnThisPage() {
+  const [current, setCurrent] = useState<string>(REFERRAL_SECTIONS[0].id)
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const scroller = ref.current?.closest<HTMLElement>('.calm-scroll')
+    if (!scroller) return undefined
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const top = scroller.getBoundingClientRect().top
+      const tops = REFERRAL_SECTIONS.flatMap(({ id }) => {
+        const node = document.getElementById(id)
+        return node ? [{ id, top: node.getBoundingClientRect().top - top }] : []
+      })
+      const next = currentSection(tops, SPY_OFFSET, scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2)
+      if (next) setCurrent(next)
+    }
+    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(measure) }
+    measure()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => { scroller.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (frame) window.cancelAnimationFrame(frame) }
+  }, [])
+  return <nav className="ref-onpage" aria-label="On this page" ref={ref}>
+    <div className="calm-field ref-onpage-label">On this page</div>
+    {REFERRAL_SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} aria-current={current === section.id ? 'true' : undefined}
+      className={current === section.id ? 'on' : ''} onClick={(event) => { event.preventDefault(); setCurrent(section.id); jumpTo(section.id) }}>
+      <span className="ref-onpage-dot" aria-hidden="true" />{section.label}</a>)}
+  </nav>
+}
+
+/**
+ * The referral page (v3 mockup 1): the header (name, one line), then three columns -- "On this page"
+ * (170 px, sticky), the sections (up to 640 px: Reason, Clinical summary, Checklist, Requests,
  * Documents, Contacts, History; the same order for every role) and ONE compact Next step card on the
  * right (300 px, sticky). Corrections, conflicts and reasoning open as pop-ups. With the conversation
  * open the card leaves the page: the panel shows a "Next step" tray above its input (one line, or the
@@ -60,6 +94,7 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   const [nextInView, setNextInView] = useState(true)
   const [trayOpen, setTrayOpen] = useState(false)
   const [sheet, setSheet] = useState(false)
+  const [packet, setPacket] = useState<PacketTarget | null>(null)
   // The tray remembers its state while the panel stays open; closing the panel resets it.
   useEffect(() => { if (!panelOpen) setTrayOpen(false) }, [panelOpen])
   // "Changed since you last looked" is taken from the FIRST load of this visit, then the visit is recorded.
@@ -149,14 +184,7 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
     {back}
     <header className="ref-head calm-in">
       <h1 className="calm-h1">{referral.patient.name}</h1>
-      {identityLine(referral.patient, practiceToday()) && <p className="ref-identity">{identityLine(referral.patient, practiceToday())}</p>}
-      <p className="ref-referred">{(() => {
-        // The practice name drops out on phones so the header stays two lines.
-        const line = referredLine(detail)
-        const practice = referral.sender.practice ? `, ${referral.sender.practice}` : ''
-        const at = practice ? line.indexOf(practice) : -1
-        return at < 0 ? line : <>{line.slice(0, at)}<span className="ref-referred-practice">{practice}</span>{line.slice(at + practice.length)}</>
-      })()}</p>
+      <p className="ref-identity">{headerLine(detail, practiceToday())}</p>
       {notes.length > 0 && <div className="ref-notes">{notes}</div>}
     </header>
     <AskScopeFor page="referral" placeholder={`Ask about ${first}…`}
@@ -171,15 +199,13 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
       {/* First in reading order; on the right on wide screens (CSS order). The card leaves the page
           while the chat is open (it is in the panel's tray instead). */}
       {!inTray && <aside className="ref-next" aria-label="Next step" ref={nextRef}>{kit.card('page')}</aside>}
+      <OnThisPage />
       <div className="ref-sections">
-        <nav className="ref-onpage" aria-label="On this page">
-          {SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} onClick={(event) => { event.preventDefault(); jumpTo(section.id) }}>{section.label}</a>)}
-        </nav>
         <ReasonSection detail={detail} />
-        <ClinicalSection detail={detail} onError={kit.setError} />
+        <ClinicalSection detail={detail} onOpen={setPacket} />
         <ChecklistSection detail={detail} reader={reader} navigate={navigate} onDetail={setDetail} />
         <RequestsSection detail={detail} physician={physician} openId={openRequest} onToggle={setOpenRequest} onChanged={() => void load()} />
-        <DocumentsSection detail={detail} busy={kit.busy} onUpload={(file) => void kit.act(() => uploadReferralDocument(referral.id, file), 'Document attached.')} onError={kit.setError} />
+        <DocumentsSection detail={detail} busy={kit.busy} onUpload={(file) => void kit.act(() => uploadReferralDocument(referral.id, file), 'Document attached.')} onOpen={setPacket} />
         <ContactsSection detail={detail} navigate={navigate} />
         <HistorySection detail={detail} reader={reader} />
       </div>
@@ -192,22 +218,19 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
       {kit.card('sheet', 'h3', () => setSheet(false))}
     </Dialog>}
     {kit.dialogs}
+    {packet && <PacketViewer detail={detail} target={packet} onClose={() => setPacket(null)} />}
   </main>
 }
 
 /* ------------------------------------------------------------------ sections */
 
-function Section({ id, title, sub, action, children }: { id: string; title: string; sub?: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** A section: its heading, the "?" with what the section is (v3: no subtitles), and an optional action on the right. */
+function Section({ id, title, help, action, children }: { id: string; title: string; help?: string; action?: ReactNode; children: ReactNode }) {
   return <section className="ref-section" id={id} aria-labelledby={`${id}-h`}>
-    <div className="ref-section-head"><h2 id={`${id}-h`} tabIndex={-1}>{title}</h2>{action}</div>
-    {sub && <p className="ref-sub">{sub}</p>}
+    <div className="ref-section-head"><h2 id={`${id}-h`} tabIndex={-1}>{title}</h2>{help && <HelpTip text={help} label={`About ${title.toLowerCase()}: ${help}`} />}
+      <span className="ref-section-rule" aria-hidden="true" />{action}</div>
     {children}
   </section>
-}
-
-function PageChip({ fact, onError }: { fact: { page: number; document_id: string; filename: string }; onError: (message: string) => void }) {
-  return <button type="button" className="ref-page-chip" aria-label={`Open page ${fact.page} of ${fact.filename}`}
-    onClick={() => void openReferralDocument(fact.document_id, fact.page).catch((err) => onError(errorText(err, 'Could not open the document.')))}>p.{fact.page}</button>
 }
 
 function ReasonSection({ detail }: { detail: ReferralDetail }) {
@@ -215,27 +238,35 @@ function ReasonSection({ detail }: { detail: ReferralDetail }) {
   const question = referrerQuestion(detail.packet?.facts ?? [])
   return <Section id="ref-reason" title="Reason for referral">
     <p className="ref-reason">{referral.reason}</p>
-    {question && <p className="ref-quote">“{question.text}” <span className="ref-page-note">p.{question.page}</span></p>}
+    {question && <p className="ref-quote">Referrer’s note: {question.text}</p>}
     {referral.submitted_referral_type && referral.submitted_referral_type !== referral.referral_type && <p className="ref-sub">Submitted as “{referral.submitted_referral_type}” · {referral.referral_type} in your practice’s types</p>}
-    {referral.clinical_context && <p className="ref-context"><span className="calm-label">Clinical context, as entered</span>{referral.clinical_context}</p>}
-    <dl className="ref-facts">
-      <div><dt className="calm-label">Urgency</dt><dd>{urgencyText(referral.sender_priority)}</dd></div>
-      <div><dt className="calm-label">Received</dt><dd>{receivedDetail(detail)}</dd></div>
-      <div><dt className="calm-label">Referral type</dt><dd>{referral.referral_type}</dd></div>
+    {referral.clinical_context && <p className="ref-context"><span className="calm-field">Clinical context, as entered</span>{referral.clinical_context}</p>}
+    <dl className="ref-facts ref-panel">
+      <div><dt className="calm-field">Urgency</dt><dd>{urgencyText(referral.sender_priority)}</dd></div>
+      <div><dt className="calm-field">Received</dt><dd>{receivedDetail(detail)}</dd></div>
+      <div><dt className="calm-field">Referral type</dt><dd>{referral.referral_type}</dd></div>
     </dl>
   </Section>
 }
 
-function ClinicalSection({ detail, onError }: { detail: ReferralDetail; onError: (message: string) => void }) {
+export const CLINICAL_HELP = 'Pulled from the referral packet. Context for this referral, not a chart: check your EHR before acting. Select a line to see it in the packet.'
+
+function ClinicalSection({ detail, onOpen }: { detail: ReferralDetail; onOpen: (target: PacketTarget) => void }) {
   const packet = detail.packet ?? { status: 'no_documents' as const, facts: [] }
   const groups = packetGroups(packet.facts as PacketFact[])
   const toDocuments = <a href="#ref-documents" onClick={(event) => { event.preventDefault(); jumpTo('ref-documents') }}>Documents</a>
-  return <Section id="ref-clinical" title="Clinical summary" sub="From the referral packet, with the page each line came from. Context for this referral, not a chart: check your EHR before acting.">
+  const first = detail.referral.documents[0]
+  return <Section id="ref-clinical" title="Clinical summary" help={CLINICAL_HELP}>
     {groups.length === 0 ? <p className="ref-empty">Not extracted yet{packet.status === 'not_extracted' ? ': the packet’s text couldn’t be read automatically. Open it under ' : packet.status === 'no_documents' ? ': no referral packet is attached. Attach one under ' : ': nothing under history, medications, results or allergies. See '}{toDocuments}.</p>
-      : groups.map((group) => <div className="ref-group" key={group.label}>
-        <h3 className="calm-label">{group.label}</h3>
-        <ul className="ref-lines">{group.facts.map((fact, index) => <li key={`${fact.document_id}-${fact.page}-${index}`}><span>{fact.text}</span><PageChip fact={fact} onError={onError} /></li>)}</ul>
-      </div>)}
+      : <dl className="ref-summary">{groups.map((group) => <div className="ref-group" key={group.label}>
+        <dt className="calm-field">{group.label}</dt>
+        <dd><ul className="ref-lines">{group.facts.map((fact, index) => <li key={`${fact.document_id}-${fact.page}-${index}`}>
+          <button type="button" className="ref-fact" aria-label={`${fact.text}. Show page ${fact.page} of ${fact.filename}`}
+            onClick={() => onOpen({ documentId: fact.document_id, page: fact.page, line: fact.line, fact: fact.text })}>{fact.text}</button>
+        </li>)}</ul></dd>
+      </div>)}</dl>}
+    {first && <p className="ref-packet-line">{packetNote(detail)}{' '}
+      <button type="button" className="calm-inline-link" onClick={() => onOpen({ documentId: first.id })}>View packet</button></p>}
   </Section>
 }
 
@@ -247,7 +278,7 @@ function ChecklistSection({ detail, reader, navigate, onDetail }: { detail: Refe
   const actions = detail.allowed_actions
   const rule = detail.recommendation?.requirements[0]
   const whose = reader.physician ? 'Your' : `${reader.doctor}’s`
-  return <Section id="ref-checklist" title="Checklist" sub={`What ${reader.physician ? 'you need' : `${reader.doctor} needs`} before deciding`}>
+  return <Section id="ref-checklist" title="Checklist" help={`What ${reader.physician ? 'you need' : `${reader.doctor} needs`} in the packet before deciding, from the ${lower} rule.`}>
     {!detail.recommendation ? <p className="ref-empty">Not triaged yet, so nothing has been checked.</p>
       : rows.length === 0 ? <p className="ref-empty">{whose} {lower} rule doesn’t list any required items yet, so Lamina hasn’t checked completeness.{' '}
         {reader.physician ? <a href={pilotPaths.rules} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.rules) }}>Add what you need for {lower} referrals</a>
@@ -289,7 +320,7 @@ function RequestsSection({ detail, physician, openId, onToggle, onChanged }: { d
   useEffect(() => { if (openId) setExpanded((current) => new Set([...current, openId])) }, [openId])
   const toggle = (id: string) => setExpanded((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); onToggle(null); return next })
   const responses = new Map((detail.sender_responses ?? []).map((response) => [response.id, response]))
-  return <Section id="ref-requests" title="Requests" sub="What was asked of the referring office, and what came back">
+  return <Section id="ref-requests" title="Requests" help="What was asked of the referring office, and what came back.">
     {rows.length === 0 ? <p className="ref-empty">No requests sent for {firstName(detail.referral.patient.name)}.</p>
       : <ul className="ref-rows">{rows.map((row) => {
         const isOpen = expanded.has(row.id)
@@ -312,25 +343,20 @@ function RequestsSection({ detail, physician, openId, onToggle, onChanged }: { d
   </Section>
 }
 
-function DocumentsSection({ detail, busy, onUpload, onError }: { detail: ReferralDetail; busy: boolean; onUpload: (file: File) => void; onError: (message: string) => void }) {
+function DocumentsSection({ detail, busy, onUpload, onOpen }: { detail: ReferralDetail; busy: boolean; onUpload: (file: File) => void; onOpen: (target: PacketTarget) => void }) {
   const { referral } = detail
   const canAttach = canUse(detail.allowed_actions, 'upload_document')
-  const open = (id: string, page?: number) => void openReferralDocument(id, page).catch((err) => onError(errorText(err, 'Could not open the document.')))
   return <Section id="ref-documents" title="Documents" action={canAttach ? <label className="ref-attach">+ Attach<input type="file" className="sr-only" disabled={busy}
     accept="application/pdf,image/png,image/jpeg,image/tiff,text/plain" onChange={(event) => { const file = event.target.files?.[0]; if (file) onUpload(file); event.target.value = '' }} /></label> : undefined}>
     {referral.documents.length === 0 ? <p className="ref-empty">No documents attached.</p>
-      : <ul className="ref-docs">{referral.documents.map((document) => {
-        const count = document.page_count ?? 0
-        return <li key={document.id}>
-          <div className="ref-doc-line">
-            <button type="button" className="ref-doc-name" onClick={() => open(document.id)}>{document.filename}</button>
-            <span className="ref-sub">{count ? `${count} page${count === 1 ? '' : 's'}` : `${Math.max(1, Math.round(document.size_bytes / 1024))} KB`} · {document.extraction_status === 'extracted' ? 'text read' : 'not read automatically, review it yourself'} · {whenLabel(document.uploaded_at)}</span>
-          </div>
-          {count > 1 && <div className="ref-doc-pages" aria-label={`Pages of ${document.filename}`}>{Array.from({ length: Math.min(count, 12) }, (_, index) => index + 1).map((page) =>
-            <button key={page} type="button" className="ref-page-chip" aria-label={`Open page ${page} of ${document.filename}`} onClick={() => open(document.id, page)}>p.{page}</button>)}
-            {count > 12 && <span className="ref-sub">+{count - 12} more in the document</span>}</div>}
-        </li>
-      })}</ul>}
+      : <ul className="ref-docs">{referral.documents.map((document) => <li key={document.id}>
+        {/* v3: one row per document -- icon, name, pages · channel · date, View -- opening the packet pop-up. */}
+        <button type="button" className="ref-doc-row" onClick={() => onOpen({ documentId: document.id })} aria-label={`View ${document.filename}`}>
+          <span className="ref-doc-icon" aria-hidden="true" />
+          <span className="ref-doc-text"><span className="ref-doc-name">{document.filename}</span><span className="ref-doc-meta">{documentLine(document, detail)}</span></span>
+          <span className="ref-doc-view">View</span>
+        </button>
+      </li>)}</ul>}
   </Section>
 }
 
@@ -345,8 +371,8 @@ function ContactsSection({ detail, navigate }: { detail: ReferralDetail; navigat
     referral.patient.insurance && { label: 'Insurance', value: referral.patient.insurance },
     referral.patient.external_id && { label: 'Chart / MRN', value: referral.patient.external_id },
   ] as Array<Item | null | '' | undefined>).filter((item): item is Item => Boolean(item))
-  return <Section id="ref-contacts" title="Contacts" sub="As written on the referral.">
-    <dl className="ref-facts">{items.map((item) => <div key={item.label}><dt className="calm-label">{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+  return <Section id="ref-contacts" title="Contacts" help="As written on the referral.">
+    <dl className="ref-facts">{items.map((item) => <div key={item.label}><dt className="calm-field">{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
     <p className="ref-sub ref-entered">{referral.patient_id && <><a href={pilotPaths.patient(referral.patient_id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patient(referral.patient_id ?? '')) }}>Patient record</a></>}</p>
   </Section>
 }

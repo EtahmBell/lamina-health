@@ -29,6 +29,10 @@ export function settingsSectionFrom(value: string | null | undefined): SettingsS
 export const reviewTarget = (item: Pick<HomeItem, 'referral_id' | 'path'>): string | null =>
   item.referral_id && item.path.startsWith('/me/referrals/') ? item.referral_id : null
 
+/** v3: a waiting item's name links to its referral page (Review / Resolve still open the pop-up); null when it isn't about a referral. */
+export const referralHref = (item: { referral_id?: string | null } | null | undefined, path: (id: string) => string): string | null =>
+  item?.referral_id ? path(item.referral_id) : null
+
 export type NetworkSort = 'specialty' | 'referrals' | 'name'
 const referralCount = (colleague: NetworkColleague) => colleague.referrals ?? 0
 export const referralWords = (count: number) => count === 0 ? 'No referrals yet' : `${count} referral${count === 1 ? '' : 's'}`

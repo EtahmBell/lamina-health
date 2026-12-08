@@ -270,7 +270,7 @@ export type ReferralDetail = {
   history: Array<{ event_type: string; actor: string; actor_name?: string; actor_role?: ActorRole; actor_is_you?: boolean; autonomy: 'automatic' | 'human'; metadata: Record<string, unknown>; created_at: string; summary?: string }>
   allowed_actions: ReferralAction[]
   /** Referral page: what the packet itself states, each fact with its document and page (never a chart). */
-  packet?: { status: 'extracted' | 'not_extracted' | 'no_documents'; facts: Array<{ category: 'history' | 'medications' | 'results' | 'allergies' | 'question'; text: string; page: number; document_id: string; filename: string }> }
+  packet?: { status: 'extracted' | 'not_extracted' | 'no_documents'; facts: Array<{ category: 'history' | 'medications' | 'results' | 'allergies' | 'question'; text: string; page: number; line?: number; document_id: string; filename: string }> }
   /** Whether paperwork (and booking) is staff's in this practice. */
   has_staff?: boolean
   /** The same possible-duplicate suggestion Patients and the patient record show (never merged automatically). */
@@ -359,6 +359,10 @@ export async function uploadReferralDocument(id: string, file: File): Promise<Re
 
 /** Authenticated download into a short-lived object URL (no bearer token in a link). */
 /** Opens a referral document; `page` (1-based) opens a PDF at that page (`#page=N`, honoured by browser viewers). */
+/** A document's extracted text, page by page, for the in-Lamina packet viewer (recorded as a view). */
+export type DocumentPages = { document_id: string; filename: string; status: string; page_count: number; pages: string[] }
+export const getDocumentPages = (documentId: string) => apiRequest<DocumentPages>(`/api/me/practice/documents/${encodeURIComponent(documentId)}/pages`)
+
 export async function openReferralDocument(documentId: string, page?: number | null): Promise<void> {
   const at = page && page > 0 ? `#page=${page}` : ''
   // S3 storage: a signed link that expires in 60 seconds (issued after the practice check). Local

@@ -133,9 +133,10 @@ test('History: plain sentences, three then "Show all", each event once', async (
   // The full audit log is reachable from "Show all".
   await expect(history.locator('details.source-record summary')).toBeVisible()
   expect(new Set(rows).size, 'no exact duplicates (same event, actor and time)').toBe(rows.length)
-  // The packet's facts carry their pages; the summary is labelled as context, not a chart.
+  // v3: the packet's facts open their page in the packet pop-up; the summary is labelled as context, not a
+  // chart, behind the "?" beside the heading.
   const clinical = physician.locator('#ref-clinical')
-  await expect(clinical).toContainText('Context for this referral, not a chart: check your EHR before acting.')
-  await expect(clinical.getByRole('button', { name: /^Open page 2 of referral-fax-e2e\.txt$/ }).first()).toBeVisible()
+  await expect(clinical.getByRole('button', { name: /Context for this referral, not a chart: check your EHR before acting\./ })).toBeVisible()
+  await expect(clinical.getByRole('button', { name: /Show page 2 of referral-fax-e2e\.txt$/ }).first()).toBeVisible()
   await expect(clinical).toContainText('Lisinopril 10 mg, daily')
 })

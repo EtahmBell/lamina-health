@@ -8,12 +8,12 @@ test('staff see the conflict read-only; the physician keeps the correction', asy
   const doctor = seed.practice_a.physician_name
   const staff = await as('staff')
   await openReferral(staff, seed.referrals.conflict_keep)
-  // ux-agent: one line on the card; the choice opens as a pop-up ("Settle"). Staff can look, never choose.
+  // v3: one line on the card; the choice opens as a pop-up ("Correct it"). Staff can look, never choose.
   const staffBanner = staff.locator('.ns-conflict')
-  await expect(staffBanner).toContainText('Visit type: a correction and a newer rule disagree.')
+  await expect(staffBanner).toContainText('An earlier correction and a newer rule disagree on visit type.')
   await staffBanner.getByRole('button', { name: 'See both' }).click()
-  const staffDialog = staff.getByRole('dialog', { name: 'Settle the visit type for Cole' })
-  await expect(staffDialog).toContainText(`Only ${shortDoctor(doctor)} can settle this.`)
+  const staffDialog = staff.getByRole('dialog', { name: 'Correct the visit type for Cole' })
+  await expect(staffDialog).toContainText(`Only ${shortDoctor(doctor)} can correct this.`)
   await expect(staffDialog.getByRole('button', { name: /^Keep |Follow the rule/ })).toHaveCount(0)
   await staff.keyboard.press('Escape')
   await expect(staffDialog).toHaveCount(0)
@@ -21,9 +21,9 @@ test('staff see the conflict read-only; the physician keeps the correction', asy
   const physician = await as('physician')
   await openReferral(physician, seed.referrals.conflict_keep)
   const banner = physician.locator('.ns-conflict')
-  await expect(banner).toContainText('Visit type differs from your newer rule.')
-  await banner.getByRole('button', { name: 'Settle', exact: true }).click()
-  const dialog = physician.getByRole('dialog', { name: 'Settle the visit type for Cole' })
+  await expect(banner).toContainText('Your earlier correction and your newer rule disagree on visit type.')
+  await banner.getByRole('button', { name: 'Correct it', exact: true }).click()
+  const dialog = physician.getByRole('dialog', { name: 'Correct the visit type for Cole' })
   await expect(dialog).toContainText('Your correction')
   await expect(dialog).toContainText('Your newer rule')
   await expect(dialog).toContainText('This only changes Cole’s referral.')
@@ -42,8 +42,8 @@ test('the physician applies the updated rule instead', async ({ as, seed }) => {
   const doctor = seed.practice_a.physician_name
   const physician = await as('physician')
   await openReferral(physician, seed.referrals.conflict_apply)
-  await physician.locator('.ns-conflict').getByRole('button', { name: 'Settle', exact: true }).click()
-  await physician.getByRole('dialog', { name: 'Settle the visit type for Cruz' }).getByRole('button', { name: 'Follow the rule' }).click()
+  await physician.locator('.ns-conflict').getByRole('button', { name: 'Correct it', exact: true }).click()
+  await physician.getByRole('dialog', { name: 'Correct the visit type for Cruz' }).getByRole('button', { name: 'Follow the rule' }).click()
   await expect(physician.locator('.ns-conflict')).toHaveCount(0)
   // This referral has no packet: the card says so instead of a suggestion it can't support.
   await expect(nextStep(physician)).toContainText('No referral packet yet.')

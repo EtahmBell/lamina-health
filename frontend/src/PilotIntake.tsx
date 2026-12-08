@@ -70,11 +70,11 @@ export function IntakePage({ status, navigate, params }: { status: PilotStatus; 
               <strong>{item.patient_name ?? (item.extraction_problem ? 'Couldn’t read this document' : 'No patient name found')}</strong>
               <span className="muted-note">{[item.referral_type, `${item.page_count || '?'} page${item.page_count === 1 ? '' : 's'}`, when(item.received_at)].filter(Boolean).join(' · ')}</span>
               <span className="pilot-intake-flags">
-                {item.parent_item_id && <em>Split part (pages {item.page_from}–{item.page_to})</em>}
-                {(item.several_patients ?? 0) > 1 && <em>{item.several_patients} patients — split?</em>}
-                {item.has_request_match && <em>May answer a request</em>}
-                {item.has_patient_match && <em>Possible existing patient</em>}
-                {item.status === 'needs_review' && <em>Needs a look</em>}
+                {item.parent_item_id && <span>Split part (pages {item.page_from}–{item.page_to})</span>}
+                {(item.several_patients ?? 0) > 1 && <span>{item.several_patients} patients — split?</span>}
+                {item.has_request_match && <span>May answer a request</span>}
+                {item.has_patient_match && <span>Possible existing patient</span>}
+                {item.status === 'needs_review' && <span>Needs a look</span>}
               </span>
             </button>
           </li>)}</ul>}
