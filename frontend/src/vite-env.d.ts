@@ -14,3 +14,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** The build's stylesheet, aliased in vite.config.ts by product mode (side-effect import only). */
+declare module 'lamina:styles' {}

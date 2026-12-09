@@ -220,9 +220,15 @@ test('Network: a per-colleague referral count and a "Most referrals" sort', () =
 test('the calm pilot stylesheets load only in a pilot build; the demo keeps main\'s look', () => {
   const main = read('../src/main.tsx')
   assert.doesNotMatch(main, /import '\.\/quiet\/[a-z]+\.css'/, 'no calm stylesheet is imported for every build')
-  // v3: the demo imports styles.css itself; a pilot build gets it only inside the low `legacy` layer.
-  assert.match(main, /productMode === 'pilot' \? import\('\.\/quiet\/styles\.ts'\) : import\('\.\/styles\.css'\)/)
-  assert.match(main, /pilotStyles\.catch\(\(\) => undefined\)\.then\(\(\) => createRoot/, 'the pilot renders after its styles load')
+  // v3: the demo gets styles.css itself; a pilot build gets it only inside the low `legacy` layer. The
+  // choice is made at build time (vite.config.ts aliases lamina:styles), so Vite links the stylesheet from
+  // index.html and every route renders styled; scripts/check-bundle.mjs fails a build that does not.
+  assert.match(main, /^import 'lamina:styles'$/m)
+  assert.doesNotMatch(main, /import\(['"][^'"]*\.css['"]\)|import\(['"]\.\/quiet\/styles/, 'no runtime-chosen stylesheet')
+  const config = read('../vite.config.ts')
+  assert.match(config, /\(loadEnv\(mode, process\.cwd\(\), 'VITE_'\)\.VITE_LAMINA_PRODUCT_MODE \?\? ''\)\.trim\(\)\.toLowerCase\(\) === 'pilot'/)
+  assert.match(read('../src/productMode.ts'), /\(value \?\? ''\)\.trim\(\)\.toLowerCase\(\) === 'pilot'/, 'same rule as the runtime product mode')
+  assert.match(config, /productMode === 'pilot' \? '\.\/src\/quiet\/styles\.ts' : '\.\/src\/styles\.css'/)
   const styles = read('../src/quiet/styles.ts')
   const order = ['legacy', 'tokens', 'type', 'calm', 'referral', 'polish', 'agent'].map((name) => styles.indexOf(`import './${name}.css'`))
   assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), 'cascade order kept')

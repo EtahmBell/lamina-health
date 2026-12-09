@@ -98,5 +98,6 @@ test('the shared stylesheet sits under the pilot in a low cascade layer; the dem
   assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), 'cascade order')
   const main = read('../src/main.tsx')
   assert.doesNotMatch(main, /^import '\.\/styles\.css'/m, 'no unlayered copy in a pilot build')
-  assert.match(main, /productMode === 'pilot' \? import\('\.\/quiet\/styles\.ts'\) : import\('\.\/styles\.css'\)/)
+  assert.match(main, /^import 'lamina:styles'$/m, 'one static, build-chosen stylesheet import')
+  assert.match(read('../vite.config.ts'), /productMode === 'pilot' \? '\.\/src\/quiet\/styles\.ts' : '\.\/src\/styles\.css'/)
 })
