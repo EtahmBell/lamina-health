@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react'
 import { signOutAndEndTrust } from '../trustedBrowser.ts'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { setPracticeTimeZone } from './parts.tsx'
@@ -9,6 +9,7 @@ import { getHomeCounts, type PilotStatus } from '../pilotApi.ts'
 import { accountIdentity, physicianLabel, pilotPaths } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { SyntheticNotice, useHostedSyntheticNotice } from '../SyntheticDeploymentBanner.tsx'
+import { DemoShellContext } from '../demoContext.ts'
 import { AskBar, useCurrentAskScope } from './AskLamina.tsx'
 import { PANEL_CLOSED, panelReducer, recentWaitingCount, registerPanelHost, setPanelOpen, subscribeWaitingCount, type AskSubject } from './askState.ts'
 import { ConversationPanel } from './ConversationPanel.tsx'
@@ -44,7 +45,9 @@ export function QuietShell({ status, navigate, section, children, onStatusChange
   const me = accountIdentity(status, user?.email)
   const physician = status.role === 'physician'
   const doctor = physicianLabel(status.physician_name)
-  const idleMinutes = status.practice?.idle_timeout_minutes ?? 30
+  // Demo v2: a demo practice has no idle sign-out (it ends after 24 hours instead).
+  const demo = useContext(DemoShellContext)
+  const idleMinutes = demo ? 24 * 60 : status.practice?.idle_timeout_minutes ?? 30
   const onIdle = useCallback(() => { void signOut().then(() => navigate(signInWithReason('idle', idleMinutes))) }, [signOut, navigate, idleMinutes])
   const idle = useIdleSignOut(onIdle, idleMinutes)
   const notice = useHostedSyntheticNotice()
@@ -110,8 +113,15 @@ export function QuietShell({ status, navigate, section, children, onStatusChange
     'divider',
     { note: `${me.name} · ${status.practice?.name ?? 'Your practice'}` },
     // Signing out here ends this browser's 12-hour trust (the idle sign-out above keeps it).
-    { label: 'Sign out', onSelect: () => void signOutAndEndTrust(signOut).then(() => navigate(pilotPaths.home)) },
+    ...(demo ? [] : [{ label: 'Sign out', onSelect: () => void signOutAndEndTrust(signOut).then(() => navigate(pilotPaths.home)) }]),
   ]
+  if (demo) {
+    // Demo v2: the same practice through the staff member's eyes, and back; leaving returns to the landing page.
+    menu.splice(3, 0, physician
+      ? { label: `View as ${demo.staffLabel}`, onSelect: () => { demo.setView('staff'); navigate(pilotPaths.home) } }
+      : { label: `View as ${doctor}`, onSelect: () => { demo.setView('physician'); navigate(pilotPaths.home) } })
+    menu.push({ label: 'Leave demo', onSelect: () => { demo.leave(); navigate('/') } })
+  }
   const tab = (item: typeof DESTINATIONS[number], mobile: boolean) => {
     const current = section === item.id
     const count = item.id === 'home' && !current && waiting ? waiting : 0
@@ -129,7 +139,8 @@ export function QuietShell({ status, navigate, section, children, onStatusChange
         <div className="calm-bar-inner">
           <a href={pilotPaths.home} className="calm-home" aria-label="Lamina, home" onClick={(event) => { event.preventDefault(); navigate(pilotPaths.home) }}><QuietMark /></a>
           <nav className="calm-nav" aria-label="Primary">{DESTINATIONS.map((item) => tab(item, false))}</nav>
-          <SyntheticNotice {...notice} />
+          {/* Demo v2: the demo banner already says it; the note stays for an "AI limited" notice. */}
+          {(!demo || notice.limited) && <SyntheticNotice {...notice} />}
           <AvatarMenu initials={me.initials} name={me.name} items={menu} navigate={navigate} />
         </div>
       </header>

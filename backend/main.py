@@ -58,6 +58,8 @@ def create_app(mode: str | None = None) -> FastAPI:
         from backend.pilot.log_redaction import install_sender_token_log_redaction
 
         install_sender_token_log_redaction()
+    demo_sweeper = None  # demo v2 (hosted synthetic deployment): per-visitor demo practices
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if resolved == "pilot":
@@ -74,7 +76,11 @@ def create_app(mode: str | None = None) -> FastAPI:
                 problems = getattr(document_storage_from_environment(), "verify", lambda: ["not S3"])()
                 if problems:
                     raise RuntimeError("Refusing to start: document storage " + "; ".join(problems))
+        if demo_sweeper is not None:
+            demo_sweeper.start()  # after every startup check: deletes expired demo practices, keeps a few ready
         yield
+        if demo_sweeper is not None:
+            demo_sweeper.stop()
 
     application = FastAPI(
         title="Lamina Consult Network" if resolved == "demo" else "Lamina Pilot", version="0.1.0",
@@ -118,6 +124,16 @@ def create_app(mode: str | None = None) -> FastAPI:
             id(physician_onboarding_router): [Depends(require_onboarding_user)],
             id(pilot_admin_router): [Depends(require_pilot_user)],
         }
+        from backend.demo_practice import config as demo_config
+
+        if demo_config.enabled():
+            # Demo v2 (LAMINA_PROFILE=demo only; backend/profiles.py refuses the setting elsewhere): the
+            # demo session route and token, and no file uploads into a demo practice.
+            from backend.demo_practice.api import refuse_uploads
+            from backend.demo_practice.install import install_demo_sessions
+
+            demo_sweeper = install_demo_sessions(application)
+            guarded[id(pilot_practice_router)] = [Depends(refuse_uploads)]
         for router in PILOT_ROUTERS:
             application.include_router(router, dependencies=guarded.get(id(router), []))
     else:

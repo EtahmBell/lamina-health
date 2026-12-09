@@ -87,6 +87,11 @@ def production_problems(env: Mapping[str, str] | None = None, *, env_file: Path 
             problems.append(f"{name} must not be set in production")
     if env.get("LAMINA_MAIL_ADAPTER", "").strip().casefold() == "dev":
         problems.append("LAMINA_MAIL_ADAPTER=dev (the dev outbox) is not for production")
+    from backend.demo_practice import config as demo_sessions
+
+    if demo_sessions.requested(env):
+        problems.append("demo sessions (LAMINA_DEMO_SESSIONS / LAMINA_DEMO_SESSION_SECRET) exist only on the "
+                        "hosted synthetic demo, never in production")
     # Model provider: none, or one approved for patient data (BAA).
     provider = env.get("LAMINA_MODEL_PROVIDER", "").strip().casefold()
     if not provider:
@@ -144,9 +149,16 @@ def _set(value: str | None) -> bool:
     return bool(raw) and raw.casefold() not in {"0", "false", "no", "off"}
 
 
+# Demo v2: `scripts/dev_demo_server.py` (a loopback-only DEV launcher for the demo e2e and local trials) sets
+# this after its own checks, so the demo profile can run on a laptop: it relaxes ONLY the https-origin and
+# no-.env-file checks. Nothing in backend/ sets it (tests/test_demo_practice.py checks).
+LOCAL_DEMO_LAUNCH = False
+
+
 def demo_problems(env: Mapping[str, str] | None = None, *, env_file: Path | None = None) -> list[str]:
     """Everything that makes this environment unfit for the hosted synthetic deployment."""
     env = os.environ if env is None else env
+    local = LOCAL_DEMO_LAUNCH
     env_file = REPOSITORY_ENV_FILE if env_file is None else env_file
     problems: list[str] = []
     if _set(env.get("LAMINA_MODEL_PATIENT_DATA_APPROVED")):
@@ -171,10 +183,14 @@ def demo_problems(env: Mapping[str, str] | None = None, *, env_file: Path | None
     origins = env.get("LAMINA_CORS_ORIGINS", "")
     if not origins.strip():
         problems.append("LAMINA_CORS_ORIGINS is missing (the hosted frontend origin)")
-    elif any(not origin.strip().startswith("https://") for origin in origins.split(",") if origin.strip()):
+    elif not local and any(not origin.strip().startswith("https://") for origin in origins.split(",") if origin.strip()):
         problems.append("LAMINA_CORS_ORIGINS must be https origins")
-    if env_file.exists():
+    if env_file.exists() and not local:
         problems.append("a repository .env file is present; the hosted deployment reads only its environment")
+    # Demo v2: per-visitor demo practices in the pilot UI (backend/demo_practice).
+    from backend.demo_practice import config as demo_sessions
+
+    problems.extend(demo_sessions.problems(env))
     return problems
 
 
@@ -197,3 +213,9 @@ def assert_profile_ready(env: Mapping[str, str] | None = None, *, env_file: Path
             raise RuntimeError("Refusing to start the synthetic demo deployment:\n  - " + "\n  - ".join(problems))
     elif profile == "e2e" and env.get("LAMINA_E2E") != "1":
         raise RuntimeError("The e2e profile runs only inside the e2e harness (LAMINA_E2E=1)")
+    if profile != "demo":
+        from backend.demo_practice import config as demo_sessions
+
+        if demo_sessions.requested(env):
+            raise RuntimeError("Refusing to start: demo sessions (LAMINA_DEMO_SESSIONS / LAMINA_DEMO_SESSION_SECRET) "
+                               "exist only with LAMINA_PROFILE=demo")

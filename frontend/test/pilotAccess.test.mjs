@@ -125,7 +125,9 @@ test('the idle timeout is the practice setting, chosen by an admin from 15 to 60
   assert.equal(idleState(0, 43 * 60_000 + 1, 45), 'warning')
   assert.equal(idleState(0, 45 * 60_000, 45), 'expired')
   const shell = quiet('QuietShell.tsx')
-  assert.match(shell, /const idleMinutes = status\.practice\?\.idle_timeout_minutes \?\? 30/)
+  // Demo v2: only a demo practice (DemoShellContext, demo builds only) waives it; it ends after 24 hours instead.
+  assert.match(shell, /const idleMinutes = demo \? 24 \* 60 : status\.practice\?\.idle_timeout_minutes \?\? 30/)
+  assert.match(shell, /const demo = useContext\(DemoShellContext\)/)
   assert.match(shell, /useIdleSignOut\(onIdle, idleMinutes\)/)
   const security = slice(access, 'export function SecuritySection')
   assert.match(security, /\{status\.is_admin && <form className="pilot-idle-setting"/)

@@ -1,0 +1,37 @@
+/* Demo v2 (src/DemoEntry.tsx): the hosted synthetic demo's landing page and its "Demo · synthetic data"
+ * strip. Only a pilot build loads this sheet; only a VITE_LAMINA_DEMO_SESSIONS=1 build renders them. */
+
+.quiet.demo-landing { min-height: calc(100dvh - var(--synthetic-banner-h, 0px)); display: flex; flex-direction: column; background: var(--q-ground); color: var(--q-ink); font-family: var(--type-sans); font-size: var(--type-interface-size); line-height: var(--type-interface-line); }
+.demo-landing-header { padding: 18px 40px; }
+.demo-landing-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 24px 40px; text-align: center; }
+.demo-landing h1 { margin: 0; font-family: var(--type-serif); font-size: var(--type-title-size); font-weight: var(--type-regular); line-height: var(--type-title-line); color: var(--q-ink); }
+.demo-eyebrow { margin: 0; color: var(--q-muted); font-size: var(--type-small-size); }
+.demo-statement { max-width: 560px; margin: 0 0 14px; font-family: var(--type-serif); font-size: var(--type-reading-size); line-height: var(--type-reading-line); color: var(--q-body); }
+.demo-ended { margin: 0 0 6px; border: 1px solid var(--q-border-strong); border-radius: 8px; padding: 8px 14px; background: var(--q-surface); color: var(--q-body); }
+.demo-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 260px)); gap: 20px; width: 100%; justify-content: center; text-align: left; }
+.demo-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 196px; border: 1px solid var(--q-border); border-radius: 16px; background: var(--q-surface); padding: 24px; }
+.demo-card.primary { border-color: var(--q-slate); background: var(--q-tint); }
+.demo-card.disabled { opacity: .62; }
+.demo-card p { flex: 1; margin: 0; color: var(--q-body); }
+.demo-card-label { color: var(--q-muted); font-size: var(--type-small-size); }
+.demo-card.primary .demo-card-label { color: var(--q-slate); }
+.demo-card-action { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border: 1px solid var(--q-slate); border-radius: 999px; padding: 0 18px; background: var(--q-surface); color: var(--q-slate); font: inherit; cursor: pointer; }
+.demo-card.primary .demo-card-action { background: var(--q-slate); color: #fff; }
+.demo-card-action:hover { border-color: var(--q-slate-hover); }
+.demo-card.primary .demo-card-action:hover { background: var(--q-slate-hover); }
+.demo-card-action.muted { border-color: var(--q-border-strong); color: var(--q-muted); cursor: default; background: transparent; }
+.demo-card-link { border: 0; padding: 4px 0; min-height: 32px; background: none; color: var(--q-slate); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.demo-card-progress { flex: none !important; color: var(--q-slate) !important; }
+.demo-card-error { flex: none !important; color: var(--q-copper) !important; }
+.demo-landing-footnote { margin: 0; padding: 0 24px 28px; text-align: center; color: var(--q-muted); font-size: var(--type-small-size); }
+
+.demo-banner { position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 4px; padding: 6px 16px; border-bottom: 1px solid #dad5cb; background: #e8ecf0; color: #1c2430; font-family: var(--type-sans); font-size: var(--type-small-size); line-height: var(--type-interface-line); text-align: center; }
+.demo-banner button { border: 0; padding: 2px 4px; min-height: 28px; background: none; color: #34475b; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.demo-banner button:hover { color: #1f2e3d; }
+.demo-banner-confirm button + button { margin-left: 2px; }
+
+@media (max-width: 760px) {
+  .demo-landing-header { padding: 14px 20px; }
+  .demo-cards { grid-template-columns: minmax(0, 420px); }
+  .demo-card { min-height: 0; }
+}

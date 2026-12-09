@@ -13,7 +13,14 @@ const supabaseAnonKey = import.meta.env?.VITE_SUPABASE_ANON_KEY?.trim()
 // `typeof` guard: outside Vite (node tests) there is no import.meta.env.
 const DEV_TEST_AUTH_BUILD = typeof import.meta.env !== 'undefined' && import.meta.env.VITE_LAMINA_DEV_TEST_AUTH === '1'
 
-export const authConfigured = Boolean(supabaseUrl && supabaseAnonKey) || DEV_TEST_AUTH_BUILD
+// Demo v2: the hosted synthetic demo's build (VITE_LAMINA_DEMO_SESSIONS=1) signs visitors in to a demo
+// practice of their own (src/demoSession.ts). Never set in a pilot or production build.
+const DEMO_SESSIONS_BUILD = typeof import.meta.env !== 'undefined' && import.meta.env.VITE_LAMINA_DEMO_SESSIONS === '1'
+const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+/** Whether physicians can sign in with a real account here (the demo shows a note instead). */
+export const realSignInConfigured = supabaseConfigured || DEV_TEST_AUTH_BUILD
+
+export const authConfigured = realSignInConfigured || DEMO_SESSIONS_BUILD
 
 export type AuthUser = { id: string; email?: string | null }
 export type AuthSession = { access_token: string; user: AuthUser }
@@ -120,7 +127,9 @@ export function authBackend(): Promise<AuthBackend> {
   if (!backendPromise) {
     backendPromise = DEV_TEST_AUTH_BUILD && devTestAuthRequested()
       ? import('./devTestAuth.ts').then((module) => module.devTestAuthBackend())
-      : Promise.resolve(supabaseBackend)
+      : DEMO_SESSIONS_BUILD
+        ? import('./demoSession.ts').then((module) => module.demoAuthBackend(supabaseConfigured ? supabaseBackend : null))
+        : Promise.resolve(supabaseBackend)
   }
   return backendPromise
 }
