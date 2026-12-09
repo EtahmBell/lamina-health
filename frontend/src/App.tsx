@@ -25,6 +25,8 @@ import { whyThisMatch } from './matchExplanation.ts'
 import { ModalPortal } from './ModalPortal.tsx'
 import { AgentDashboard, AgentDock, ForYouPage, useNeedsCount } from './AgentHome.tsx'
 import { PilotApp } from './Pilot.tsx'
+import { DemoPilotApp } from './DemoEntry.tsx'
+import { DEMO_SESSIONS_BUILD } from './demoContext.ts'
 import { productMode } from './productMode.ts'
 
 type Navigate = (path: string) => void
@@ -1975,6 +1977,8 @@ export default function App() {
   const path = current.pathname
   const params = current.searchParams
   // Pilot mode: only the real authenticated practice pilot resolves; demo routes never render.
+  // Demo v2: the hosted synthetic demo's pilot build (VITE_LAMINA_DEMO_SESSIONS=1) adds its front door.
+  if (productMode === 'pilot' && DEMO_SESSIONS_BUILD) return <DemoPilotApp path={path} params={params} navigate={navigate} />
   if (productMode === 'pilot') return <PilotApp path={path} params={params} navigate={navigate} />
   if (path === '/') return <LandingPage navigate={navigate} />
   if (path === ownerOnboardingPath) return <PhysicianOnboardingPage navigate={navigate} params={params} />

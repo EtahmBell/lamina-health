@@ -15,7 +15,7 @@
 .calm-in { animation: calmIn 360ms ease-out both; }
 
 /* ---------------------------------------------------------------- the shell */
-.quiet.calm-shell { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); display: flex; height: calc(100dvh - var(--synthetic-banner-h, 0px)); min-height: 0; overflow: hidden; background: var(--q-ground); color: var(--q-ink); }
+.quiet.calm-shell { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); display: flex; height: calc(100dvh - var(--synthetic-banner-h, 0px) - var(--demo-banner-h, 0px)); min-height: 0; overflow: hidden; background: var(--q-ground); color: var(--q-ink); }
 .calm-column { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .calm-bar { flex: none; background: var(--q-ground); }
 .calm-bar-inner { max-width: 1120px; margin: 0 auto; padding: 18px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 44px; }
@@ -210,7 +210,7 @@ button.calm-row-reason:focus-visible { outline: 2px solid var(--q-slate); outlin
 .calm-patient-age { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); color: var(--q-muted); }
 .calm-patient-line .calm-tag { margin-left: 0; }
 .calm-patient-detail { font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line); display: block; margin-top: 3px; overflow: hidden; color: var(--q-muted); text-overflow: ellipsis; white-space: nowrap; }
-.calm-patient-status { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); flex: 0 1 260px; min-width: 0; overflow: hidden; color: var(--q-slate); text-align: right; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.calm-patient-status { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); flex: 0 0 auto; max-width: 260px; min-width: 0; overflow: hidden; color: var(--q-slate); text-align: right; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .calm-patient-detail .calm-tag, .calm-patient-status .calm-tag { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); margin: 0 8px 0 0; padding: 0 8px; color: var(--q-body); vertical-align: 1px; }
 .calm-only-phone { display: none; }
 .calm-fit-note { margin-top: 14px; line-height: 1.5; }

@@ -23,7 +23,8 @@ UNSPECIFIED = "Specialty not recorded"
 
 
 def _name_key(name: str) -> str:
-    text = re.sub(r"\b(dr|md|do|np|pa|synthetic|e2e)\b\.?", " ", (name or "").casefold())
+    # Dots go first, so "M.D." (as NPPES writes it) is dropped like "MD", and "Dr." like "Dr".
+    text = re.sub(r"\b(dr|md|do|np|pa|synthetic|e2e)\b", " ", (name or "").casefold().replace(".", ""))
     return " ".join(sorted(token for token in re.split(r"[^a-z0-9]+", text) if token))
 
 

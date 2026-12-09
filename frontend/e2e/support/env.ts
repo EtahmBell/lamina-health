@@ -27,6 +27,12 @@ export const DEMO_API_PORT = 8012
 export const DEMO_APP_PORT = 5184
 export const DEMO_API_URL = `http://127.0.0.1:${DEMO_API_PORT}`
 export const DEMO_APP_URL = `http://127.0.0.1:${DEMO_APP_PORT}`
+// Demo v2 (the pilot UI with per-visitor demo practices, LAMINA_PROFILE=demo): its own ports and database.
+export const DEMO_V2_API_PORT = 8013
+export const DEMO_V2_APP_PORT = 5185
+export const DEMO_V2_API_URL = `http://127.0.0.1:${DEMO_V2_API_PORT}`
+export const DEMO_V2_APP_URL = `http://127.0.0.1:${DEMO_V2_APP_PORT}`
+export const DEMO_V2_DATABASE = 'lamina_demo_e2e'
 
 export const ROLES = ['physician', 'second_physician', 'staff'] as const
 export type Role = typeof ROLES[number]
@@ -110,6 +116,16 @@ export function capturedUserIds(): string[] {
 }
 
 /** The dedicated e2e database URL (same local server as the admin URL; never printed). */
+/** Demo v2: the throwaway demo database on the same local dev Postgres (never the e2e or .env one). */
+export function demoV2DatabaseUrl(): string {
+  const admin = { ...readEnvFile(path.join(ROOT_DIR, '.env')), ...process.env }.LAMINA_TEST_DATABASE_URL ?? ''
+  if (!admin) throw new Error('LAMINA_TEST_DATABASE_URL (the local dev Postgres) is not set in .env; see docs/PILOT_E2E.md')
+  const url = new URL(admin)
+  if (!['127.0.0.1', 'localhost'].includes(url.hostname)) throw new Error('the demo e2e Postgres must be on loopback')
+  url.pathname = `/${DEMO_V2_DATABASE}`
+  return url.toString()
+}
+
 export function e2eDatabaseUrl(): string {
   const admin = { ...readEnvFile(path.join(ROOT_DIR, '.env')), ...process.env }.LAMINA_TEST_DATABASE_URL ?? ''
   const url = new URL(admin)

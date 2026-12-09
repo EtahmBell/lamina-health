@@ -1,0 +1,15 @@
+/* Demo v2: the build flag and what the pilot shell may know about a demo session (the "View as" switch
+ * and "Leave demo"). Kept apart from demoSession.ts so a build without VITE_LAMINA_DEMO_SESSIONS=1
+ * contains none of the demo sign-in: only DemoPilotApp (demo builds) provides this context. */
+import { createContext } from 'react'
+
+export const DEMO_SESSIONS_BUILD = typeof import.meta.env !== 'undefined' && import.meta.env.VITE_LAMINA_DEMO_SESSIONS === '1'
+
+export type DemoShell = {
+  view: 'physician' | 'staff'
+  staffLabel: string
+  setView: (view: 'physician' | 'staff') => void
+  leave: () => void
+}
+
+export const DemoShellContext = createContext<DemoShell | null>(null)
