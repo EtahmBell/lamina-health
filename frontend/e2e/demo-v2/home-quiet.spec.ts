@@ -1,7 +1,7 @@
 /* Home, quieter (boards 44-45) on Lucy's demo practice. Synthetic only (docs/DEMO_V2.md).
  *
  * The busy day (11 things: 2 urgent -- Lucy's own rule and the referring office -- then decisions, fit
- * questions and a rule to confirm) is DEV ONLY: `/?home_day=busy` through the DEV launcher. A
+ * questions and a rule to confirm) is DEV ONLY: `/demo?home_day=busy` through the DEV launcher. A
  * production build never sends it and the hosted API ignores it. */
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
@@ -10,8 +10,8 @@ const status = (page: Page) => page.locator('.home-needs [role="status"]')
 
 async function enterDemo(browser: Browser, day: 'normal' | 'busy'): Promise<Page> {
   const page = await (await browser.newContext()).newPage()
-  await page.goto(day === 'busy' ? '/?home_day=busy' : '/')
-  await page.getByRole('button', { name: /Enter demo/ }).click()
+  // /demo: the direct link (the same enter-demo function as "Try the demo"); ?home_day=busy is DEV only.
+  await page.goto(day === 'busy' ? '/demo?home_day=busy' : '/demo')
   await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
   await expect(rows(page).first()).toBeVisible({ timeout: 30_000 })
   return page

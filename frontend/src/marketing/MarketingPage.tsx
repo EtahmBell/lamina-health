@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from '../AuthProvider.tsx'
 import laminaLogo from '../assets/lamina-logo-source.png'
 import { signInPath } from '../Claim.tsx'
+import { DemoDoorContext } from '../demoContext.ts'
 import { pilotPaths } from '../pilotState.ts'
 import { submitEarlyAccess, validateEarlyAccess, type EarlyAccessErrors, type EarlyAccessFields } from './marketingForm.ts'
 import './marketing.css'
@@ -80,6 +81,8 @@ export function MarketingPage({ navigate }: { navigate: Navigate }) {
   const [errors, setErrors] = useState<EarlyAccessErrors>({})
   const [submissionMessage, setSubmissionMessage] = useState('')
   const formRef = useRef<HTMLFormElement | null>(null)
+  // "Try the demo": only a demo-sessions build provides the door (DemoPilotApp); otherwise no demo entry shows.
+  const demo = useContext(DemoDoorContext)
   useMarketingMetadata()
 
   useEffect(() => { if (!loading && user) navigate(pilotPaths.home) }, [loading, user]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -107,14 +110,16 @@ export function MarketingPage({ navigate }: { navigate: Navigate }) {
 
   return <div className="marketing-page">
     <a className="marketing-skip" href="#main-content">Skip to content</a>
-    <header className="marketing-header">
+    <header className={demo ? 'marketing-header has-demo' : 'marketing-header'}>
       <a className="marketing-home-link" href="#overview" aria-label="Lamina home"><Brand /></a>
+      {demo && <button className="marketing-link-button marketing-demo-phone" type="button" onClick={demo.enter} disabled={demo.starting}>Try the demo</button>}
       <button className="marketing-menu-button" type="button" aria-expanded={menuOpen} aria-controls="marketing-navigation" onClick={() => setMenuOpen((open) => !open)}>
         <span className="sr-only">Toggle navigation</span><span aria-hidden="true">{menuOpen ? 'Close' : 'Menu'}</span>
       </button>
       <nav id="marketing-navigation" className={menuOpen ? 'marketing-nav is-open' : 'marketing-nav'} aria-label="Main navigation">
         <div className="marketing-nav-links">{navItems.map((item) => <a key={item.href} href={item.href} onClick={closeMenu}>{item.label}</a>)}</div>
         <div className="marketing-nav-actions">
+          {demo && <button className="marketing-link-button marketing-demo-link" type="button" onClick={() => { closeMenu(); demo.enter() }} disabled={demo.starting}>Try the demo</button>}
           <button className="marketing-link-button" type="button" onClick={() => navigate(signInPath(pilotPaths.home))}>Sign in</button>
           <a className="marketing-button small" href="#early-access" onClick={closeMenu}>Request early access</a>
         </div>
@@ -127,7 +132,7 @@ export function MarketingPage({ navigate }: { navigate: Navigate }) {
           <p className="marketing-kicker">Personalized AI for physicians</p>
           <h1>{MARKETING_COPY.hero.headline}</h1>
           <p className="marketing-lede">{MARKETING_COPY.hero.supporting}</p>
-          <div className="marketing-actions"><a className="marketing-button" href="#early-access">Request early access</a><a className="marketing-text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a></div>
+          <div className="marketing-actions"><a className="marketing-button" href="#early-access">Request early access</a>{demo && <button className="marketing-button secondary" type="button" onClick={demo.enter} disabled={demo.starting}>Try the demo</button>}<a className="marketing-text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a></div>
         </div>
         <PhysicianAgentVisual />
       </section>

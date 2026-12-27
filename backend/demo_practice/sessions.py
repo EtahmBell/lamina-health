@@ -45,8 +45,8 @@ class DemoSessions:
         ip_hash = self.ip_hash(ip)
         limit = config.sessions_per_ip()
         if ip_hash and limit and self.store.started_since(ip_hash, datetime.now(UTC) - timedelta(hours=1)) >= limit:
-            raise DemoUnavailable("demo_rate_limited", "You’ve started several demos from here in the last hour. "
-                                                       "Please try again a little later.", 429)
+            raise DemoUnavailable("demo_rate_limited", "Too many demos started from this network. "
+                                                       "Try again in a little while.", 429)
         if self.store.counts()["live"] >= config.max_practices():
             raise DemoUnavailable("demo_full", "The demo is busy right now. Please try again in a few minutes.", 503)
         if previous_token:
@@ -56,13 +56,13 @@ class DemoSessions:
             # DEV ONLY (see dev_home_days): a practice seeded on the spot for that day, never from the pool.
             practice = self.store.claim_specific(self._seed_into_pool(home_day), ttl=ttl, ip_hash=ip_hash)
             if practice is None:
-                raise DemoUnavailable("demo_unavailable", "The demo couldn’t start. Please try again.", 503)
+                raise DemoUnavailable("demo_unavailable", "The demo couldn’t start. Please try again in a minute.", 503)
             return self.session_view(practice)
         practice = self.store.claim(ttl=ttl, ip_hash=ip_hash)
         if practice is None:  # the pool is empty: build one now (about half a minute)
             practice = self.store.claim_specific(self._seed_into_pool(), ttl=ttl, ip_hash=ip_hash)
             if practice is None:
-                raise DemoUnavailable("demo_unavailable", "The demo couldn’t start. Please try again.", 503)
+                raise DemoUnavailable("demo_unavailable", "The demo couldn’t start. Please try again in a minute.", 503)
         return self.session_view(practice)
 
     def session_view(self, practice: DemoPractice) -> dict:

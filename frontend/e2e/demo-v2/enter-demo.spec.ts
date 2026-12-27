@@ -1,4 +1,4 @@
-/* Demo v2: "Enter demo" opens the pilot UI as Dr. Lucy Saruhashi (Fictional) in a demo practice of the
+/* Demo v2: "Try the demo" on the landing page opens the pilot UI as Dr. Lucy Saruhashi (Fictional) in a demo practice of the
  * visitor's own. Synthetic only (docs/DEMO_V2.md). */
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
@@ -8,8 +8,8 @@ const firstNeed = (page: Page) => page.locator('.home-needs .home-row').first()
 async function enterDemo(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage()
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Lamina', level: 1 })).toBeVisible()
-  await page.getByRole('button', { name: /Enter demo/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Try the demo' }).click()
   // A ready practice opens at once; with the pool empty one is built on the spot (under a minute).
   await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
   await expect(page.getByRole('region', { name: 'Demo' })).toContainText('Demo · synthetic data · resets after 24 hours')
@@ -51,15 +51,20 @@ test('View as Front desk shows the same practice through the staff member’s ey
   await expect(page.getByRole('menuitem', { name: /^View as Dr\./ })).toBeVisible()
   await page.getByRole('menuitem', { name: 'Leave demo' }).click()
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('button', { name: /Enter demo/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try the demo' }).first()).toBeVisible()
 })
 
-test('Sign in says physician sign-in is invite-only; the patient card is coming later', async ({ page }) => {
+test('Sign in stays invite-only on the demo site and offers the demo; an ended demo says so', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /^Sign in/ }).click()
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/claim\/sign-in/)
+  await page.getByLabel('Email').fill('someone@example.com')
+  await page.getByLabel('Password').fill('not-a-real-password')
+  await page.getByRole('main').getByRole('button', { name: /^Sign in/ }).click()
   await expect(page.getByText('Physician sign-in is invite-only during the pilot.')).toBeVisible()
-  await expect(page.getByText('A patient experience is coming later.')).toBeVisible()
-  // Without a demo, a workspace link leads back to the front door.
+  await expect(page.getByRole('button', { name: 'Explore the demo' })).toBeVisible()
+  // Without a demo, a workspace link says the demo ended and offers a fresh one.
   await page.goto('/me/home')
-  await expect(page.getByRole('button', { name: /Enter demo/ })).toBeVisible()
+  await expect(page.getByText('That demo has ended. Demos reset after 24 hours.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible()
 })

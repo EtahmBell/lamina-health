@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   actionOf, alsoSentence, alsoWaiting, awayLine, categoryOf, filterLabel, homeStory, initialRows, initialState, isUrgent,
-  showFewer, showNext, sortNeeds, toRow, visibleRows, watchLine, waitLabel, HOME_MAX_ROWS,
+  showFewer, showNext, sortNeeds, orderLabel, toRow, visibleRows, watchLine, waitLabel, HOME_MAX_ROWS,
 } from '../src/quiet/homeList.ts'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -158,18 +158,23 @@ test('narrative: names the urgent ones when there are any, never mentions urgenc
   assert.equal(calm.start?.patient_name, 'Tonjit Askarov')
   assert.doesNotMatch(`${calm.lead} ${calm.startWhy} ${calm.tail}`, /urgent/i)
   assert.doesNotMatch(calm.startWhy, /·/, 'prose, not the row’s dots')
+  // Sorted by wait, not judgment: the label and the page's sentence say so.
+  assert.equal(orderLabel(sortNeeds(busyDay(), physician, NOW)), 'Most urgent first')
+  assert.equal(orderLabel([decision('Tonjit Askarov', 26), fit('Jordan Lee', 4)]), 'Longest waiting first')
+  assert.match(read('../src/quiet/HomePage.tsx'), /\{chip\(story\.start\)\} has waited longest: \{story\.startWhy\}\./)
+  assert.doesNotMatch(read('../src/quiet/HomePage.tsx'), /most important/i)
   assert.equal(homeStory([], physician).lead, 'Nothing needs you right now.')
   assert.doesNotMatch(homeStory(sortNeeds(busyDay(), staff, NOW), staff).tail, /\bI\b/, 'staff never read the agent as "I"')
 })
 
 test('"While you were away": the agent’s work first, in its voice, then what people did', () => {
-  assert.equal(awayLine({ done: [] }), 'Nothing changed while you were away.')
-  assert.equal(awayLine({ done: [], watch: { checked_today: 6, triaged_away: 6 } }), 'While you were away I triaged 6 referrals.')
+  assert.equal(awayLine({ done: [] }), 'Nothing changed since you were last here.')
+  assert.equal(awayLine({ done: [], watch: { checked_today: 6, triaged_away: 6 } }), 'Since you were last here, I triaged 6 referrals.')
   assert.equal(awayLine({ done: [{ kind: 'sender_response_received' }, { kind: 'sender_response_received' }], watch: { checked_today: 6, triaged_away: 6 } }),
-    'While you were away I triaged 6 referrals and matched 2 replies to their requests.')
+    'Since you were last here, I triaged 6 referrals and matched 2 replies to their requests.')
   assert.equal(awayLine({ done: [{ kind: 'sender_response_received' }, { kind: 'missing_information_request_sent' }], watch: { checked_today: 1, triaged_away: 1 } }, staff),
-    `While you were away ${staff.doctor}’s agent triaged 1 referral and matched 1 reply to its request. An information request went out.`)
-  assert.equal(awayLine({ done: [{ kind: 'referral_accepted' }, { kind: 'something_new' }] }), 'While you were away, a referral was decided and one other thing changed.')
+    `Since you were last here, ${staff.doctor}’s agent triaged 1 referral and matched 1 reply to its request. An information request went out.`)
+  assert.equal(awayLine({ done: [{ kind: 'referral_accepted' }, { kind: 'something_new' }] }), 'Since you were last here, a referral was decided and one other thing changed.')
 })
 
 test('"Keeping watch": how many new referrals the agent checked today', () => {
@@ -181,7 +186,7 @@ test('"Keeping watch": how many new referrals the agent checked today', () => {
 
 test('Home page: the parts of boards 44-45, and every row is the same', () => {
   const home = read('../src/quiet/HomePage.tsx')
-  for (const text of ['Keeping watch', 'Needs you', 'Most urgent first', 'Show next', 'Show fewer', 'See all in Needs you', 'moved to Later. ', 'Undo',
+  for (const text of ['Keeping watch', 'Needs you', 'orderLabel(sorted)', 'Show next', 'Show fewer', 'See all in Needs you', 'moved to Later. ', 'Undo',
     'That’s everything for now. I’ll bring anything new here.', 'See activity', 'Lamina isn’t for emergencies. Urgent referrals still follow your office’s usual process.']) {
     assert.ok(home.includes(text), text)
   }

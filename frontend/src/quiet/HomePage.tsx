@@ -7,7 +7,7 @@ import { useAskScope } from './AskLamina.tsx'
 import { hourIn } from './dates.ts'
 import { FitQuestions } from './FitQuestions.tsx'
 import {
-  alsoWaiting, awayLine, filterLabel, homeStory, initialState, showFewer, showNext, toRow, visibleRows, watchLine,
+  alsoWaiting, awayLine, filterLabel, homeStory, initialState, showFewer, showNext, orderLabel, toRow, visibleRows, watchLine,
   type Category, type HomeRow, type ListState,
 } from './homeList.ts'
 import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds } from './homeParts.tsx'
@@ -75,14 +75,14 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
           : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="home-tail">Try again below.</span></>
           : <>{story.lead}{story.urgent.length > 0 && <> {story.urgentLead} {story.urgent.map((item, index) => <span key={item.key ?? index}>
             {index > 0 && (index === story.urgent.length - 1 ? ' and ' : ', ')}{chip(item)}</span>)}.</>}
-            {story.start && <> The most important is {chip(story.start)}: {story.startWhy}.</>}
+            {story.start && <> {chip(story.start)} has waited longest: {story.startWhy}.</>}
             {' '}<span className="home-tail">{story.tail}</span></>}
       </p>
 
       <section className={motion('home-needs')} style={motion.delay(150)} aria-labelledby="home-needs-label">
         <div className="home-needs-head">
           <h2 id="home-needs-label" className="home-label">Needs you{home ? ` · ${sorted.length}` : ''}</h2>
-          {sorted.length > 1 && <span className="home-order">Most urgent first</span>}
+          {sorted.length > 1 && <span className="home-order">{orderLabel(sorted)}</span>}
         </div>
         <SectionState error={error} onRetry={load} />
         {list.filter && <p className="home-filter">{filterLabel(list.filter)} · <button type="button" className="home-text-button" onClick={() => act(() => setState({ ...list, filter: null }))}>Show all</button></p>}

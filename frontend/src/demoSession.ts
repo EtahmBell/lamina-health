@@ -77,9 +77,24 @@ export async function startDemo(): Promise<void> {
   }).catch(() => null)
   const data = response ? await response.json().catch(() => ({})) : {}
   if (!response?.ok) {
-    throw new DemoStartError((data?.detail?.message as string | undefined) ?? 'The demo couldn’t start. Please try again in a moment.')
+    throw new DemoStartError((data?.detail?.message as string | undefined) ?? DEMO_START_FAILED)
   }
   write({ ...(data as Omit<Stored, 'view'>), view: 'physician' })
+}
+
+export const DEMO_START_FAILED = 'The demo couldn’t start. Please try again in a minute.'
+
+let pending: Promise<'resumed' | 'started'> | null = null
+
+/**
+ * The ONE way into the demo, for every entry point ("Try the demo" on the landing page, "Explore the
+ * demo" on sign-in, the /demo link): a live demo in this browser is resumed; otherwise a new one starts.
+ * Calls made while one is starting share that request, so a double click never makes two practices.
+ */
+export function enterDemo(): Promise<'resumed' | 'started'> {
+  if (read()) return Promise.resolve('resumed')
+  pending ??= startDemo().then(() => 'started' as const).finally(() => { pending = null })
+  return pending
 }
 
 export function setDemoView(view: DemoView) {

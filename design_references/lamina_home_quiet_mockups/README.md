@@ -1,6 +1,6 @@
 # Lamina Home, quieter (boards 44–45)
 
-Design references for the quiet Home pass. Save into `design_references/home_quiet/`.
+Design references for the quiet Home pass. They live here, in `design_references/lamina_home_quiet_mockups/`.
 
 - 44-home-quiet.html: a normal day (3 items). Smaller type, older spacing, boxy white buttons, the pulsing "keeping watch" dot, "See activity".
 - 45-home-busy-day.html: a busy day (11 items). Three at a time, "Show next 5", Later / Review clear a row with an undo line, "Also waiting" counts as links, short "Urgent" tag with the reason on hover, whole row clickable, exit and collapse animations.

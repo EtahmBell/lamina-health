@@ -9,8 +9,8 @@ const rows = (page: Page) => page.locator('.home-needs .home-rows > li.home-row:
 
 async function enterDemo(browser: Browser, day: 'normal' | 'busy', isMobile: boolean, viewport: { width: number; height: number }): Promise<Page> {
   const page = await (await browser.newContext({ viewport, isMobile, hasTouch: isMobile, deviceScaleFactor: isMobile ? 2 : 1 })).newPage()
-  await page.goto(day === 'busy' ? '/?home_day=busy' : '/')
-  await page.getByRole('button', { name: /Enter demo/ }).click()
+  // /demo: the direct link (the same enter-demo function as "Try the demo"); ?home_day=busy is DEV only.
+  await page.goto(day === 'busy' ? '/demo?home_day=busy' : '/demo')
   await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
   await expect(rows(page).first()).toBeVisible({ timeout: 30_000 })
   return page

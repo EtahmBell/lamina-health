@@ -13,6 +13,8 @@ const auth = read('../src/authClient.ts')
 const app = read('../src/App.tsx')
 const shell = read('../src/quiet/QuietShell.tsx')
 const bundle = read('../scripts/check-bundle.mjs')
+const access = read('../src/PilotAccess.tsx')
+const marketing = read('../src/marketing/MarketingPage.tsx')
 
 test('the demo sign-in loads only in a demo-sessions build', () => {
   assert.match(context, /DEMO_SESSIONS_BUILD = typeof import\.meta\.env !== 'undefined' && import\.meta\.env\.VITE_LAMINA_DEMO_SESSIONS === '1'/)
@@ -44,12 +46,48 @@ test('the demo client never asserts identity: it sends only the token the server
 test('a demo has no password and no two-step, and real sign-in stays invite-only', () => {
   assert.match(session, /current: 'aal2', next: 'aal2'/)
   assert.match(session, /Physician sign-in is invite-only during the pilot/)
-  assert.match(entry, /Physician sign-in is invite-only during the pilot\. To look around, enter the demo/)
-  assert.match(entry, /if \(realSignInConfigured\) navigate\('\/claim\/sign-in'\)/)
+  // The sign-in page itself is the pilot's (PilotAccess.tsx); the demo only adds a door under its form.
+  assert.match(access, /await signIn\(email, password\)/)
+  assert.doesNotMatch(entry, /mfaState|verifyTotp|enrollTotp|signIn\(|getSupabase/, 'the demo entry never touches real sign-in or two-step')
 })
 
-test('the landing page keeps its three cards; /classic is reachable but unlinked', () => {
-  for (const label of ['Physician', 'Explore the demo', 'Patient']) assert.match(entry, new RegExp(`<span className="demo-card-label">${label}</span>`))
+test('ONE enter-demo function: resumes a live demo, shares one request while starting, and every entry point calls it', () => {
+  assert.match(session, /export function enterDemo\(\): Promise<'resumed' \| 'started'> \{\s+if \(read\(\)\) return Promise\.resolve\('resumed'\)\s+pending \?\?= startDemo\(\)/)
+  assert.equal((entry.match(/enterDemo\(\)\.|enterDemo\(\);/g) ?? []).length, 1, 'DemoEntry calls enterDemo in one place (the door)')
+  assert.match(entry, /if \(busy\.current\) return/)
+  // The door reaches the landing page and sign-in only through the context DemoPilotApp provides.
+  assert.match(entry, /<DemoDoorContext\.Provider value=\{door\}>/)
+  assert.match(context, /export const DemoDoorContext = createContext<DemoDoor \| null>\(null\)/)
+  for (const [name, text, label] of [['MarketingPage', marketing, 'Try the demo'], ['PilotAccess', access, 'Explore the demo']]) {
+    assert.match(text, /useContext\(DemoDoorContext\)/, name)
+    assert.ok(text.includes(`>${label}</button>`), `${name}: ${label}`)
+    assert.doesNotMatch(text, /demoSession|DemoEntry|\/api\/demo/, `${name} never imports the demo sign-in`)
+  }
+  assert.equal((marketing.match(/onClick=\{demo\.enter\}|demo\.enter\(\)/g) ?? []).length, 3, 'header, phone header and hero')
+  assert.match(access, /onClick=\{door\.enter\} disabled=\{door\.starting\}/)
+  // /demo: the direct link starts (or resumes) at once.
+  assert.match(entry, /if \(clean === DEMO_PATH\) return <DemoDirect/)
+  assert.match(entry, /export const DEMO_PATH = '\/demo'/)
+})
+
+test('entry points hide without demo sessions: no door, no button', () => {
+  assert.match(marketing, /\{demo && <button className="marketing-button secondary"/)
+  assert.match(marketing, /\{demo && <button className="marketing-link-button marketing-demo-link"/)
+  assert.match(access, /if \(!door\) return null/)
+  assert.doesNotMatch(read('../src/Pilot.tsx'), /DemoDoorContext/, 'the pilot app never provides the door itself')
+})
+
+test('loading and errors: one calm screen, the API’s own words, a safe fallback', () => {
+  assert.match(entry, /Setting up your demo practice…/)
+  assert.match(entry, /role="alert">\{state\.error\}/)
+  assert.match(session, /DEMO_START_FAILED = 'The demo couldn’t start\. Please try again in a minute\.'/)
+  assert.match(session, /data\?\.detail\?\.message as string \| undefined\) \?\? DEMO_START_FAILED/)
+  assert.match(read('../src/quiet/demo.css'), /@media \(prefers-reduced-motion: reduce\) \{ \.quiet\.demo-start \{ animation: none; \} \}/)
+})
+
+test('the landing page is the front door; /classic is reachable but unlinked', () => {
+  assert.doesNotMatch(entry, /demo-card-label|DemoLanding/, 'the old three-card landing is gone')
+  assert.match(entry, /const open = clean === '\/' \|\| clean\.startsWith\('\/claim\/'\)/)
   assert.match(entry, /if \(clean === '\/classic'\) return <ClassicRedirect/)
   assert.equal((entry.match(/navigate\('\/classic'\)|href="\/classic"/g) ?? []).length, 0, 'nothing links to /classic')
   assert.match(entry, /CLASSIC_URL\.startsWith\('https:\/\/'\)/)

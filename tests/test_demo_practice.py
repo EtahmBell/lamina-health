@@ -554,6 +554,7 @@ def test_lucys_busy_day_lists_eleven_with_two_urgent_from_the_two_allowed_source
         assert kinds.count("ready_for_review") == 8 and kinds.count("triage_uncertain") == 2 and kinds.count("proposed_learning") == 1
         assert all(row.get("arrived_at") for row in rows)
         # "Keeping watch · n new referrals checked today": distinct referrals triaged in the practice's day.
-        # (Some seeded referrals arrived days ago, so not every one was checked today.)
-        assert 0 < home["watch"]["checked_today"] <= 11 and home["watch"]["triaged_away"] > 0, home["watch"]
+        # (Some seeded referrals arrived days ago, and just after the practice's midnight none was checked
+        # "today" yet, so only the bounds are fixed; the window since the last visit always has some.)
+        assert 0 <= home["watch"]["checked_today"] <= home["watch"]["triaged_away"] <= 11 and home["watch"]["triaged_away"] > 0, home["watch"]
         release_pool()

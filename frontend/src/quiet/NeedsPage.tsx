@@ -3,7 +3,7 @@ import type { HomeItem, PilotStatus } from '../pilotApi.ts'
 import { pilotPaths } from '../pilotState.ts'
 import { useAskScope } from './AskLamina.tsx'
 import { FitQuestions } from './FitQuestions.tsx'
-import { toRow, type HomeRow } from './homeList.ts'
+import { orderLabel, toRow, type HomeRow } from './homeList.ts'
 import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds } from './homeParts.tsx'
 import { itemKey } from './needs.ts'
 import { QuietLink, SectionState } from './parts.tsx'
@@ -37,7 +37,7 @@ export function NeedsPage({ status, navigate }: { status: PilotStatus; navigate:
       <section className="home-needs" aria-labelledby="needs-all-label">
         <div className="home-needs-head">
           <h2 id="needs-all-label" className="home-label">Needs you{home ? ` · ${sorted.length}` : ''}</h2>
-          {sorted.length > 1 && <span className="home-order">Most urgent first</span>}
+          {sorted.length > 1 && <span className="home-order">{orderLabel(sorted)}</span>}
         </div>
         <SectionState error={error} onRetry={load} loading={!home && !error && 'Loading…'} />
         {home && sorted.length === 0 && <p className="home-clear">That’s everything for now. I’ll bring anything new here.</p>}

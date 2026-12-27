@@ -182,7 +182,8 @@ export function homeStory(sorted: HomeItem[], voice: Voice): HomeStory {
   }
   const first = sorted[0]
   const start = first.patient_name ? first : null
-  // "The most important is Tonjit Askarov: diabetes, ready for your decision." (prose: no "·").
+  // "Tonjit Askarov has waited longest: diabetes management, ready for your decision." The list is in
+  // waiting order, not Lamina's judgment, so the sentence says so (prose: no "·").
   const why = start ? lowerFirst(rowLines(start, voice).reason).replace(/[.\s]+$/, '').replace(/ · /g, ', ') : ''
   return { lead, urgent: [], urgentLead: '', start, startWhy: why, tail }
 }
@@ -206,7 +207,8 @@ const AWAY_GROUPS: Array<{ kinds: string[]; one: string; many: (n: number) => st
 ]
 
 /**
- * "While you were away I triaged 6 referrals and matched 2 replies to their requests." (boards 44-45):
+ * "Since you were last here, I triaged 7 referrals and matched 2 replies to their requests." (boards 44-45;
+ * the window is named so it doesn't read as contradicting the pill's "checked today" count):
  * what the agent did since the reader was last here comes first, in its voice (staff read "Dr. X’s agent"),
  * then what people did, as a second sentence.
  */
@@ -225,9 +227,12 @@ export function awayLine(home: Pick<HomeProjection, 'done' | 'watch'> | null, vo
   }
   const rest = done.length - counted
   if (rest) parts.push(rest === 1 ? 'one other thing changed' : `${rest} other things changed`)
-  if (!agent.length && !parts.length) return 'Nothing changed while you were away.'
-  if (!agent.length) return `While you were away, ${joinPhrases(parts)}.`
+  if (!agent.length && !parts.length) return 'Nothing changed since you were last here.'
+  if (!agent.length) return `Since you were last here, ${joinPhrases(parts)}.`
   const who = voice.physician ? 'I' : `${voice.doctor}’s agent`
   const others = parts.length ? ` ${joinPhrases(parts).charAt(0).toUpperCase()}${joinPhrases(parts).slice(1)}.` : ''
-  return `While you were away ${who} ${joinPhrases(agent)}.${others}`
+  return `Since you were last here, ${who} ${joinPhrases(agent)}.${others}`
 }
+
+/** The label's right side: "Most urgent first" when something is urgent, otherwise "Longest waiting first". */
+export const orderLabel = (sorted: HomeItem[]): string => sorted.some(isUrgent) ? 'Most urgent first' : 'Longest waiting first'

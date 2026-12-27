@@ -14,9 +14,9 @@ test('demo v2 screens', async ({ page }, info) => {
   }
   await page.goto('/')
   await shot('landing')
-  await page.getByRole('button', { name: /^Sign in/ }).click()
-  await shot('landing-sign-in-note')
-  await page.getByRole('button', { name: /Enter demo/ }).click()
+  await page.goto('/claim/sign-in?return=%2Fme%2Fhome')
+  await shot('sign-in-with-demo')
+  await page.getByRole('button', { name: 'Explore the demo' }).click()
   await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
   await expect(page.locator('.home-needs .home-row').first()).toContainText('Tonjit Askarov', { timeout: 30_000 })
   await shot('home-lucy')
