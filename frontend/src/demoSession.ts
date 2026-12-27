@@ -60,13 +60,20 @@ export function demoState(): DemoState {
 
 export class DemoStartError extends Error {}
 
+/** DEV ONLY: `/?home_day=busy` asks for Lucy's busy Home. A production build compiles this to `{}`
+ * (import.meta.env.DEV is false), and only the dev launcher's API honours it anyway. */
+function devHomeDay(): { home_day?: 'busy' } {
+  if (!import.meta.env.DEV) return {}
+  try { return new URLSearchParams(window.location.search).get('home_day') === 'busy' ? { home_day: 'busy' } : {} } catch { return {} }
+}
+
 /** Start a demo (a fresh practice). With a current demo, "Start over": the server ends the old one. */
 export async function startDemo(): Promise<void> {
   const current = read()
   const response = await fetch(`${API}/api/demo/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(current ? { Authorization: `Bearer ${current.physician.token}` } : {}) },
-    body: '{}',
+    body: JSON.stringify(devHomeDay()),
   }).catch(() => null)
   const data = response ? await response.json().catch(() => ({})) : {}
   if (!response?.ok) {

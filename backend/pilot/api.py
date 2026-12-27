@@ -751,6 +751,23 @@ def home(context: Practice, services: Services, record_view: bool = True) -> dic
     return services.home.projection(context, record_view=record_view)
 
 
+class HomeItemKey(_Strict):
+    # A key Home itself returned (HomeService.item_key); anything Home doesn't list is refused.
+    key: str = Field(min_length=1, max_length=600)
+
+
+@router.post("/home/later")
+def home_later(body: HomeItemKey, context: Practice, services: Services) -> dict:
+    """Later: one of the reader's own Home items is set aside until the practice's next day."""
+    return _run(lambda: services.home.defer(context, body.key))
+
+
+@router.post("/home/later/undo")
+def home_later_undo(body: HomeItemKey, context: Practice, services: Services) -> dict:
+    """Undo Later: the item is back on Home now."""
+    return _run(lambda: services.home.restore(context, body.key))
+
+
 @router.get("/home/counts")
 def home_counts(context: Practice, services: Services) -> dict:
     """The top bar's numbers, read-only: it neither records a Home view nor marks today's learning
@@ -943,8 +960,11 @@ class FlagInput(_Strict):
 
 @router.get("/activation")
 def activation_review(context: Practice, services: Services) -> dict:
-    """Physicians: the readiness review for their own agent. Staff: read-only capability view."""
-    return _run(lambda: services.activation.review(context))
+    """Physicians: the readiness review for their own agent. Staff: read-only capability view. A physician
+    opening it counts as having seen it: Home stops offering "readiness review is available"."""
+    review = _run(lambda: services.activation.review(context))
+    services.activation.note_review_seen(context)
+    return review
 
 
 @router.get("/agent/differences")

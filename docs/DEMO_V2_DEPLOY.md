@@ -78,7 +78,7 @@ python -m alembic -c backend/migrations/alembic.ini upgrade head
 ```
 
 It runs before each deploy of this environment and migrates the new database to the head
-(`0008_demo_practices`). The API refuses to start against an un-migrated database. (Set it in the dashboard,
+(`0009_home_deferrals`). The API refuses to start against an un-migrated database. (Set it in the dashboard,
 not in `railway.json`: that file also deploys the classic environment, which has no Postgres.)
 
 ## 4. The cleanup job
@@ -99,7 +99,8 @@ python -m scripts.demo_cleanup --purge-only
 ## 5. Deploy and check the API
 
 1. API service → **Deploy** (or push the branch). Watch **Deployments → View logs**:
-   * the pre-deploy step ends with Alembic's `Running upgrade 0007_trusted_browsers -> 0008_demo_practices`;
+   * the pre-deploy step ends with Alembic's `Running upgrade 0008_demo_practices -> 0009_home_deferrals`
+     (on a fresh database the earlier steps come first);
    * no `Refusing to start` line (if there is one, it names each problem -- fix the variable, redeploy).
 2. `https://<PREVIEW_API_DOMAIN>/health` shows `"deployment": "synthetic"`.
 3. The first minutes after a fresh start: the sweep seeds the pool (about 30 s per practice). A visitor who

@@ -87,7 +87,7 @@ test('physician-only destinations and controls are hidden for staff, never shown
 })
 
 test('Home reads the projection (and records the visit); Activity and the top bar read without side effects', () => {
-  assert.match(quiet('HomePage.tsx'), /homeRead\.read\('home', \(\) => getHome\(\),/, 'Home records the visit (getHome() with record_view), once per load')
+  assert.match(quiet('homeParts.tsx'), /homeRead\.read\('home', \(\) => getHome\(\),/, 'Home records the visit (getHome() with record_view), once per load')
   assert.doesNotMatch(quiet('ActivityPage.tsx'), /getHome/, 'Activity never records a Home visit (it reads only the log)')
   const shell = quiet('QuietShell.tsx')
   assert.doesNotMatch(shell, /getHome\(/)

@@ -31,12 +31,12 @@ test('a referral dock shows only turns asked from that referral, never another p
 })
 
 test('an empty practice is told plainly that rules come first', () => {
-  const home = quiet('HomePage.tsx')
+  const home = quiet('homeParts.tsx')
   assert.match(home, /Teach Lamina your referral criteria/)
   assert.match(home, /Until you add a rule I can record referrals but can’t judge fit or completeness\./)
   // With nothing to do, Home says so plainly (never "prepared what I can" over an empty list).
-  assert.match(quiet('needs.ts'), /Nothing needs you right now\./, 'the narrative (built from the same list) says so')
-  assert.doesNotMatch(home, /I’ve prepared what I can/)
+  assert.match(quiet('homeList.ts'), /Nothing needs you right now\./, 'the narrative (built from the same list) says so')
+  assert.doesNotMatch(home + quiet('HomePage.tsx'), /I’ve prepared what I can/)
 })
 
 test('an open request changes the next-step heading and hides a second "Request information"', () => {

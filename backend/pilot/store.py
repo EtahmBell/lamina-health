@@ -698,6 +698,25 @@ BEFORE UPDATE OF id, user_id, public_key_jwk, granted_at, expires_at ON pilot_tr
 BEGIN SELECT RAISE(ABORT, 'a trusted browser''s key and window are fixed'); END;
 """
 
+# Home, boards 44-45 (migration 0009): "Later" -- an item set aside for the rest of the practice's day.
+_SCHEMA_V12 = """
+CREATE TABLE IF NOT EXISTS pilot_home_deferrals (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL REFERENCES practices(id),
+  actor TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  item_kind TEXT NOT NULL,
+  referral_id TEXT,
+  deferred_day TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  restored_at TEXT
+);
+CREATE INDEX IF NOT EXISTS pilot_home_deferrals_reader ON pilot_home_deferrals(practice_id, actor, deferred_day);
+CREATE TRIGGER IF NOT EXISTS pilot_home_deferrals_fixed
+BEFORE UPDATE OF id, practice_id, actor, item_key, item_kind, referral_id, deferred_day, created_at ON pilot_home_deferrals
+BEGIN SELECT RAISE(ABORT, 'a Home deferral is fixed; only its restore may be recorded'); END;
+"""
+
 SENDER_LINK_PATTERN = re.compile(r"/r/[A-Za-z0-9_-]{20,200}")
 # The same link including any scheme/host prefix, for restoring templates.
 _FULL_SENDER_LINK = re.compile(r"(?:https?://[^\s/]+)?/r/[A-Za-z0-9_-]{20,200}")
@@ -800,6 +819,8 @@ class PilotStore:
                 "BEGIN SELECT RAISE(ABORT, 'practice rule content is immutable; create a new version'); END")
             # Two-step sign-in polish (migration 0007): trusted browsers.
             db.executescript(_SCHEMA_V11)
+            # Home, boards 44-45 (migration 0009): Later.
+            db.executescript(_SCHEMA_V12)
 
     @staticmethod
     def _rebuild_invitations(db: sqlite3.Connection) -> None:

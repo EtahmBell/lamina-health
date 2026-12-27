@@ -99,7 +99,9 @@ priority (an urgent sender flag is never downgraded); else routine.
 `missing_information_detected`, `recommendation_accepted|edited|rejected`, `information_requested`,
 `referral_escalated`, `referral_item_recorded`, `document_uploaded`, `document_viewed`,
 `referral_ready`, `referral_status_changed`, `referral_accepted|redirected|declined`,
-`learning_proposed|confirmed|corrected|retired`.
+`learning_proposed|confirmed|corrected|retired`, `home_item_deferred|restored` (Home's Later and its
+Undo; the deferral lasts until the practice's next day, `pilot_home_deferrals`), `readiness_review_viewed`
+(the physician opened the readiness review once; Home stops offering it).
 
 Query: `GET /api/me/practice/events?event_type=…&referral_id=…` (physician only), or SQL on
 `pilot_events`.

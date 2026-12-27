@@ -117,7 +117,8 @@ test('no page keeps its own copy of the guard: every pilot read goes through new
     const source = readFileSync(file, 'utf8')
     assert.doesNotMatch(source, /=== *(ticket|latest)\.current|mine *> *shown/, `${file} has its own newest-only guard`)
   }
-  for (const file of ['src/quiet/HomePage.tsx', 'src/quiet/ActivityPage.tsx', 'src/quiet/PatientsPage.tsx', 'src/quiet/QuietShell.tsx',
+  // Home's reads live in quiet/homeParts.tsx (useNeeds), shared with the full Needs-you list.
+  for (const file of ['src/quiet/homeParts.tsx', 'src/quiet/ActivityPage.tsx', 'src/quiet/PatientsPage.tsx', 'src/quiet/QuietShell.tsx',
     'src/PilotIntake.tsx', 'src/PilotNetwork.tsx', 'src/quiet/AgentPages.tsx']) {
     assert.match(readFileSync(file, 'utf8'), /useNewestAnswer\(\)/, `${file} uses the shared guard`)
   }

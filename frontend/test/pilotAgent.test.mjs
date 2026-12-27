@@ -47,13 +47,14 @@ test('missing-information sending always requires a human click', () => {
   for (const text of [pilot, parts, source('quiet/ReferralPage.tsx')]) assert.doesNotMatch(text, /useEffect\([^)]*sendInformationRequest/, 'never sent from an effect')
 })
 
-test('Home shows Needs you, Moving without you and the agent’s mode from the server projection only', () => {
-  // Calm pass: no rail; "While you were away" is Activity's Today/Yesterday (linked as "See activity").
+test('Home shows Needs you, Keeping watch and While you were away from the server projection only', () => {
+  // Boards 44-45: no rail; "While you were away" is one sentence linked to Activity ("See activity").
   const home = quiet('HomePage.tsx')
-  for (const title of ['Needs you', 'Moving without you', 'See all', 'See activity', 'How it represents you']) assert.ok(home.includes(title), title)
-  assert.match(home, /getHome\(\)/)
-  assert.match(home, /narrativeOf\(calm, voice\)/, 'the sentence is built from the same list the page shows')
-  assert.match(home, /waitingItems\(home, setupItem\)/, 'everything waiting on the reader (Home and the old inbox) is listed here, once')
+  for (const title of ['Needs you', 'Keeping watch', 'See all in Needs you', 'See activity']) assert.ok(home.includes(title), title)
+  const parts = quiet('homeParts.tsx')
+  assert.match(parts, /getHome\(\)/)
+  assert.match(home, /homeStory\(sorted, voice\)/, 'the sentence is built from the same list the page shows')
+  assert.match(parts, /waitingItems\(home, \[\.\.\.setupItem, \.\.\.restored\]\)/, 'everything waiting on the reader (Home and the old inbox) is listed here, once')
   assert.match(pilot, /case 'home': return gate\('home'/)
 })
 

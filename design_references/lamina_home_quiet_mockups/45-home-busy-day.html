@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, quieter, busy day</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+input::placeholder{color:#737A85}
+@keyframes lmPulse{0%{box-shadow:0 0 0 0 rgba(52,71,91,0.35)}70%{box-shadow:0 0 0 7px rgba(52,71,91,0)}100%{box-shadow:0 0 0 0 rgba(52,71,91,0)}}
+.lm-pulse{animation:lmPulse 2.4s ease-out infinite}
+@keyframes lmIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.lm-in{animation:lmIn 420ms ease-out both}
+.lm-tip{position:relative;cursor:help}
+.lm-tip:hover::after,.lm-tip:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);white-space:nowrap;background:#1C2430;color:#FFFFFF;font-size:12.5px;padding:6px 10px;border-radius:6px;z-index:5}
+@keyframes lmOut{0%{opacity:1;max-height:96px}55%{opacity:0;max-height:96px}100%{opacity:0;max-height:0;padding-top:0;padding-bottom:0;border-bottom-width:0}}
+.lm-out{animation:lmOut 320ms ease-in both;overflow:hidden;pointer-events:none}
+.lm-row{display:flex;align-items:center;gap:14px;padding:16px 12px;margin:0 -12px;border-bottom:1px solid #E4E0D8;border-radius:8px;cursor:pointer;transition:background-color 160ms ease}
+.lm-row:hover,.lm-row:focus-within{background:#EFECE5}
+.lm-row .lm-name{font-size:16.5px;font-weight:500;color:#1C2430;text-decoration:none}
+.lm-row:hover .lm-name{text-decoration:underline;text-underline-offset:3px;text-decoration-color:#B8B2A6}
+.lm-row .lm-go{opacity:0;transform:translateX(-4px);transition:opacity 160ms ease,transform 160ms ease;color:#737A85;font-size:18px;flex:none;width:12px}
+.lm-row:hover .lm-go,.lm-row:focus-within .lm-go{opacity:1;transform:none}
+@media (prefers-reduced-motion: reduce){.lm-pulse,.lm-in,.lm-out{animation:none}.lm-row,.lm-go{transition:none}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <header>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 22px 40px; display: flex; align-items: center; gap: 44px; flex-wrap: wrap">
+      <a href="#" aria-label="Lamina, home" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #1C2430">
+        <svg width="24" height="24" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 4.5v17M4.5 13h17" stroke="#34475B" stroke-width="1.3"/><circle cx="13" cy="3" r="2" fill="#A5553A"/><circle cx="13" cy="23" r="2" fill="#34475B"/><circle cx="3" cy="13" r="1.7" fill="#34475B"/><circle cx="23" cy="13" r="1.7" fill="#A5553A"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 19px; letter-spacing: 0.2em">LAMINA</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; gap: 28px; flex-grow: 1; font-size: 14px">
+        <a href="#" aria-current="page" style="text-decoration: none; color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430; padding: 6px 0">Home</a>
+        <a href="#" style="text-decoration: none; color: #5A6270; padding: 6px 0">Patients</a>
+        <a href="#" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity</a>
+      </nav>
+      <button aria-label="Profile, your agent and settings" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 12px; font-weight: 600">LS</button>
+    </div>
+  </header>
+
+  <main style="flex: 1 1 auto; width: 100%; max-width: 680px; margin: 0 auto; padding: 64px 32px 48px; box-sizing: border-box">
+    <h1 class="lm-in" style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 42px; line-height: 1.15">Good morning, Lucy.</h1>
+
+    <div class="lm-in" style="margin-top: 14px; display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 10px; border-radius: 999px; background: #EEF1F4; font-size: 13.5px; color: #3E4652; animation-delay: 80ms">
+      <span aria-hidden="true" class="lm-pulse" style="flex: none; width: 8px; height: 8px; border-radius: 50%; background: #34475B"></span>
+      Keeping watch · 6 new referrals checked this morning
+    </div>
+
+    <p class="lm-in" style="margin: 28px 0 0; font-family: Newsreader, Georgia, serif; font-size: 22px; line-height: 1.5; color: #1C2430; animation-delay: 140ms">Eleven things need you today. Two are urgent: <a href="#" style="color: #1C2430; text-decoration: none; background: #E8ECF0; border-radius: 4px; padding: 0 5px">Hana Kobayashi</a> and <a href="#" style="color: #1C2430; text-decoration: none; background: #E8ECF0; border-radius: 4px; padding: 0 5px">Tonjit Askarov</a>. <span style="color: #737A85">I’m keeping an eye on the rest.</span></p>
+
+    <section aria-labelledby="needs" style="margin-top: 44px">
+      <div class="lm-in" style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #E4E0D8; animation-delay: 200ms">
+        <h2 id="needs" style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #5A6270">Needs you · {{count}}</h2>
+        <span style="font-size: 12.5px; color: #5A6270">Most urgent first</span>
+      </div>
+      <sc-for list="{{visible}}" as="r" hint-placeholder-count="3">
+        <div class="{{r.cls}}" onClick="{{r.onOpen}}" title="Open {{r.name}}">
+          <div style="flex: 1 1 auto; min-width: 0">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+              <a href="#" class="lm-name" onClick="{{r.onOpen}}">{{r.name}}</a>
+              <sc-if value="{{r.urgent}}" hint-placeholder-val="{{ false }}"><span class="lm-tip" tabindex="0" data-tip="{{r.tag}}" aria-label="{{r.tagLabel}}" style="font-size: 12px; color: #8A4630; background: #F6EBDD; border-radius: 999px; padding: 1px 9px">Urgent</span></sc-if>
+            </div>
+            <div style="margin-top: 3px; font-size: 13.5px; color: #5A6270">{{r.line}}</div>
+          </div>
+          <button onClick="{{r.onLater}}" style="flex: none; padding: 8px 16px; border-radius: 8px; border: 1px solid #DAD5CB; background: #FFFFFF; color: #1C2430; font-size: 14px; cursor: pointer">Later</button>
+          <button onClick="{{r.onAct}}" style="flex: none; padding: 8px 16px; border-radius: 8px; border: 1px solid #34475B; background: #34475B; color: #FFFFFF; font-size: 14px; font-weight: 500; cursor: pointer">{{r.action}}</button>
+          <span class="lm-go" aria-hidden="true">›</span>
+        </div>
+      </sc-for>
+      <sc-if value="{{hasUndo}}" hint-placeholder-val="{{ false }}">
+        <p class="lm-in" role="status" style="margin: 12px 0 0; font-size: 13px; color: #5A6270">{{undoText}} <button onClick="{{undo}}" style="border: none; background: none; padding: 0; color: #34475B; text-decoration: underline; font-size: 13px; cursor: pointer">Undo</button></p>
+      </sc-if>
+      <sc-if value="{{hasHidden}}" hint-placeholder-val="{{ true }}">
+        <p class="lm-in" style="margin: 14px 0 0; font-size: 13.5px; color: #5A6270">Also waiting: <sc-for list="{{alsoParts}}" as="p" hint-placeholder-count="3"><a href="#">{{p.text}}</a>{{p.sep}}</sc-for></p>
+        <button onClick="{{showNext}}" class="lm-in" style="margin-top: 16px; width: 100%; padding: 12px 16px; border-radius: 8px; border: 1px solid #DAD5CB; background: transparent; color: #1C2430; font-size: 14.5px; font-weight: 500; cursor: pointer">{{nextLabel}}</button>
+      </sc-if>
+      <sc-if value="{{canShrink}}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 10px 0 0; text-align: center"><button onClick="{{showFewer}}" style="border: none; background: none; padding: 0; color: #5A6270; text-decoration: underline; font-size: 13px; cursor: pointer">Show fewer</button></p>
+      </sc-if>
+      <sc-if value="{{allClear}}" hint-placeholder-val="{{ false }}">
+        <p class="lm-in" style="margin: 16px 0 0; font-size: 14.5px; color: #5A6270">That’s everything for now. I’ll bring anything new here.</p>
+      </sc-if>
+    </section>
+
+    <section class="lm-in" aria-label="While you were away" style="margin-top: 36px; animation-delay: 500ms">
+      <p style="margin: 0; font-size: 14px; color: #5A6270">While you were away I triaged 6 referrals and matched 2 replies to their requests. <a href="#" style="color: #34475B">See activity</a></p>
+      <p style="margin: 10px 0 0; font-size: 12.5px; color: #737A85">Lamina isn’t for emergencies. Urgent referrals still follow your office’s usual process.</p>
+    </section>
+  </main>
+
+  <div style="flex: none; padding: 12px 32px 24px; display: flex; justify-content: center">
+    <div style="width: 100%; max-width: 560px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 5px 5px 5px 18px; box-shadow: 0 3px 14px rgba(28,36,48,0.06)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34475B" stroke-width="1.6" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>
+      <label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask Lamina</label>
+      <input id="ask" placeholder="Ask Lamina or give it a task…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 16px; color: #1C2430; padding: 8px 0">
+      <button aria-label="Send" style="width: 36px; height: 36px; flex: none; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const open = Boolean(st.open);
+const shown = st.shown || 3;
+const done = st.done || [];
+const leaving = st.leaving || null;
+const shrinking = Boolean(st.shrinking);
+const stop = e => { if (e && e.stopPropagation) e.stopPropagation(); if (e && e.preventDefault) e.preventDefault(); };
+const all = [
+{ name: 'Hana Kobayashi', reason: 'Hyperthyroidism · heart rate 128 in the packet', waited: 'today', tag: 'Your rule: heart rate over 120', action: 'Review', kind: 'decision', urgent: true },
+{ name: 'Tonjit Askarov', reason: 'Worsening type 2 diabetes despite escalation', waited: '3 days', tag: 'Marked urgent by Dr. Okafor’s office', action: 'Review', kind: 'decision', urgent: true },
+{ name: 'Elena Martinez', reason: 'Thyroid nodule · everything your rule asks for is in', waited: '2 days', action: 'Review', kind: 'decision' },
+{ name: 'Priya Shah', reason: 'Diabetes · HbA1c now received', waited: '2 days', action: 'Review', kind: 'decision' },
+{ name: 'Samuel Okoro', reason: 'Adrenal incidentaloma', waited: '1 day', action: 'Review', kind: 'decision' },
+{ name: 'Ruth Abernathy', reason: 'Your correction differs from a newer rule', waited: '1 day', action: 'Correct', kind: 'decision' },
+{ name: 'Victor Alvarez', reason: 'Hypercalcaemia', waited: '1 hour', action: 'Review', kind: 'decision' },
+{ name: 'Theo Brandt', reason: 'Osteoporosis', waited: '1 hour', action: 'Review', kind: 'decision' },
+{ name: 'Jordan Lee', reason: 'Fit question: endocrine cause or nephrology?', waited: '1 hour', action: 'Answer', kind: 'fit' },
+{ name: 'Grace Lindqvist', reason: 'Fit question: incidental nodule on CT', waited: '1 hour', action: 'Answer', kind: 'fit' },
+{ name: 'Osteoporosis rule', reason: 'You also want a calcium level?', waited: '1 hour', action: 'Confirm', kind: 'rule' }
+];
+const left = all.filter(r => done.indexOf(r.name) < 0);
+const vis = left.slice(0, shown);
+const hidden = left.slice(shown);
+const finish = (r, how) => { if (leaving) return; this.setState({ leaving: r.name }); setTimeout(() => { const cur = this.state || {}; this.setState({ leaving: null, done: (cur.done || []).concat([r.name]), last: { name: r.name, how: how } }); }, 320); };
+const n = { decision: 0, fit: 0, rule: 0 };
+hidden.forEach(r => { n[r.kind] += 1; });
+const parts = [];
+if (n.decision) parts.push(n.decision + (n.decision === 1 ? ' decision' : ' decisions'));
+if (n.fit) parts.push(n.fit + (n.fit === 1 ? ' fit question' : ' fit questions'));
+if (n.rule) parts.push(n.rule + (n.rule === 1 ? ' rule to confirm' : ' rules to confirm'));
+const alsoText = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : (parts[0] || '');
+const step = Math.min(5, hidden.length);
+const last = st.last;
+return {
+count: left.length,
+visible: vis.map((r, i) => Object.assign({}, r, {
+  cls: 'lm-row ' + ((leaving === r.name || (shrinking && i >= 3)) ? 'lm-out' : 'lm-in'),
+  urgent: Boolean(r.urgent), tag: r.tag || '', tagLabel: 'Urgent: ' + (r.tag || ''),
+  line: r.reason + ' · waiting ' + r.waited,
+  onLater: e => { stop(e); finish(r, 'moved to Later'); },
+  onAct: e => { stop(e); finish(r, r.action === 'Review' ? 'decided' : 'done'); },
+  onOpen: e => { stop(e); finish(r, 'opened'); }
+})),
+hasHidden: hidden.length > 0,
+alsoText,
+alsoParts: parts.map((t, i) => ({ text: t, sep: i === parts.length - 1 ? '.' : (i === parts.length - 2 ? ' and ' : ', ') })),
+nextLabel: 'Show next ' + step,
+showNext: () => this.setState({ shown: shown + 5 }),
+canShrink: shown > 3 && left.length > 3,
+showFewer: () => { this.setState({ shrinking: true }); setTimeout(() => this.setState({ shrinking: false, shown: 3 }), 320); },
+allClear: left.length === 0,
+hasUndo: Boolean(last),
+undoText: last ? last.name + ' ' + last.how + '.' : '',
+undo: () => this.setState({ done: done.filter(x => !last || x !== last.name), last: null }),
+open,
+expanded: open ? 'true' : 'false',
+label: open ? 'Hide' : 'See activity',
+toggle: () => this.setState({ open: !open })
+};
+}
+}
+</script>
+</body>
+</html>

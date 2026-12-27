@@ -34,7 +34,9 @@ test('the pilot files never reference the demo', () => {
 test('the demo client never asserts identity: it sends only the token the server issued', () => {
   assert.doesNotMatch(session, /user_id|practice_id|role:/)
   assert.match(session, /fetch\(`\$\{API\}\/api\/demo\/session`/)
-  assert.match(session, /body: '\{\}'/)
+  // The body is empty, except DEV-only `?home_day=busy` (Lucy's busy Home); a production build sends `{}`.
+  assert.match(session, /body: JSON\.stringify\(devHomeDay\(\)\)/)
+  assert.match(session, /function devHomeDay\(\): \{ home_day\?: 'busy' \} \{\s+if \(!import\.meta\.env\.DEV\) return \{\}/)
   // "Start over" proves the current demo with its own token; the server ends that practice.
   assert.match(session, /Authorization: `Bearer \$\{current\.physician\.token\}`/)
 })

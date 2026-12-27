@@ -900,6 +900,18 @@ class ActivationService:
 
     # ---------------------------------------------------------------- home
 
+    def review_seen(self, context: PracticeContext) -> bool:
+        return bool(self.store.fetch_one(
+            "SELECT 1 AS seen FROM pilot_events WHERE practice_id = ? AND actor = ? AND event_type = 'readiness_review_viewed' LIMIT 1",
+            (context.practice_id, context.actor)))
+
+    def note_review_seen(self, context: PracticeContext) -> None:
+        """Recorded once per physician: the first time they open their readiness review."""
+        if context.role != "physician" or not context.owner_scope_id or self.review_seen(context):
+            return
+        self.store.append_event("readiness_review_viewed", actor=context.actor, practice_id=context.practice_id,
+                                owner_scope_id=context.owner_scope_id)
+
     def home_items(self, context: PracticeContext) -> list[dict]:
         if context.role != "physician" or not context.owner_scope_id:
             return []
@@ -914,7 +926,8 @@ class ActivationService:
         for notice in self.notices(context.practice_id, owner):
             items.append({"kind": "capability_notice", "rank": 0, "path": "/me/agent?tab=readiness",
                           "title": notice["title"], "detail": notice["detail"], "action": "Review", "notice_id": notice["id"]})
-        if not items:
+        # An offer, not work: once the physician has opened the review it lives in Your agent, not on Home.
+        if not items and not self.review_seen(context):
             metrics = self._metrics(context.practice_id, owner)
             eligible = [key for key, spec in CAPABILITIES.items() if spec["needs_readiness"]
                         and self.state(context.practice_id, owner, key)["state"] != "active"

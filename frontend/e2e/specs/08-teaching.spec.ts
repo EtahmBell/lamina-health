@@ -26,8 +26,8 @@ test('a staff suggestion is pending for the physician', async ({ as, seed }) => 
 
   const physician = await as('physician')
   await physician.goto('/me/home')
-  // Calm pass: the narrative counts everything waiting; the suggestion is listed under "Your agent" in See all.
-  await expect(physician.locator('main')).toContainText(/(One thing is|\w+ things are) waiting for you\./)
+  // Boards 44-45: the narrative counts everything waiting; the suggestion is a row on the full Needs-you page.
+  await expect(physician.locator('main')).toContainText(/(One thing needs|\w+ things need) you today\./)
   await expect((await seeAll(physician)).getByText(`${staffLabel} suggested something for your agent`)).toBeVisible()
   await physician.goto('/me/agent')
   await physician.locator('[id^="proposal-"]', { hasText: 'vitamin D' }).getByRole('button').click()

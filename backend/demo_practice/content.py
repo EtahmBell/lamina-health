@@ -371,3 +371,49 @@ def cases(today: date) -> dict[str, Case]:
              items=[("dxa", "DXA: hip T-score -2.8", 60), ("vitamin_d", "Vitamin D 34 ng/mL", 60)]),
     ]
     return {case.key: case for case in all_cases}
+
+
+# ------------------------------------------------------------------ Home: a normal day and a busy day
+# Lucy's Home on a NORMAL day (the default, what every visitor gets) lists three things: Tonjit's
+# decision and two fit questions (Jordan Lee, Maria Santos). A BUSY day (DEV ONLY: chosen through
+# scripts/dev_demo_server.py, never on the hosted demo) lists eleven: two urgent -- Elena Martinez by
+# Lucy's own "Urgent if" rule (recurrent hypoglycaemia), Tonjit Askarov because the referring office
+# marked it urgent -- six more decisions, the same two fit questions and one rule to confirm (the
+# calcium teaching proposal). Everything here is fictional.
+HOME_DAYS = ("normal", "busy")
+ELENA_BUSY_REASON = ("Type 1 diabetes with recurrent hypoglycaemia overnight on basal insulin. "
+                     "Please review her regimen.")
+
+
+def busy_cases(today: date) -> dict[str, Case]:
+    """The six extra decisions of the busy day: complete referrals, each marked ready by Front desk."""
+    patient = lambda name, dob, sex, phone: {"name": name, "date_of_birth": dob, "sex": sex, "phone": phone,
+                                             "insurance": "Lamina Demo PPO"}
+    extra = [
+        Case("hana", patient("Hana Kobayashi", "1969-02-17", "female", "(555) 010-4131"), "kim",
+             "Thyroid nodule", "1.3 cm solid nodule in the left thyroid lobe on ultrasound. Please advise on biopsy.",
+             received_days_ago=3.4,
+             items=[("thyroid_ultrasound", "1.3 cm solid left-lobe nodule (TI-RADS 4)", 12), ("tsh", "TSH 1.4 mIU/L", 12)]),
+        Case("arjun", patient("Arjun Mehta", "1972-10-05", "male", "(555) 010-4132"), "torres",
+             "Diabetes management", "Type 2 diabetes not at goal on metformin and glipizide. Please advise on intensification.",
+             received_days_ago=2.8,
+             items=[("recent_a1c", "HbA1c 8.9 %", 20), ("renal_function", "eGFR 88 mL/min/1.73m²", 20)]),
+        Case("sofia", patient("Sofia Brennan", "1951-07-29", "female", "(555) 010-4133"), "jung",
+             "Osteoporosis", "Osteoporosis after a vertebral fragility fracture; not on treatment yet.",
+             received_days_ago=2.2,
+             items=[("dxa", "DXA: spine T-score -2.7", 90), ("vitamin_d", "Vitamin D 30 ng/mL", 90)]),
+        Case("kwame", patient("Kwame Asante", "1966-03-12", "male", "(555) 010-4134"), "bell",
+             "Adrenal nodule", "Incidental adrenal nodule, 1.6 cm on the right, found on cardiac CT.",
+             received_days_ago=1.9,
+             items=[("adrenal_ct", "Adrenal CT: 1.6 cm, 7 HU", 15),
+                    ("hormone_workup", "Metanephrines normal; 1 mg dexamethasone cortisol 1.0 µg/dL", 10)]),
+        Case("ingrid", patient("Ingrid Solberg", "1975-12-21", "female", "(555) 010-4135"), "cha",
+             "Diabetes management", "Type 2 diabetes not at goal despite metformin and dapagliflozin.",
+             received_days_ago=0.9,
+             items=[("recent_a1c", "HbA1c 8.4 %", 10), ("renal_function", "eGFR 70 mL/min/1.73m²", 10)]),
+        Case("luis", patient("Luis Ortega", "1983-05-08", "male", "(555) 010-4136"), "cha",
+             "Thyroid nodule", "1.5 cm solid nodule on the right found on neck imaging; TSH normal.",
+             received_days_ago=0.5,
+             items=[("thyroid_ultrasound", "1.5 cm solid right-lobe nodule (TI-RADS 4)", 8), ("tsh", "TSH 2.0 mIU/L", 8)]),
+    ]
+    return {case.key: case for case in extra}

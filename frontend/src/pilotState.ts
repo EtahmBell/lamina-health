@@ -5,6 +5,8 @@ import type { Lifecycle, RepresentationItem, RepresentationType, ScopeChoice, Se
 
 export const pilotPaths = {
   home: '/me/home',
+  /** Home boards 44-45: every item in Needs you (Home shows at most 15). */
+  needs: '/me/needs',
   /** UX rehaul: "For you" merged into Home (Needs you) and Activity (everything else). */
   forYou: '/me/activity',
   activity: '/me/activity',
@@ -37,7 +39,7 @@ export const pilotPaths = {
 } as const
 
 export type PilotRoute =
-  | { kind: 'home' } | { kind: 'activity' } | { kind: 'ask' } | { kind: 'onboarding' } | { kind: 'join' }
+  | { kind: 'marketing' } | { kind: 'home' } | { kind: 'needs' } | { kind: 'activity' } | { kind: 'ask' } | { kind: 'onboarding' } | { kind: 'join' }
   | { kind: 'patients' } | { kind: 'network' } | { kind: 'new_referral' } | { kind: 'referral'; id: string }
   | { kind: 'intake' } | { kind: 'patient'; id: string }
   | { kind: 'practice' } | { kind: 'rules' } | { kind: 'agent' } | { kind: 'public_settings' } | { kind: 'metrics' } | { kind: 'setup' }
@@ -50,7 +52,9 @@ export type PilotRoute =
  * `/me/network` is the pilot's own Network page, which reads no demo roster. */
 export function resolvePilotRoute(path: string): PilotRoute {
   const clean = path.replace(/\/+$/, '') || '/'
+  if (clean === '/') return { kind: 'marketing' }
   if (clean === '/me' || clean === '/me/home') return { kind: 'home' }
+  if (clean === '/me/needs') return { kind: 'needs' }
   // UX rehaul: For you is gone as a page; its old links land on Activity.
   if (clean === '/me/for-you') return { kind: 'redirect', to: pilotPaths.activity }
   if (clean === '/me/activity') return { kind: 'activity' }

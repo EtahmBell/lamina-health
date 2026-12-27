@@ -11,6 +11,9 @@ and it binds to 127.0.0.1 only.
 
     python -m scripts.dev_demo_server            # LAMINA_API_PORT (default 8013)
     python -m scripts.dev_demo_server --reset    # first drop, recreate and migrate the lamina_demo* database
+
+Lucy's Home has two synthetic states: the normal day (3 items, the default) and a busy day (11 items, two
+urgent). Here only, "Enter demo" may ask for the busy day: open the dev frontend at /?home_day=busy.
 """
 
 from __future__ import annotations
@@ -75,6 +78,9 @@ def main(argv: list[str]) -> int:
     from backend.main import create_app
 
     app = create_app("pilot")
+    # DEV ONLY: "Enter demo" may ask for Lucy's busy Home ({"home_day": "busy"}; the dev frontend's
+    # ?home_day=busy). The hosted demo never sets this, so it always opens the normal day.
+    app.state.demo_sessions.dev_home_days = True
     port = int(os.environ.get("LAMINA_API_PORT", "8013"))
     print(f"DEV demo v2 API (synthetic) on http://127.0.0.1:{port} -- not for deployment.")
     uvicorn.run(app, host="127.0.0.1", port=port)

@@ -3,7 +3,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 const nextStep = (page: Page) => page.locator('aside.ref-next')
-const firstNeed = (page: Page) => page.locator('.calm-needs .calm-row').first()
+const firstNeed = (page: Page) => page.locator('.home-needs .home-row').first()
 
 async function enterDemo(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext()).newPage()
@@ -44,7 +44,9 @@ test('View as Front desk shows the same practice through the staff member’s ey
   await page.locator('.calm-avatar-button').click()
   await page.getByRole('menuitem', { name: 'View as Front desk' }).click()
   await expect(page.getByRole('region', { name: 'Demo' })).toContainText('viewing as Front desk')
-  await expect(page.locator('main')).toContainText('Dana Whitfield', { timeout: 30_000 })
+  // Boards 44-45: three rows by longest wait; Dana (a newer referral to check) is behind "Show next".
+  await page.getByRole('button', { name: /^Show next \d+/ }).click({ timeout: 30_000 })
+  await expect(page.locator('main')).toContainText('Dana Whitfield')
   await page.locator('.calm-avatar-button').click()
   await expect(page.getByRole('menuitem', { name: /^View as Dr\./ })).toBeVisible()
   await page.getByRole('menuitem', { name: 'Leave demo' }).click()

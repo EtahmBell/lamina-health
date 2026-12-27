@@ -80,8 +80,21 @@ practice's own decisions), so they were dropped; Lucy's closed referrals play th
   of them corrections (priority, visit type), so Your agent → Overview shows agreement and "where it differed".
   The Overview counts decisions on referrals triaged under the *current* rules, which is why the one rule
   change (osteoporosis) happens in the first week: every later decision counts (14 decisions, 9 matched).
-* Learning: a pending teaching proposal (calcium for osteoporosis referrals), and the questions the
-  learning service raises from Lucy's repeated corrections.
+* Learning: the questions the learning service raises from Lucy's repeated corrections are already
+  answered ("depends"), and Lucy has opened the readiness review once, so neither waits on Home.
+
+### Home: a normal day and a busy day (boards 44-45)
+
+* **Normal day** (every visitor): Needs you lists three things -- Tonjit Askarov (ready for a
+  decision), Jordan Lee and Maria Santos (fit questions). Elena Martinez is already accepted. Nothing is
+  urgent, so the narrative never mentions urgency.
+* **Busy day** (DEV ONLY: `scripts/dev_demo_server.py`, then open `/?home_day=busy` and Enter demo):
+  eleven things. Two are urgent, from the only two allowed sources: Elena (Lucy's own confirmed rule,
+  "recurrent hypoglycaemia") and Tonjit (marked urgent by the referring office). Then six more fictional
+  decisions (Hana Kobayashi, Arjun Mehta, Sofia Brennan, Kwame Asante, Ingrid Solberg, Luis Ortega), the
+  two fit questions and one rule to confirm (the calcium teaching proposal). A production build never
+  sends `home_day` and the hosted API ignores it (`DemoSessions.dev_home_days` is set only by the DEV
+  launcher).
 * Public agent: published page with Diabetes management, Thyroid nodule and Osteoporosis published;
   Adrenal nodule deliberately unpublished.
 

@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from .clock import day_label, practice_zone
+from .clock import _now, day_label, local_date, practice_zone
 from .intake import IntakeService
 from .learning import LearningService, question_display
 from .missing_info import MissingInformationService
@@ -15,6 +15,7 @@ from .practice import PracticeContext
 from .rules import PracticeRules
 from .standing import queue_detail
 from .store import PilotStore
+from .urgency import derive_urgency
 from .voice import Voice
 
 AWAY_DEFAULT = timedelta(hours=24)
@@ -45,6 +46,11 @@ def _plural(count: int, one: str, many: str) -> str:
     words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"]
     number = words[count] if count < len(words) else str(count)
     return f"{number} {one if count == 1 else many}"
+
+
+def item_key(item: dict) -> str:
+    """A Home item's stable key: its kind and what it is about (the frontend's itemKey, same form)."""
+    return f"{item['kind']}-{item.get('referral_id') or item.get('question_id') or item.get('proposal_id') or item['title']}"
 
 
 class HomeService:
@@ -90,6 +96,10 @@ class HomeService:
         staff_paperwork = any(member["role"] == "staff" for member in self.store.members(context.practice_id))
         paperwork_is_mine = not physician or not staff_paperwork
         closed = {status.value for status in TERMINAL_STATUSES}
+        # Urgency comes ONLY from the physician's confirmed "Urgent if" rules or the referring office's
+        # own urgent mark (backend/pilot/urgency.py) -- never from a suggested priority or a model.
+        urgency = self._urgency(context, summaries, voice)
+        is_urgent = lambda item: urgency[item["id"]]["urgent"]  # noqa: E731
 
         for item in summaries.values():
             path = f"/me/referrals/{item['id']}"
@@ -108,7 +118,7 @@ class HomeService:
             if conflict:
                 # A correction a newer rule disagrees with: the physician's decision, ranked first.
                 # Ranked just ahead of other decisions: it changes what deciding means.
-                needs.append({**base, "kind": "correction_conflict", "rank": 0 if item["priority"] == "urgent" else 0.5,
+                needs.append({**base, "kind": "correction_conflict", "rank": 0 if is_urgent(item) else 0.5,
                               "title": conflict, "detail": f"{item['referral_type']} · choose which applies before you decide",
                               "action": "Resolve"})
                 continue
@@ -120,7 +130,7 @@ class HomeService:
                 detail = queue_detail(item["referral_type"], standing, voice, flagged=item["escalated"],
                                       marked_ready_by=item.get("handoff_by_name") if item.get("handoff") == "ready" else None)
                 if physician:
-                    needs.append({**base, "kind": "ready_for_review", "rank": 0 if item["priority"] == "urgent" else 1,
+                    needs.append({**base, "kind": "ready_for_review", "rank": 0 if is_urgent(item) else 1,
                                   "title": f"{name} is ready for your decision", "detail": detail, "action": "Review"})
                 else:
                     waiting.append({**base, "kind": "waiting_physician", "title": f"{name} — waiting on {doctor}", "detail": detail})
@@ -152,7 +162,7 @@ class HomeService:
                 else:
                     title = f"Check {name}’s referral and mark it ready for {doctor}"
                 needs.append({**base, "kind": "triage_uncertain" if uncertain and physician else "triage_review",
-                              "rank": 0 if item["priority"] == "urgent" else (2 if uncertain else 3), "title": title,
+                              "rank": 0 if is_urgent(item) else (2 if uncertain else 3), "title": title,
                               "detail": f"{item['referral_type']} · from {item['sender_name']}",
                               "action": "Review"})
         for request in self.missing.open_requests(context.practice_id):
@@ -208,7 +218,7 @@ class HomeService:
             question = self.learning.question_for_today(context.practice_id, mark_shown=record_view, actor="agent:learning",
                                                         owner_scope_id=owner, include_practice=include_practice)
             if question:
-                needs.append({"kind": "learning_question", "rank": 4, "question_id": question["id"],
+                needs.append({"kind": "learning_question", "rank": 4, "question_id": question["id"], "arrived_at": question.get("created_at"),
                               "proposal_id": question["proposal_id"], "title": question_display(question["question"]),
                               "detail": "Based on your recent corrections", "path": "/me/agent", "action": "Answer"})
             # Pending learnings come from the ONE summary every learning count uses.
@@ -216,7 +226,7 @@ class HomeService:
             for proposal in (summary or {}).get("pending_learnings", []):
                 if proposal["source"] == "explicit_instruction":
                     suggested_by = proposal.get("suggested_by_name")
-                    needs.append({"kind": "proposed_learning", "rank": 5, "proposal_id": proposal["id"],
+                    needs.append({"kind": "proposed_learning", "rank": 5, "proposal_id": proposal["id"], "arrived_at": proposal.get("created_at"),
                                   "title": f"{suggested_by} suggested something for your agent" if suggested_by else "Confirm what I learned",
                                   "detail": f"“{proposal['source_text'][:120]}”",
                                   "path": "/me/agent?tab=teach", "action": "Review"})
@@ -244,6 +254,12 @@ class HomeService:
             done.append({"kind": event["event_type"], "title": title, "at": event["created_at"],
                          "by_agent": event["autonomy"] == "automatic",
                          "path": f"/me/referrals/{referral_id}" if referral_id else "/me/rules"})
+        # Boards 44-45: "Keeping watch · 2 new referrals checked today" and "While you were away I triaged 2
+        # referrals": distinct referrals the triage agent checked (a re-check isn't a second referral).
+        triaged = self.store.events(practice_id=context.practice_id, event_type="referral_triaged")
+        today = local_date(_now(), zone)
+        watch = {"checked_today": len({e.get("referral_id") or e["id"] for e in triaged if local_date(e["created_at"], zone) == today}),
+                 "triaged_away": len({e.get("referral_id") or e["id"] for e in triaged if e["created_at"] >= since})}
         public_new = [e for e in self.store.events(practice_id=context.practice_id, event_type="referral_received")
                       if e["created_at"] >= since and e["metadata"].get("source") == "public_form"]
         for event in public_new:
@@ -329,11 +345,84 @@ class HomeService:
         for item in needs:
             if item.get("duplicate_status"):
                 item["status"] = item.pop("duplicate_status")  # the resolver's own task, not the referral's other owner
+        # Boards 44-45: every item says when it arrived (the referral's arrival for referral work),
+        # whether it is urgent and why, and carries a stable key (Later, Undo).
+        for item in needs + prepared:
+            summary = summaries.get(item.get("referral_id") or "")
+            item.update(urgency[summary["id"]] if summary else {"urgent": False, "urgent_source": None})
+            item["arrived_at"] = (summary or {}).get("received_at") or item.get("arrived_at")
+            item["key"] = item_key(item)
+        # "Later": set aside by this reader for the rest of the practice's day; back on Home tomorrow.
+        deferred = self.deferred_keys(context)
+        later = [item for item in needs + prepared if item["key"] in deferred]
+        needs = [item for item in needs if item["key"] not in deferred]
+        prepared = [item for item in prepared if item["key"] not in deferred]
         home_needs = [item for item in needs if item["place"] == "home"]
         return {"briefing": self._briefing(needs, waiting, prepared, done, physician, voice),
                 "narrative": self._narrative(home_needs, waiting, prepared, voice), "needs_you": needs,
                 "waiting": waiting, "prepared": prepared, "done": done[:12], "since": since, "learned": learned,
-                "role": context.role}
+                "role": context.role, "later": later, "watch": watch}
+
+    def _urgency(self, context: PracticeContext, summaries: dict, voice: Voice) -> dict[str, dict]:
+        """Each referral's urgency from the two explicit sources (see backend/pilot/urgency.py). Rules count
+        only if a physician confirmed them (never an inferred rule); read once, only when a rule matched."""
+        confirmed: set[str] = set()
+        if any(summary.get("urgency_matches") for summary in summaries.values()):
+            confirmed = {row["id"] for row in self.store.fetch_all(
+                "SELECT id FROM physician_referral_preferences WHERE practice_id = ? AND physician_confirmed = 1",
+                (context.practice_id,))}
+        return {rid: derive_urgency(
+            matches=summary.get("urgency_matches") or [], confirmed_rule_ids=confirmed,
+            sender_priority=summary.get("sender_priority"),
+            sender_label=summary.get("sender_practice") or (f"{summary['sender_name']}’s office" if summary.get("sender_name") else None),
+            physician_view=voice.physician, doctor=voice.doctor) for rid, summary in summaries.items()}
+
+    # ------------------------------------------------------------------ later
+
+    def _today(self, context: PracticeContext) -> str:
+        return local_date(_now(), practice_zone(context.practice)).isoformat()
+
+    def deferred_keys(self, context: PracticeContext) -> set[str]:
+        """Keys this reader moved to Later today (the practice's day). Tomorrow they are back on Home."""
+        return {row["item_key"] for row in self.store.fetch_all(
+            "SELECT item_key FROM pilot_home_deferrals WHERE practice_id = ? AND actor = ? AND deferred_day = ? "
+            "AND restored_at IS NULL", (context.practice_id, context.actor, self._today(context)))}
+
+    def defer(self, context: PracticeContext, key: str) -> dict:
+        """Later: one of the reader's own Home items, set aside until the practice's next day. Only a key
+        Home currently lists for this reader can be deferred (nothing else is stored)."""
+        from .practice import PilotError
+        from .store import new_id, now_iso
+
+        projection = self.projection(context, record_view=False)
+        item = next((row for row in projection["needs_you"] + projection["prepared"] if row["key"] == key), None)
+        if item is None:
+            if any(row["key"] == key for row in projection["later"]):
+                return {"key": key, "later": True}
+            raise PilotError("home_item_not_found", "That item isn’t on your Home any more", 404)
+        self.store.execute([(
+            "INSERT INTO pilot_home_deferrals (id, practice_id, actor, item_key, item_kind, referral_id, deferred_day, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (new_id("defer"), context.practice_id, context.actor, key, item["kind"], item.get("referral_id"),
+             self._today(context), now_iso()))],
+            [{"event_type": "home_item_deferred", "actor": context.actor, "practice_id": context.practice_id,
+              "referral_id": item.get("referral_id"), "metadata": {"kind": item["kind"], "until": "next_practice_day"}}])
+        return {"key": key, "later": True}
+
+    def restore(self, context: PracticeContext, key: str) -> dict:
+        """Undo Later: the item is back on Home now (the deferral row is kept, marked restored)."""
+        from .store import now_iso
+
+        rows = self.store.fetch_all(
+            "SELECT id, item_kind, referral_id FROM pilot_home_deferrals WHERE practice_id = ? AND actor = ? AND item_key = ? "
+            "AND deferred_day = ? AND restored_at IS NULL", (context.practice_id, context.actor, key, self._today(context)))
+        if not rows:
+            return {"key": key, "later": False}
+        self.store.execute(
+            [("UPDATE pilot_home_deferrals SET restored_at = ? WHERE id = ? AND restored_at IS NULL", (now_iso(), row["id"])) for row in rows],
+            [{"event_type": "home_item_restored", "actor": context.actor, "practice_id": context.practice_id,
+              "referral_id": rows[0]["referral_id"], "metadata": {"kind": rows[0]["item_kind"]}}])
+        return {"key": key, "later": False}
 
     @staticmethod
     def _conflict_for(context: PracticeContext, item: dict) -> str | None:

@@ -1,6 +1,6 @@
 /**
  * Your agent and menu (branch ux-agent, design_references/agent_mockups): the right-hand Next step
- * card in every place, Home's Review pop-up, the five-item menu and the one Settings pop-up, Your
+ * card in every place, the five-item menu and the one Settings pop-up, Your
  * agent's four tabs on one type scale, Rules with "More specific", Capabilities, the Public agent,
  * Network, and the part-F cleanups. Synthetic data only.
  */
@@ -15,27 +15,18 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').repl
 const shell = read('../src/quiet/QuietShell.tsx')
 const pilot = read('../src/Pilot.tsx')
 const home = read('../src/quiet/HomePage.tsx')
-const review = read('../src/quiet/ReviewPopup.tsx')
+const homeParts = read('../src/quiet/homeParts.tsx')
 const kit = read('../src/quiet/NextStep.tsx')
 const pages = read('../src/quiet/AgentPages.tsx')
 const settings = read('../src/quiet/Settings.tsx')
 const agentCss = read('../src/quiet/agent.css')
 
-test('Home: Review / Resolve on a referral row opens the pop-up; other items still navigate', () => {
+test('Home: Review on a referral row opens the referral page (boards 44-45: no pop-up over Home)', () => {
   assert.equal(reviewTarget({ referral_id: 'r1', path: '/me/referrals/r1' }), 'r1')
   assert.equal(reviewTarget({ referral_id: 'r1', path: '/me/patients/p1' }), null, 'a duplicate check opens the patient record')
   assert.equal(reviewTarget({ referral_id: null, path: '/me/intake' }), null)
-  assert.match(home, /if \(referralId\) setModal\(\{ kind: 'review', referralId \}\)/)
-  assert.match(home, /onOpen=\{\(item\) => \{ const referralId = reviewTarget\(item\); if \(referralId\) setModal\(\{ kind: 'review', referralId \}\)/, 'See all too')
-})
-
-test('the Review pop-up: name and one line, the same card, the reason, three packet facts with pages, the full referral', () => {
-  const order = ['<DialogHead title={name} sub={detail ? reviewLine(detail)', "kit.card('popup', 'h3')", 'Reason for referral', 'From the packet', 'full referral →']
-  let last = -1
-  for (const marker of order) { const at = review.indexOf(marker); assert.ok(at > last, marker); last = at }
-  assert.match(review, /\.filter\(\(fact\) => fact\.category !== 'question'\)\.slice\(0, 3\)/, 'up to three packet facts')
-  assert.match(review, /useNextStep\(\{ detail, status, navigate, onDetail: setDetail, reload: load \}\)/, 'decisions use the same endpoints')
-  assert.match(review, /if \(kit\.dialog !== null\) return <>\{kit\.dialogs\}<\/>/, 'a pop-up it opens replaces it, never nested')
+  assert.match(home, /else navigate\(row\.item\.path\)/)
+  assert.doesNotMatch(home, /ReviewPopup|kind: 'review'/)
 })
 
 test('chat open: the card moves to a tray above the input (one line collapsed, the same card expanded)', () => {
@@ -52,12 +43,12 @@ test('staff: the full doctor name once, then the short one', () => {
   assert.equal(shortDoctor('Avery Testwell'), 'Avery Testwell', 'only a "Dr." name is shortened')
   assert.equal(withShortDoctor('Ready for Dr. Avery Testwell’s decision', 'Dr. Avery Testwell'), 'Ready for Dr. Testwell’s decision')
   assert.match(kit, /const doctor = physician \? physicianLabel\(fullName\) : shortDoctor\(fullName\)/)
-  assert.match(home, /agentModeLine\(summary, voice, doctor\)/, 'Home’s footer: the full name first, then the short one')
+  assert.match(homeParts, /doctor: physician \? doctor : shortDoctor\(status\.physician_name\)/, 'Home’s rows: the short name for staff')
 })
 
-test('Home: "Also waiting" stays on one line, the rest in See all', () => {
-  assert.match(home, /const alsoShown = calm\.also\.slice\(0, phone \? 1 : 2\)/)
-  assert.match(home, /\{alsoMore\} more<\/button>/)
+test('Home: "Also waiting" is one line counting only the rows not shown; each count filters the list', () => {
+  assert.match(home, /const also = alsoWaiting\(visible\.hidden, voice\)/)
+  assert.match(home, /onClick=\{\(\) => filterTo\(part\.category\)\}>\{part\.text\}<\/button>/)
 })
 
 test('the account menu holds Your agent, Network, Settings, the name · practice, Sign out', () => {

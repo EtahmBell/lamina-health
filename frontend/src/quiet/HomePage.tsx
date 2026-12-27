@@ -1,156 +1,118 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNewestAnswer } from '../newestAnswer.ts'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../AuthProvider.tsx'
-import { ApiError } from '../api.ts'
 import { greetingPrefix } from '../greeting.ts'
-import { hourIn } from './dates.ts'
-import {
-  getHome, getLearningSummary, getPracticeRules, listReferrals,
-  type HomeItem, type HomeProjection, type LearningSummary, type PilotStatus, type PracticeRule, type ReferralSummary,
-} from '../pilotApi.ts'
-import { accountIdentity, physicianLabel, pilotErrorCopy, pilotPaths, shortDoctor, withShortDoctor } from '../pilotState.ts'
-import { useOnPilotDataChange } from '../pilotSync.ts'
+import type { HomeItem, PilotStatus } from '../pilotApi.ts'
+import { accountIdentity, pilotPaths } from '../pilotState.ts'
 import { useAskScope } from './AskLamina.tsx'
-import { publishWaitingCount } from './askState.ts'
+import { hourIn } from './dates.ts'
 import { FitQuestions } from './FitQuestions.tsx'
-import { calmHome, itemKey, narrativeOf, waitingItems, type GroupId, type Voice } from './needs.ts'
-import { RowText } from './RowText.tsx'
-import { referralHref, reviewTarget } from './agentView.ts'
-import { ReviewPopup } from './ReviewPopup.tsx'
-import { usePhone } from './slots.ts'
-import { SeeAll } from './SeeAll.tsx'
-import { QuietLink, SectionState } from './parts.tsx'
+import {
+  alsoWaiting, awayLine, filterLabel, homeStory, initialState, showFewer, showNext, toRow, visibleRows, watchLine,
+  type Category, type HomeRow, type ListState,
+} from './homeList.ts'
+import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds } from './homeParts.tsx'
 import { useFirstLoadMotion } from './motion.ts'
-import { agentModeLine, movingLine } from './homeLines.ts'
+import { QuietLink, SectionState } from './parts.tsx'
 export { byUrgency } from './patients.ts'
 
 type Navigate = (path: string) => void
-const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
-
-type Modal = { kind: 'all'; focus?: GroupId } | { kind: 'fit'; start: number; items: HomeItem[] } | { kind: 'review'; referralId: string } | null
+type Modal = { kind: 'fit'; items: HomeItem[] } | null
 
 /**
- * Home (calm pass, mockups 1-4): the greeting, ONE narrative sentence, at most three Needs-you
- * rows (plain, hairline dividers), one "Also waiting" line, a "Moving without you" paragraph and
- * the agent's mode. Everything waiting on the reader is here and nowhere else; anything not in a
- * row is one click away (See all, the fit-question pop-up). Fades up on the first load only.
+ * Home, quieter (boards 44-45): one column -- the greeting, "Keeping watch", one narrative sentence,
+ * the Needs-you list (most urgent first; 3 rows, Show next 5 at a time up to 15, then See all), the
+ * "Also waiting" line, Later with Undo, "While you were away", and the emergency footnote.
+ * Every row is the same; the whole row opens the item; a row leaves Home only when the work is done
+ * (or set aside with Later, until tomorrow). The list rules are pure (homeList.ts).
  */
 export function HomePage({ status, navigate }: { status: PilotStatus; navigate: Navigate }) {
   const { user } = useAuth()
   const me = accountIdentity(status, user?.email)
-  const physician = status.role === 'physician'
-  const doctor = physicianLabel(status.physician_name)
-  // Staff: the full name once (the footer's agent line), then "Dr. Testwell" in rows, Also waiting and See all.
-  const voice: Voice = { physician, doctor: physician ? doctor : shortDoctor(status.physician_name) }
-  const [home, setHome] = useState<HomeProjection | null>(null)
-  const [rules, setRules] = useState<PracticeRule[] | null>(null)
-  const [summary, setSummary] = useState<LearningSummary | null | undefined>(undefined)
-  const [referrals, setReferrals] = useState<ReferralSummary[] | null>(null)
-  const [error, setError] = useState('')
-  const [later, setLater] = useState<string[]>([])
+  const needs = useNeeds(status)
+  const { home, error, load, voice, physician, sorted } = needs
+  const [state, setState] = useState<ListState | null>(null)
   const [modal, setModal] = useState<Modal>(null)
-  const homeRead = useNewestAnswer()
-  const rulesRead = useNewestAnswer()
-  const summaryRead = useNewestAnswer()
-  const referralsRead = useNewestAnswer()
-  const load = useCallback(() => {
-    // One Home request per load (the newest answer wins; see newestAnswer.ts).
-    homeRead.read('home', () => getHome(), (next) => { setHome(next); setError('') },
-      (err) => setError(errorText(err, 'Could not load your day')))
-    rulesRead.read('rules', getPracticeRules, setRules, () => setRules([]))
-    summaryRead.read('learning:summary', getLearningSummary, setSummary, () => setSummary(null))
-  }, [homeRead, rulesRead, summaryRead])
-  useEffect(load, [load])
-  useOnPilotDataChange(load)
-  const loadReferrals = useCallback(() => { referralsRead.read('referrals', listReferrals, setReferrals, () => setReferrals([])) }, [referralsRead])
-
-  const serverSetup = (home?.needs_you ?? []).some((item) => item.kind === 'setup')
-  const setupItem: HomeItem[] = rules && rules.length === 0 && !serverSetup ? [{
-    kind: 'setup_rules', place: 'home', title: 'Teach Lamina your referral criteria', path: pilotPaths.agentTab('rules'), action: physician ? 'Add rules' : 'View',
-    detail: physician ? 'Until you add a rule I can record referrals but can’t judge fit or completeness.' : `${doctor} hasn’t added referral rules yet, so referrals are recorded but fit and completeness aren’t judged.`,
-  }] : []
-  const items = useMemo(() => (home ? waitingItems(home, setupItem) : []).map((item) => physician ? item : {
-    ...item, title: withShortDoctor(item.title, status.physician_name), detail: item.detail ? withShortDoctor(item.detail, status.physician_name) : item.detail,
-    status: item.status ? withShortDoctor(item.status, status.physician_name) : item.status,
-  }), [home, setupItem.length, physician]) // eslint-disable-line react-hooks/exhaustive-deps
-  const calm = useMemo(() => calmHome(items, voice, later), [items, later, physician, doctor]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (home) publishWaitingCount(items.length) }, [home, items.length])
-  const story = narrativeOf(calm, voice)
-  const phone = usePhone()
-  const alsoShown = calm.also.slice(0, phone ? 1 : 2)
-  const alsoMore = calm.also.slice(phone ? 1 : 2).reduce((sum, phrase) => sum + (Number.parseInt(phrase.text, 10) || 1), 0) + calm.setAside
+  const undoButton = useRef<HTMLButtonElement>(null)
+  const list = state ?? initialState(sorted)
+  const visible = visibleRows(sorted, list, voice)
+  const also = alsoWaiting(visible.hidden, voice)
+  const story = homeStory(sorted, voice)
   const motion = useFirstLoadMotion(Boolean(home || error))
+  const reduced = useMemo(reducedMotion, [])
+  const animated = useAnimatedList(visible.rows, (item) => toRow(item, voice).key, reduced ? 0 : LEAVE_MS)
+  const firstPatient = sorted.find((item) => item.patient_name)?.patient_name
   useAskScope('home', null, physician ? 'Ask Lamina or give it a task…' : 'Ask Lamina…', [
-    ...(story.start?.item?.patient_name ? [`Summarize ${story.start.item.patient_name.split(/[\s,]+/)[0]}’s referral`] : []),
+    ...(firstPatient ? [`Summarize ${firstPatient.split(/[\s,]+/)[0]}’s referral`] : []),
     physician ? 'What needs my attention today?' : 'What needs checking today?',
     'Which referrals are waiting on information?',
   ])
+  // A filter whose rows are all done goes back to the whole list.
+  useEffect(() => { if (list.filter && visible.rows.length === 0) setState({ ...list, filter: null }) }, [list.filter, visible.rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  // After Later, focus moves to Undo (the row it was on is gone).
+  useEffect(() => { if (needs.undo) undoButton.current?.focus() }, [needs.undo])
 
-  const toggleLater = (key: string) => setLater((current) => current.includes(key) ? current.filter((value) => value !== key) : [...current, key])
-  const openFit = (start = 0) => { loadReferrals(); setModal({ kind: 'fit', start, items: calm.fit }) }
-  const go = (item: HomeItem | null) => {
-    if (!item) { openFit(0); return }
-    const referralId = reviewTarget(item)
-    if (referralId) setModal({ kind: 'review', referralId })
-    else navigate(item.path)
-  }
+  const act = (change: () => void) => { needs.clearUndo(); change() }
+  const open = (row: HomeRow) => act(() => {
+    // Opening never removes the row: it leaves Home only when the decision, answer or confirmation is done.
+    if (row.category === 'fit') { needs.loadReferrals(); setModal({ kind: 'fit', items: [row.item] }) }
+    else navigate(row.item.path)
+  })
+  const filterTo = (category: Category) => act(() => setState({ ...list, filter: category }))
+
   // The practice's hour, like every time on the page.
   const hour = hourIn(new Date())
   const greeting = me.firstName ? `${greetingPrefix(hour)}, ${me.firstName}.` : `${greetingPrefix(hour)}.`
-  // The whole sequence ends near 700 ms: greeting 0, narrative 60, heading 120, rows 160 + 60 each.
-  const rowDelay = (index: number) => 160 + index * 60
+  const chip = (item: HomeItem) => <a key={item.key ?? item.title} className="home-chip" href={rowHref(item)}
+    onClick={(event) => { event.preventDefault(); navigate(rowHref(item)) }}>{item.patient_name}</a>
+  const rowsDelay = 200
 
-  return <div className="calm-page calm-home-page">
-    <main className="calm-main" aria-label="Home">
-      <h1 className={motion('calm-h1')} style={motion.delay(0)}>{greeting}</h1>
-      <p className={motion('calm-narrative')} style={motion.delay(60)}>
-        {!home && !error ? <span className="calm-quiet">Reviewing what’s come in for your practice…</span>
-          : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="calm-quiet">Try again below.</span></>
-          : <>{story.lead}{story.start && <> Start with {story.start.item
-            ? story.start.item.patient_name
-              ? <><QuietLink to={referralHref(story.start.item, pilotPaths.referral) ?? story.start.item.path} navigate={navigate}>{story.start.name}</QuietLink>: {story.why}.</>
-              : <><QuietLink to={story.start.item.path} navigate={navigate}>{story.start.item.kind === 'intake_waiting' ? 'the received documents in Intake' : story.start.name.charAt(0).toLowerCase() + story.start.name.slice(1)}</QuietLink>.</>
-            : <><button type="button" className="calm-inline-link" onClick={() => openFit(0)}>your {calm.fit.length === 1 ? 'fit question' : `${calm.fit.length} fit questions`}</button>.</>}</>}</>}
+  return <div className="calm-page home-quiet">
+    <main className="home-main" aria-label="Home">
+      <h1 className={motion('home-greeting')} style={motion.delay(0)}>{greeting}</h1>
+      <p className={motion('home-watch')} style={motion.delay(50)}><span className="home-watch-dot" aria-hidden="true" />{watchLine(home)}</p>
+      <p className={motion('home-narrative')} style={motion.delay(100)}>
+        {!home && !error ? <span className="home-tail">Reviewing what’s come in for your practice…</span>
+          : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="home-tail">Try again below.</span></>
+          : <>{story.lead}{story.urgent.length > 0 && <> {story.urgentLead} {story.urgent.map((item, index) => <span key={item.key ?? index}>
+            {index > 0 && (index === story.urgent.length - 1 ? ' and ' : ', ')}{chip(item)}</span>)}.</>}
+            {story.start && <> The most important is {chip(story.start)}: {story.startWhy}.</>}
+            {' '}<span className="home-tail">{story.tail}</span></>}
       </p>
 
-      <section className="calm-section calm-needs" aria-labelledby="home-needs">
-        <div className={motion('calm-section-head')} style={motion.delay(120)}>
-          <h2 id="home-needs" className="calm-label">Needs you</h2>
-          {home && calm.total > 0 && <button type="button" className="calm-text-button" onClick={() => setModal({ kind: 'all' })}>See all {calm.total}</button>}
+      <section className={motion('home-needs')} style={motion.delay(150)} aria-labelledby="home-needs-label">
+        <div className="home-needs-head">
+          <h2 id="home-needs-label" className="home-label">Needs you{home ? ` · ${sorted.length}` : ''}</h2>
+          {sorted.length > 1 && <span className="home-order">Most urgent first</span>}
         </div>
-        <SectionState error={error} onRetry={load}
-          empty={home && calm.total === 0 && (physician ? 'Nothing is waiting. I’ll say when something comes back to you.' : 'Nothing is waiting on you.')} />
-        {calm.rows.length > 0 && <ul className="calm-rows">{calm.rows.map((row, index) => <li key={row.key} className={motion('calm-row')} style={motion.delay(rowDelay(index))}>
-          <RowText name={row.name} reason={row.reason} href={referralHref(row.item, pilotPaths.referral)} navigate={navigate} />
-          {row.item && <button type="button" className="calm-pill" onClick={() => toggleLater(row.key)} aria-label={`Later: ${row.name}`}>Later</button>}
-          <button type="button" className="calm-pill primary" onClick={() => go(row.item)} aria-label={`${row.action}: ${row.name}`}>{row.action}</button>
-        </li>)}</ul>}
-        {/* One line (ux-agent): at most two phrases, the rest is "N more" in See all. */}
-        {home && (calm.also.length > 0 || calm.setAside > 0) && <p className={motion('calm-also')} style={motion.delay(rowDelay(calm.rows.length))}>
-          Also waiting:{' '}
-          {alsoShown.map((phrase, index) => <span key={phrase.group}>
-            {index > 0 && (index === alsoShown.length - 1 && !alsoMore ? ' and ' : ', ')}
-            <button type="button" className="calm-inline-link" onClick={() => phrase.group === 'fit' ? openFit(0) : setModal({ kind: 'all', focus: phrase.group })}>{phrase.text}</button>
-          </span>)}
-          {alsoMore > 0 && <>{alsoShown.length ? ' and ' : ''}<button type="button" className="calm-inline-link" onClick={() => setModal({ kind: 'all' })}>{alsoMore} more</button></>}.
+        <SectionState error={error} onRetry={load} />
+        {list.filter && <p className="home-filter">{filterLabel(list.filter)} · <button type="button" className="home-text-button" onClick={() => act(() => setState({ ...list, filter: null }))}>Show all</button></p>}
+        {home && sorted.length === 0 && !error && <p className="home-clear">That’s everything for now. I’ll bring anything new here.</p>}
+        {animated.rows.length > 0 && <ul className="home-rows">
+          {animated.rows.map(({ key, item, phase, order, height }) => <NeedsRow key={key} row={toRow(item, voice)} phase={phase} height={height}
+            delay={phase === 'enter' && !motion.settled ? rowsDelay + order * 60 : 0}
+            rowRef={animated.track(key)} href={rowHref(item)} onOpen={open} onLater={(row) => act(() => needs.later(row))} />)}
+        </ul>}
+        {visible.next > 0 && <button type="button" className="home-more" onClick={() => act(() => setState(showNext(list, sorted)))}>Show next {visible.next}</button>}
+        {visible.seeAll && <button type="button" className="home-more" onClick={() => act(() => navigate(pilotPaths.needs))}>See all in Needs you</button>}
+        {visible.fewer && <button type="button" className="home-text-button home-fewer" onClick={() => act(() => setState(showFewer(sorted)))}>Show fewer</button>}
+        <div className="home-status" role="status" aria-live="polite">
+          {needs.undo && <>{needs.undo.name} moved to Later. <button ref={undoButton} type="button" className="home-text-button" onClick={() => needs.restore((needs.undo as { key: string }).key)}>Undo</button></>}
+          {needs.notice}
+        </div>
+        {!list.filter && also.length > 0 && <p className="home-also">
+          Also waiting:{' '}{also.map((part, index) => <span key={part.category}>
+            {index > 0 && (index === also.length - 1 ? ' and ' : ', ')}
+            <button type="button" className="home-text-button" onClick={() => filterTo(part.category)}>{part.text}</button>
+          </span>)}.
         </p>}
       </section>
 
-      <section className={`calm-section ${motion('')}`} style={motion.delay(rowDelay(calm.rows.length) + 20)} aria-labelledby="home-moving">
-        <h2 id="home-moving" className="calm-label">Moving without you</h2>
-        <p className="calm-moving">{home ? movingLine(home, voice) : error ? 'Not available right now.' : 'Looking…'}{' '}
-          <QuietLink to={pilotPaths.activity} navigate={navigate}>See activity</QuietLink></p>
-      </section>
-
-      <p className={motion('calm-footer')} style={motion.delay(rowDelay(calm.rows.length) + 40)}>
-        {agentModeLine(summary, voice, doctor)}{' '}
-        <QuietLink to={pilotPaths.agent} navigate={navigate}>{physician ? 'How it represents you' : `How it represents ${doctor}`}</QuietLink>
+      <p className={motion('home-away')} style={motion.delay(220)}>
+        {home ? awayLine(home, voice) : error ? 'Not available right now.' : 'Looking…'}{' '}
+        <QuietLink to={pilotPaths.activity} navigate={navigate}>See activity</QuietLink>
       </p>
+      <p className={motion('home-footnote')} style={motion.delay(260)}>Lamina isn’t for emergencies. Urgent referrals still follow your office’s usual process.</p>
     </main>
-    {modal?.kind === 'all' && <SeeAll calm={calm} voice={voice} later={later} focus={modal.focus} onClose={() => setModal(null)} onLater={toggleLater} navigate={navigate}
-      onOpen={(item) => { const referralId = reviewTarget(item); if (referralId) setModal({ kind: 'review', referralId }); else { setModal(null); navigate(item.path) } }}
-      onAnswer={(item) => { loadReferrals(); setModal({ kind: 'fit', start: Math.max(0, calm.fit.findIndex((fit) => itemKey(fit) === itemKey(item))), items: calm.fit }) }} />}
-    {modal?.kind === 'review' && <ReviewPopup referralId={modal.referralId} status={status} navigate={navigate} onClose={() => setModal(null)} />}
-    {modal?.kind === 'fit' && <FitQuestions items={modal.items} start={modal.start} referrals={referrals} voice={voice} navigate={navigate} onClose={() => setModal(null)} />}
+    {modal?.kind === 'fit' && <FitQuestions items={modal.items} start={0} referrals={needs.referrals} voice={voice} navigate={navigate} onClose={() => setModal(null)} />}
   </div>
 }
