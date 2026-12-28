@@ -11,10 +11,13 @@ import { countWord, groupOf, itemKey, joinPhrases, rowText, type GroupId, type V
  * - Urgent comes ONLY from the server's `urgent` flag, which it sets from the physician's confirmed
  *   "Urgent if" rules or the referring office's own urgent mark (backend/pilot/urgency.py). Nothing here
  *   infers urgency.
- * - Paging: 3 rows (every urgent item if more), "Show next N" (N ≤ 5) up to 15, then "See all in
- *   Needs you". "Also waiting" counts only what is hidden.
+ * - Paging: 3 rows (2 in a window under 760px tall; every urgent item if more), "Show next N" (N ≤ 5)
+ *   up to 15, then "See all in Needs you". "Also waiting" counts only what is hidden.
  */
 export const INITIAL_ROWS = 3
+/** A short window (under SHORT_WINDOW px tall) starts with 2 rows, so Show next clears the ask bar. */
+export const SHORT_ROWS = 2
+export const SHORT_WINDOW = 760
 export const PAGE_STEP = 5
 export const HOME_MAX_ROWS = 15
 
@@ -130,11 +133,13 @@ export function toRow(item: HomeItem, voice: Voice, now: Date = new Date(), zone
 
 export type ListState = { shown: number; filter: Category | null }
 export const urgentCount = (sorted: HomeItem[]) => sorted.filter(isUrgent).length
-/** Three rows, or every urgent item when there are more than three: an urgent item is never hidden. */
-export const initialRows = (sorted: HomeItem[]) => Math.max(INITIAL_ROWS, urgentCount(sorted))
+/** The base row count for a window this tall: 3, or 2 under 760px. */
+export const baseRowsFor = (viewportHeight: number) => (viewportHeight < SHORT_WINDOW ? SHORT_ROWS : INITIAL_ROWS)
+/** The base rows, or every urgent item when there are more: an urgent item is never hidden. */
+export const initialRows = (sorted: HomeItem[], base = INITIAL_ROWS) => Math.max(base, urgentCount(sorted))
 /** Home never grows past 15 rows (or every urgent item, if there are more). */
 export const rowLimit = (sorted: HomeItem[]) => Math.max(HOME_MAX_ROWS, urgentCount(sorted))
-export const initialState = (sorted: HomeItem[]): ListState => ({ shown: initialRows(sorted), filter: null })
+export const initialState = (sorted: HomeItem[], base = INITIAL_ROWS): ListState => ({ shown: initialRows(sorted, base), filter: null })
 
 export type Visible = {
   rows: HomeItem[]; hidden: HomeItem[]
@@ -143,22 +148,22 @@ export type Visible = {
   /** "Show fewer" (more than the initial rows are showing). */ fewer: boolean
 }
 
-export function visibleRows(sorted: HomeItem[], state: ListState, voice: Voice): Visible {
+export function visibleRows(sorted: HomeItem[], state: ListState, voice: Voice, base = INITIAL_ROWS): Visible {
   const limit = rowLimit(sorted)
   if (state.filter) {
     const matching = sorted.filter((item) => categoryOf(item, voice) === state.filter)
     return { rows: matching.slice(0, limit), hidden: [], next: 0, seeAll: matching.length > limit, fewer: false }
   }
-  const shown = Math.min(Math.max(state.shown, initialRows(sorted)), limit, sorted.length)
+  const shown = Math.min(Math.max(state.shown, initialRows(sorted, base)), limit, sorted.length)
   const rows = sorted.slice(0, shown)
   const hidden = sorted.slice(shown)
   const next = hidden.length && shown < limit ? Math.min(PAGE_STEP, hidden.length, limit - shown) : 0
-  return { rows, hidden, next, seeAll: hidden.length > 0 && next === 0, fewer: shown > initialRows(sorted) }
+  return { rows, hidden, next, seeAll: hidden.length > 0 && next === 0, fewer: shown > initialRows(sorted, base) }
 }
 
-export const showNext = (state: ListState, sorted: HomeItem[]): ListState =>
-  ({ shown: Math.min(Math.max(state.shown, initialRows(sorted)) + PAGE_STEP, rowLimit(sorted)), filter: null })
-export const showFewer = (sorted: HomeItem[]): ListState => initialState(sorted)
+export const showNext = (state: ListState, sorted: HomeItem[], base = INITIAL_ROWS): ListState =>
+  ({ shown: Math.min(Math.max(state.shown, initialRows(sorted, base)) + PAGE_STEP, rowLimit(sorted)), filter: null })
+export const showFewer = (sorted: HomeItem[], base = INITIAL_ROWS): ListState => initialState(sorted, base)
 
 /* --------------------------------------------------------------------------------- also waiting */
 
