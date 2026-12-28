@@ -24,3 +24,5 @@
 .marketing-button.secondary{border-color:var(--m-ink);background:transparent;color:var(--m-ink)!important}.marketing-page button.marketing-button{font-size:.84rem;font-weight:500;line-height:1.6}.marketing-button.secondary:hover{border-color:var(--m-ink);background:rgb(20 40 61 / 6%)}
 .marketing-page button:disabled{opacity:.6;cursor:progress}.marketing-demo-phone{display:none}
 @media(max-width:820px){.marketing-header.has-demo{grid-template-columns:1fr auto auto;column-gap:4px}.marketing-demo-phone{display:block;color:var(--m-ink)}.marketing-nav .marketing-demo-link{display:none}}
+.marketing-nav a.marketing-button{border:1px solid var(--m-accent);background:var(--m-accent);padding:8px 15px;font-size:.84rem}.marketing-nav a.marketing-button:hover{border-color:var(--m-accent-dark);background:var(--m-accent-dark)}
+@media(max-width:820px){.marketing-nav a.marketing-button{padding:11px 15px;text-align:center}}
