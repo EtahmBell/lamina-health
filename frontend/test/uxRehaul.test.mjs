@@ -83,13 +83,15 @@ test('Patients search is a plain filter; questions go through the ask bar', () =
   assert.doesNotMatch(patients, /isQuestion|askLamina/)
 })
 
-test('Home: the narrative comes from the list it shows; Later sets a row aside for this visit and keeps it listed', () => {
-  assert.match(home, /const story = narrativeOf\(calm, voice\)/)
-  // ux-agent: "Also waiting" stays on one line: two phrases, then "N more" (set-aside rows included) in See all.
-  assert.match(home, /const alsoShown = calm\.also\.slice\(0, phone \? 1 : 2\)/)
-  assert.match(home, /\+ calm\.setAside/)
-  assert.match(quiet('SeeAll.tsx'), /\{aside \? 'Bring back' : 'Later'\}/, 'set-aside rows stay in See all')
-  assert.doesNotMatch(home, /localStorage|sessionStorage/, 'nothing about patients is stored in the browser')
+test('Home: the narrative comes from the list it shows; Later is kept on the server (back tomorrow) with Undo', () => {
+  assert.match(home, /const story = homeStory\(sorted, voice\)/)
+  // Boards 44-45: "Also waiting" counts only hidden rows; Later goes to the server, Undo brings it back.
+  assert.match(home, /const also = alsoWaiting\(visible\.hidden, voice\)/)
+  const parts = quiet('homeParts.tsx')
+  assert.match(parts, /deferHomeItem\(row\.key\)/)
+  assert.match(parts, /restoreHomeItem\(key\)/)
+  assert.match(quiet('NeedsPage.tsx'), />Bring back<\/button>/, 'set-aside rows are listed on the full Needs-you page')
+  assert.doesNotMatch(home + parts, /localStorage|sessionStorage/, 'nothing about patients is stored in the browser')
 })
 
 test('Patients: tabs map to the shared phase; no bookings are invented', () => {

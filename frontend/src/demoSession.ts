@@ -60,19 +60,41 @@ export function demoState(): DemoState {
 
 export class DemoStartError extends Error {}
 
+/** DEV ONLY: `/?home_day=busy` asks for Lucy's busy Home. A production build compiles this to `{}`
+ * (import.meta.env.DEV is false), and only the dev launcher's API honours it anyway. */
+function devHomeDay(): { home_day?: 'busy' } {
+  if (!import.meta.env.DEV) return {}
+  try { return new URLSearchParams(window.location.search).get('home_day') === 'busy' ? { home_day: 'busy' } : {} } catch { return {} }
+}
+
 /** Start a demo (a fresh practice). With a current demo, "Start over": the server ends the old one. */
 export async function startDemo(): Promise<void> {
   const current = read()
   const response = await fetch(`${API}/api/demo/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(current ? { Authorization: `Bearer ${current.physician.token}` } : {}) },
-    body: '{}',
+    body: JSON.stringify(devHomeDay()),
   }).catch(() => null)
   const data = response ? await response.json().catch(() => ({})) : {}
   if (!response?.ok) {
-    throw new DemoStartError((data?.detail?.message as string | undefined) ?? 'The demo couldn’t start. Please try again in a moment.')
+    throw new DemoStartError((data?.detail?.message as string | undefined) ?? DEMO_START_FAILED)
   }
   write({ ...(data as Omit<Stored, 'view'>), view: 'physician' })
+}
+
+export const DEMO_START_FAILED = 'The demo couldn’t start. Please try again in a minute.'
+
+let pending: Promise<'resumed' | 'started'> | null = null
+
+/**
+ * The ONE way into the demo, for every entry point ("Try the demo" on the landing page, "Explore the
+ * demo" on sign-in, the /demo link): a live demo in this browser is resumed; otherwise a new one starts.
+ * Calls made while one is starting share that request, so a double click never makes two practices.
+ */
+export function enterDemo(): Promise<'resumed' | 'started'> {
+  if (read()) return Promise.resolve('resumed')
+  pending ??= startDemo().then(() => 'started' as const).finally(() => { pending = null })
+  return pending
 }
 
 export function setDemoView(view: DemoView) {

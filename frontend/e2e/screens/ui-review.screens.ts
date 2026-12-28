@@ -369,24 +369,17 @@ async function expandTray(p: Page) {
   if (await toggle.count()) { await toggle.click(); await p.waitForTimeout(400) }
 }
 
-/** ux-agent: Home → the first Review / Verify / Resolve row opens its pop-up. */
+/** Boards 44-45: Home → the first Review / Verify row opens its referral page (no pop-up over Home). */
 async function openReview(p: Page) {
-  // Rows that aren't a referral (received documents, agent notes) navigate; try each until one opens the pop-up.
-  const actions = p.locator('.calm-rows .calm-pill.primary')
-  const home = p.url()
-  for (let index = 0; index < await actions.count(); index += 1) {
-    await actions.nth(index).click()
-    const dialog = p.getByRole('dialog', { name: /, next step$/ })
-    if (await dialog.waitFor({ timeout: 4_000 }).then(() => true).catch(() => false)) { await p.waitForTimeout(400); return }
-    if (p.url() !== home) { await p.goto(home); await calmSettled(p) }
-  }
-  throw new Error('no Home row opened the Review pop-up')
+  await p.locator('.home-rows .home-button.primary').first().click()
+  await expect(p.locator('aside.ref-next')).toBeVisible({ timeout: 15_000 })
+  await p.waitForTimeout(400)
 }
 
 /** Home has answered and the first-load fade has finished. */
 async function calmSettled(p: Page) {
   await expect(p.getByRole('heading', { name: 'Needs you', level: 2 })).toBeVisible({ timeout: 30_000 })
-  await expect(p.getByText(/waiting for you\.|Nothing needs you right now\./).first()).toBeVisible({ timeout: 30_000 })
+  await expect(p.getByText(/need(s)? you today\.|Nothing needs you right now\./).first()).toBeVisible({ timeout: 30_000 })
   await p.waitForTimeout(1800)
 }
 
@@ -401,9 +394,10 @@ function askFromBar(question: string) {
   }
 }
 
+/** Boards 44-45: everything in Needs you is one page (Home shows a few rows). */
 async function openSeeAll(p: Page) {
-  await p.getByRole('button', { name: /^See all \d+/ }).click()
-  await expect(p.getByRole('dialog', { name: 'Everything waiting for you' })).toBeVisible()
+  await p.goto('/me/needs')
+  await expect(p.getByRole('main', { name: 'Needs you' }).locator('.home-label')).toBeVisible({ timeout: 30_000 })
 }
 
 async function openYesterday(p: Page) {

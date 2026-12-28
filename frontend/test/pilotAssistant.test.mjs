@@ -98,7 +98,8 @@ test('the sync module notifies subscribers and bumps the version', () => {
 })
 
 test('Home, Patients, Activity, referral detail, Your Agent, Network and the top bar re-read on change', () => {
-  for (const name of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) assert.match(quiet(name), /useOnPilotDataChange\(load\)/, name)
+  // Home's reads live in homeParts.tsx (useNeeds), shared with the full Needs-you list.
+  for (const name of ['homeParts.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) assert.match(quiet(name), /useOnPilotDataChange\(load\)/, name)
   assert.match(quiet('QuietShell.tsx'), /useOnPilotDataChange\(loadCounts\)/)
   assert.match(quiet('ReferralPage.tsx'), /useOnPilotDataChange\(\(\) => void load\(\)\)/)
   // ux-agent: each Your agent tab re-reads its own data on change.

@@ -16,6 +16,9 @@ type Offence = { where: string; text: string; what: string }
 async function typeOffences(page: Page, label: string): Promise<Offence[]> {
   const found = await page.evaluate(() => {
     const sizes = new Set(['38px', '32px', '22px', '17px', '15px', '13px'])
+    // Home, quieter (boards 44-45): Home's own scale, scoped to .home-quiet (greeting 42/34, rows 16.5 and
+    // 13.5, the boards' 14.5/14/13/12.5 details, the label and Urgent pill 12). Its "NEEDS YOU" label is the one deliberate uppercase.
+    const homeSizes = new Set(['42px', '34px', '19px', '16.5px', '14.5px', '14px', '13.5px', '13px', '12.5px', '12px'])
     const out: Array<{ where: string; text: string; what: string }> = []
     let checked = 0
     const describe = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${Array.from(node.classList).slice(0, 3).map((c) => `.${c}`).join('')}`
@@ -29,12 +32,14 @@ async function typeOffences(page: Page, label: string): Promise<Offence[]> {
       const style = getComputedStyle(node)
       if (style.visibility === 'hidden' || style.display === 'none') continue
       checked += 1
+      const home = node.closest('.home-quiet') !== null
+      const label = home && node.closest('.home-label') !== null
       const problems = [
-        !sizes.has(style.fontSize) && `size ${style.fontSize}`,
+        !sizes.has(style.fontSize) && !(home && homeSizes.has(style.fontSize)) && `size ${style.fontSize}`,
         !/^"?(Newsreader|Inter)/.test(style.fontFamily) && `family ${style.fontFamily.split(',')[0]}`,
         !['400', '500'].includes(style.fontWeight) && `weight ${style.fontWeight}`,
-        style.textTransform !== 'none' && `transform ${style.textTransform}`,
-        !['normal', '0px'].includes(style.letterSpacing) && `letter-spacing ${style.letterSpacing}`,
+        style.textTransform !== 'none' && !label && `transform ${style.textTransform}`,
+        !['normal', '0px'].includes(style.letterSpacing) && !label && `letter-spacing ${style.letterSpacing}`,
         style.fontStyle !== 'normal' && `style ${style.fontStyle}`,
       ].filter(Boolean)
       if (problems.length) out.push({ where: describe(node), text: (own || (node as HTMLInputElement).value || (node as HTMLInputElement).placeholder || '').slice(0, 40), what: problems.join(', ') })
@@ -58,12 +63,7 @@ test('every pilot screen uses only the five type styles', async ({ as, seed }) =
     await page.goto(path); await ready(); offences.push(...await typeOffences(page, label))
   }
   await visit(physician, '/me/home', 'Home')
-  const seeAll = physician.getByRole('button', { name: /^See all \d+/ })
-  if (await seeAll.count()) {
-    await seeAll.click(); await expect(physician.getByRole('dialog')).toBeVisible()
-    offences.push(...await typeOffences(physician, 'Home · See all'))
-    await physician.keyboard.press('Escape')
-  }
+  await visit(physician, '/me/needs', 'Needs you (all)', () => expect(physician.locator('.home-rows .home-row').first()).toBeVisible())
   await visit(physician, '/me/patients', 'Patients')
   await visit(physician, '/me/activity', 'Activity', () => expect(physician.getByRole('heading', { name: 'Today' })).toBeVisible())
   await openReferral(physician, seedState().referrals.packet!)
@@ -225,16 +225,14 @@ test('Activity: earlier rows ten at a time, then “Show 10 more” and “Show 
   }
 })
 
-test('Home: a patient’s name opens their referral page; Review still opens the pop-up', async ({ as }) => {
+test('Home: a patient’s name opens their referral page', async ({ as }) => {
   const physician = await as('physician')
   await physician.goto('/me/home')
-  const row = physician.locator('.calm-rows .calm-row').filter({ has: physician.locator('a.calm-row-link') }).first()
+  await expect(physician.locator('.home-rows .home-row').first()).toBeVisible({ timeout: 30_000 })
+  for (let more = physician.getByRole('button', { name: /^Show next \d+/ }); await more.isVisible().catch(() => false);) await more.click()
+  const row = physician.locator('.home-rows .home-row').filter({ has: physician.getByRole('button', { name: /^Review: / }) }).first()
   await expect(row).toBeVisible()
-  const name = (await row.locator('a.calm-row-link').innerText()).trim()
-  await row.getByRole('button', { name: /^(Review|Resolve): / }).click()
-  await expect(physician.getByRole('dialog')).toBeVisible()
-  await expect(physician).toHaveURL(/\/me\/home/)
-  await physician.keyboard.press('Escape')
+  const name = (await row.locator('a.home-row-link').innerText()).trim()
   await row.getByRole('link', { name }).click()
   await expect(physician).toHaveURL(/\/me\/referrals\//)
   await expect(physician.locator('h1.calm-h1')).toHaveText(name)

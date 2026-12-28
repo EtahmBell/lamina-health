@@ -16,6 +16,7 @@ import { ActivityPage } from './quiet/ActivityPage.tsx'
 import { clockLabel, dateLabel, dayIn, fullDateLabel, shortDateTimeLabel } from './quiet/dates.ts'
 import { ConversationPage } from './quiet/ConversationPage.tsx'
 import { HomePage } from './quiet/HomePage.tsx'
+import { NeedsPage } from './quiet/NeedsPage.tsx'
 import { PatientsPage } from './quiet/PatientsPage.tsx'
 import { QuietShell, type QuietSection } from './quiet/QuietShell.tsx'
 import { ReferralPage } from './quiet/ReferralPage.tsx'
@@ -29,6 +30,7 @@ import {
   accountIdentity, emptyReferralForm, pilotPaths, referralFormErrors, referralPayload, resolveAgentTab, resolvePilotRoute, resolveSetupStage, INVITATION_DAYS, invitationLink, takeReferralPrefill, type ReferralForm, pilotErrorCopy,
 } from './pilotState.ts'
 import { installBrowserProof, signOutAndEndTrust } from './trustedBrowser.ts'
+import { MarketingPage } from './marketing/MarketingPage.tsx'
 
 // Pilot requests carry this browser's proof when it is trusted ("Trust this computer for 12 hours").
 installBrowserProof()
@@ -58,11 +60,13 @@ export function PilotApp({ path, params, navigate }: { path: string; params: URL
   const gate = (section: QuietSection, page: (status: PilotStatus, reload: () => void) => ReactNode) =>
     <PilotGate navigate={navigate} params={params}>{(status, reload) => <Shell status={status} navigate={navigate} section={section} reload={reload}>{page(status, reload)}</Shell>}</PilotGate>
   switch (route.kind) {
+    case 'marketing': return <MarketingPage navigate={navigate} />
     case 'redirect': return <main className="page-shell owner-gate"><p className="muted-note">Opening Lamina…</p></main>
     case 'auth': return route.page === 'sign-in' ? <PilotSignInPage navigate={navigate} params={params} /> : <PilotSignUpPage navigate={navigate} params={params} />
     case 'join': return <JoinPracticePage navigate={navigate} params={params} />
     case 'onboarding':
     case 'home': return gate('home', (status) => <HomePage status={status} navigate={navigate} />)
+    case 'needs': return gate('home', (status) => <NeedsPage status={status} navigate={navigate} />)
     case 'activity': return gate('activity', (status) => <ActivityPage status={status} navigate={navigate} />)
     case 'ask': return gate(null, (status) => <ConversationPage status={status} navigate={navigate} />)
     case 'patients': return gate('patients', (status) => <PatientsPage status={status} navigate={navigate} params={params} />)

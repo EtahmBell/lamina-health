@@ -2,10 +2,18 @@
 
 Status: built on branch `demo-v2`. Deployment: [DEMO_V2_DEPLOY.md](DEMO_V2_DEPLOY.md).
 
-On the hosted synthetic site, **Enter demo** gives each visitor their own copy of a synthetic
+On the hosted synthetic site, **Try the demo** (the landing page's header and hero; **Explore the demo**
+under the sign-in form; or the direct link `/demo`, which starts at once) gives each visitor their own copy of a synthetic
 specialist practice in the NEW pilot UI (calm design, referral page v3, Your agent, Activity),
 signed in as **Dr. Lucy Saruhashi (Fictional)**, with the old demo's patients recast as incoming
 referrals. Everything is synthetic; nothing reaches a real person, fax line or inbox.
+
+Every entry point calls the one `enterDemo()` (`src/demoSession.ts`): a live demo in this browser is
+resumed; otherwise one starts, and clicks made while it starts share that one request. The entry points
+reach the landing page and sign-in only through `DemoDoorContext`, which only `DemoPilotApp` provides, so a
+build without `VITE_LAMINA_DEMO_SESSIONS=1` shows none of them. Start errors are the API's own words
+("Too many demos started from this network. Try again in a little while." for the per-network limit;
+"The demo couldn’t start. Please try again in a minute." otherwise).
 
 ## Part 0 -- inventory of the old demo, and where each piece went
 
@@ -80,8 +88,21 @@ practice's own decisions), so they were dropped; Lucy's closed referrals play th
   of them corrections (priority, visit type), so Your agent → Overview shows agreement and "where it differed".
   The Overview counts decisions on referrals triaged under the *current* rules, which is why the one rule
   change (osteoporosis) happens in the first week: every later decision counts (14 decisions, 9 matched).
-* Learning: a pending teaching proposal (calcium for osteoporosis referrals), and the questions the
-  learning service raises from Lucy's repeated corrections.
+* Learning: the questions the learning service raises from Lucy's repeated corrections are already
+  answered ("depends"), and Lucy has opened the readiness review once, so neither waits on Home.
+
+### Home: a normal day and a busy day (boards 44-45)
+
+* **Normal day** (every visitor): Needs you lists three things -- Tonjit Askarov (ready for a
+  decision), Jordan Lee and Maria Santos (fit questions). Elena Martinez is already accepted. Nothing is
+  urgent, so the narrative never mentions urgency.
+* **Busy day** (DEV ONLY: `scripts/dev_demo_server.py`, then open `/demo?home_day=busy`):
+  eleven things. Two are urgent, from the only two allowed sources: Elena (Lucy's own confirmed rule,
+  "recurrent hypoglycaemia") and Tonjit (marked urgent by the referring office). Then six more fictional
+  decisions (Hana Kobayashi, Arjun Mehta, Sofia Brennan, Kwame Asante, Ingrid Solberg, Luis Ortega), the
+  two fit questions and one rule to confirm (the calcium teaching proposal). A production build never
+  sends `home_day` and the hosted API ignores it (`DemoSessions.dev_home_days` is set only by the DEV
+  launcher).
 * Public agent: published page with Diabetes management, Thyroid nodule and Osteoporosis published;
   Adrenal nodule deliberately unpublished.
 
@@ -119,7 +140,7 @@ stays reachable at **/classic** for two weeks (a redirect to the old deployment;
   shifted back for each step (`timeshift.py`: only `datetime.now()` inside `backend.pilot` and the
   workflow store moves, and only while seeding). So every row, event and version is exactly what the
   product would have written -- nothing is inserted by hand. One practice takes ~30 s; the pool keeps
-  `LAMINA_DEMO_POOL_SIZE` (default 3) ready so "Enter demo" is instant.
+  `LAMINA_DEMO_POOL_SIZE` (default 3) ready so entering the demo is instant.
 * **Fictional clinicians.** A synthetic directory (`directory.py`) answers for Luhn-valid `98xxxxxxxx`
   NPIs only (real NPIs start with 1 or 2), so onboarding and Network never show or claim a real person.
   Each demo Lucy gets her own random NPI (one active claim per NPI).

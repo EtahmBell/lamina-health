@@ -1,10 +1,11 @@
 # Deploying demo v2 (Railway API + Postgres, pilot-mode frontend)
 
-What changes: "Enter demo" on the public site opens the **pilot UI** as Dr. Lucy Saruhashi (Fictional) in a
+What changes: "Try the demo" on the public site's landing page (also "Explore the demo" on sign-in, and the
+direct link `/demo`) opens the **pilot UI** as Dr. Lucy Saruhashi (Fictional) in a
 synthetic demo practice of the visitor's own (docs/DEMO_V2.md). The API runs `LAMINA_PROFILE=demo` (the
 synthetic profile: never PHI) with `LAMINA_PRODUCT_MODE=pilot` and per-visitor demo sessions, on a Railway
-Postgres database. The frontend is a pilot-mode build with the demo front door (landing page with the three
-cards).
+Postgres database. The frontend is a pilot-mode build with the demo's ways in (the landing page from `src/marketing`, with
+"Try the demo" in its header and hero).
 
 The plan keeps today's deployment untouched as the **classic** demo: a new Railway *environment* and a new
 frontend deployment are built and tested first ("preview"); switching over moves the public domain; rolling
@@ -59,7 +60,7 @@ Set exactly these; delete anything else that the duplicate copied unless it's li
 | `LAMINA_DEMO_MODEL_DAILY_CAP` | `300` (or your number; `0` = no model calls) | spend cap for the whole site |
 | `LAMINA_DEMO_MAX_PRACTICES` | `200` | optional (default 200): live demo practices at once |
 | `LAMINA_DEMO_SESSIONS_PER_IP` | `5` | optional (default 5 per hour) |
-| `LAMINA_DEMO_POOL_SIZE` | `3` | optional (default 3): ready practices so "Enter demo" is instant |
+| `LAMINA_DEMO_POOL_SIZE` | `3` | optional (default 3): ready practices so entering the demo is instant |
 
 Never set on this service (the API refuses to start, naming the setting): `LAMINA_MODEL_PATIENT_DATA_APPROVED`,
 `LAMINA_E2E*`, `LAMINA_DEV_FAKE_NPPES`, `LAMINA_DEBUG`, `DEBUG`, `PYTHONDEVMODE`,
@@ -78,7 +79,7 @@ python -m alembic -c backend/migrations/alembic.ini upgrade head
 ```
 
 It runs before each deploy of this environment and migrates the new database to the head
-(`0008_demo_practices`). The API refuses to start against an un-migrated database. (Set it in the dashboard,
+(`0009_home_deferrals`). The API refuses to start against an un-migrated database. (Set it in the dashboard,
 not in `railway.json`: that file also deploys the classic environment, which has no Postgres.)
 
 ## 4. The cleanup job
@@ -99,7 +100,8 @@ python -m scripts.demo_cleanup --purge-only
 ## 5. Deploy and check the API
 
 1. API service → **Deploy** (or push the branch). Watch **Deployments → View logs**:
-   * the pre-deploy step ends with Alembic's `Running upgrade 0007_trusted_browsers -> 0008_demo_practices`;
+   * the pre-deploy step ends with Alembic's `Running upgrade 0008_demo_practices -> 0009_home_deferrals`
+     (on a fresh database the earlier steps come first);
    * no `Refusing to start` line (if there is one, it names each problem -- fix the variable, redeploy).
 2. `https://<PREVIEW_API_DOMAIN>/health` shows `"deployment": "synthetic"`.
 3. The first minutes after a fresh start: the sweep seeds the pool (about 30 s per practice). A visitor who
@@ -124,16 +126,20 @@ never set `VITE_LAMINA_DEV_TEST_AUTH`. `npm run build` ends with the bundle chec
 `(demo sessions build)`. Any other build refuses to contain the demo sign-in.
 
 Deploy, then put the new frontend's origin into the API's `LAMINA_CORS_ORIGINS` and `LAMINA_PUBLIC_APP_URL`
-(step 2) and redeploy the API.
+(step 2) and redeploy the API. `LAMINA_CORS_ORIGINS` must list **every origin that serves this build** --
+the custom domain, its `www.` form if it serves the app too, and the `*.vercel.app` URL if people use it.
+Vercel's per-commit preview URLs change every deploy and CORS takes exact origins (no wildcards), so a
+preview URL can start a demo only once it's listed; test previews against the preview API instead.
 
 ## 7. Try the preview (desktop and phone)
 
-1. Open `https://<PREVIEW_FRONTEND_ORIGIN>/`: three cards (Physician · Explore the demo · Patient).
-   **Sign in** shows the invite-only note.
-2. **Enter demo** → Home: "Good evening, Lucy", Tonjit Askarov first. The strip says
+1. Open `https://<PREVIEW_FRONTEND_ORIGIN>/`: the landing page, with **Try the demo** in the header (on a
+   phone, beside Menu) and beside "Request early access". **Sign in** → signing in shows the invite-only
+   note; under the form, **Explore the demo**.
+2. **Try the demo** → "Setting up your demo practice…" → Home: "Good evening, Lucy", Tonjit Askarov first. The strip says
    "Demo · synthetic data · resets after 24 hours · Start over".
 3. Open Tonjit → **Accept** → **Confirm accept** → Activity shows it.
-4. In a private window, **Enter demo** again: a separate practice where Tonjit is still waiting.
+4. In a private window, open `https://<PREVIEW_FRONTEND_ORIGIN>/demo`: a separate practice where Tonjit is still waiting.
 5. Avatar → **View as Front desk** (Dana Whitfield's two records lead) → **View as Dr. Saruhashi** →
    **Start over** (asks first; opens a fresh copy) → **Leave demo** (back to the landing page).
 6. `/classic` sends you to the old demo.

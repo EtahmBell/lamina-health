@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 from backend.auth import AuthenticatedUser
@@ -29,8 +29,11 @@ class SeededPractice:
     referrals: dict[str, str]
 
 
-def seed_practice(services, *, now: datetime | None = None) -> SeededPractice:
-    """Create and fill a new demo practice. `services` is a PilotServices bound to the demo database."""
+def seed_practice(services, *, now: datetime | None = None, home_day: str = "normal") -> SeededPractice:
+    """Create and fill a new demo practice. `services` is a PilotServices bound to the demo database.
+
+    `home_day`: "normal" (the default: Lucy's Home lists three things) or "busy" (eleven, two of them urgent;
+    see content.HOME_DAYS). Only the DEV launcher (scripts/dev_demo_server.py) ever asks for "busy"."""
     from backend.pilot.models import (
         DispositionInput,
         IntakeReferralInput,
@@ -50,7 +53,18 @@ def seed_practice(services, *, now: datetime | None = None) -> SeededPractice:
     directory.register_lucy(npi)
     store, workflow = services.store, services.store.workflow
     today = (now.astimezone(_zone()) - timedelta(hours=0)).date()
+    if home_day not in content.HOME_DAYS:
+        raise ValueError(f"home_day must be one of {content.HOME_DAYS}")
+    busy = home_day == "busy"
     cases = content.cases(today)
+    if busy:
+        # Two urgent items, each from an explicit source: the referring office marked Tonjit's referral
+        # urgent; Elena's referral names one of Lucy's own "Urgent if" signals (recurrent hypoglycaemia).
+        tonjit = cases["tonjit"]
+        cases["tonjit"] = replace(tonjit, sender_priority="urgent", packet=content.Packet(
+            tonjit.packet.filename, [tonjit.packet.pages[0].replace("Priority: Soon", "Priority: Urgent"), *tonjit.packet.pages[1:]]))
+        cases["elena"] = replace(cases["elena"], reason=content.ELENA_BUSY_REASON)
+        cases.update(content.busy_cases(today))
     ids: dict[str, str] = {}
     skipped: list[str] = []
     rules: dict[str, object] = {}
@@ -207,15 +221,33 @@ def seed_practice(services, *, now: datetime | None = None) -> SeededPractice:
         ids["priya_token"], "Updated kidney function attached. The HbA1c was drawn today; we'll send it when it's back.",
         [{"key": "renal_function", "value": "eGFR 72 mL/min/1.73m²", "observed_date": (today - timedelta(days=1)).isoformat()}]))
 
-    # Elena Martinez and Tonjit Askarov: complete, marked ready for Lucy by Front desk.
+    # Elena Martinez and Tonjit Askarov: complete, marked ready for Lucy by Front desk. On a normal day Lucy
+    # accepted Elena last night; on the busy day she is still waiting (urgent by Lucy's own rule).
     at(0.8, lambda: services.intake.mark_ready(staff(), ids["elena"], "Everything she needs is here.", None))
+    if not busy:
+        at(0.7, decide("elena", "accept"))
+    else:
+        for key, case in content.busy_cases(today).items():
+            at(case.received_days_ago - 0.05, lambda key=key: services.intake.mark_ready(
+                staff(), ids[key], "Complete packet; everything the rule asks for is here.", None))
     at(0.12, lambda: services.intake.mark_ready(staff(), ids["tonjit"], "Complete packet; HbA1c and kidney function are recent.", None))
     # Helen Okafor: the hormone workup is missing; a request is drafted for Front desk to approve.
     at(0.2, lambda: services.intake.request_information(staff(), ids["helen"], RequestInformationInput(
         items=["Hormone workup (metanephrines, 1 mg dexamethasone test)"],
         note="Could you send plasma metanephrines and a 1 mg overnight dexamethasone suppression test?")))
-    # A learning proposal waiting for Lucy.
-    at(1.0, lambda: services.teaching.propose(lucy(), content.TEACHING))
+    # Lucy answered the agent's learning questions (one a day; nothing changes on "it depends"), and opened
+    # her readiness review once, so neither waits on Home.
+    def answer_questions() -> None:
+        context = lucy()
+        for row in store.fetch_all("SELECT id FROM learning_questions WHERE practice_id = ? AND status = 'pending'",
+                                   (context.practice_id,)):
+            services.learning.answer(context, row["id"], "depends", "It depends on the patient.", None)
+
+    at(2.4, answer_questions)
+    at(2.3, lambda: services.activation.note_review_seen(lucy()))
+    # Busy day: a learning proposal waiting for Lucy to confirm (the rule to confirm).
+    if busy:
+        at(1.0, lambda: services.teaching.propose(lucy(), content.TEACHING))
 
     for moment, _, action in sorted(steps, key=lambda step: (step[0], step[1])):
         with timeshift.seed_clock(moment):

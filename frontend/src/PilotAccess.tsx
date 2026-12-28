@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useAuth } from './AuthProvider.tsx'
 import { ApiError } from './api.ts'
 import { enrollTotp, mfaState, verifyTotp, type MfaState, type TotpEnrollment } from './authClient.ts'
 import { ClaimShell, signInPath, signUpPath } from './Claim.tsx'
+import { DemoDoorContext } from './demoContext.ts'
 import { acceptInvitation, previewInvitation, requestMfaRecovery, revokeAllSessions, updateIdleTimeout, updateTimeZone, type InvitationPreview, type PilotStatus } from './pilotApi.ts'
 import {
   DEFAULT_TIME_ZONE, formatSetupKey, IDLE_TIMEOUT_CHOICES, TIME_ZONE_CHOICES, IDLE_TIMEOUT_MINUTES, IDLE_WARNING_MINUTES, idleState, invitationCopy, normalizeTotpInput, pilotErrorCopy, pilotPaths,
@@ -63,11 +64,26 @@ export function PilotSignInPage({ navigate, params }: { navigate: Navigate; para
       <button className="button-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'} <span>→</span></button>
       <p className="muted-note">Next, you’ll enter the 6-digit code from your authenticator app.</p>
     </form>}
+    <DemoOnSignIn />
     <div className="pilot-access-footer">
       <p>Joining a practice? Open the invitation link you were sent.</p>
       <p>Setting up a new practice? Lamina is invite-only. <button className="text-button" onClick={() => navigate(signUpPath(target))}>Request pilot access →</button></p>
     </div>
   </Panel>
+}
+
+/**
+ * "Just looking around?": the demo, under the sign-in form. Only a demo-sessions build provides the door
+ * (DemoPilotApp); elsewhere this renders nothing. The demo never touches real sign-in or two-step.
+ */
+function DemoOnSignIn() {
+  const door = useContext(DemoDoorContext)
+  if (!door) return null
+  return <section className="demo-signin" aria-label="Demo">
+    <p className="demo-signin-lead">Just looking around?</p>
+    <button type="button" className="demo-signin-button" onClick={door.enter} disabled={door.starting} aria-busy={door.starting}>Explore the demo</button>
+    <p className="demo-signin-note">A fictional practice with synthetic patients. No sign-up. Resets after 24 hours.</p>
+  </section>
 }
 
 /** Account creation in the pilot is never open self-service: it either accepts an invitation (the

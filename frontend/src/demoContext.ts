@@ -13,3 +13,11 @@ export type DemoShell = {
 }
 
 export const DemoShellContext = createContext<DemoShell | null>(null)
+
+/**
+ * The demo's way in, for pages every pilot build has (the landing page, sign-in): "Try the demo",
+ * "Explore the demo". Only DemoPilotApp provides it, so a build without demo sessions has no value here
+ * and those pages show no demo entry. `enter` resumes a live demo or starts one (demoSession.enterDemo).
+ */
+export type DemoDoor = { enter: () => void; starting: boolean }
+export const DemoDoorContext = createContext<DemoDoor | null>(null)

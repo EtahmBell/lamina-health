@@ -109,25 +109,24 @@ test('View packet opens inside Lamina at a fact’s page, with its source line h
 // ------------------------------------------------------------------ Correct it
 
 test('"Settle" is "Correct it" everywhere', () => {
-  const sources = ['NextStep.tsx', 'referralView.ts', 'ReferralPage.tsx', 'ReviewPopup.tsx', 'HomePage.tsx', 'needs.ts'].map(quiet).join('\n')
+  const sources = ['NextStep.tsx', 'referralView.ts', 'ReferralPage.tsx', 'HomePage.tsx', 'homeList.ts', 'needs.ts'].map(quiet).join('\n')
   assert.doesNotMatch(sources, /'Settle|"Settle|>Settle|Settle the|Settle \$|can settle|to settle/)
   assert.match(quiet('NextStep.tsx'), /'Correct it' : 'See both'/)
 })
 
 // ------------------------------------------------------------------ Home names
 
-test('Home: a patient’s name opens their referral page; Review / Resolve still open the pop-up', () => {
+test('Home: a patient’s name opens their referral page (boards 44-45: the row, its name and its action all open the item)', () => {
   const item = { kind: 'ready_for_review', referral_id: 'r 1', path: '/me/referrals/r%201' }
   assert.equal(referralHref(item, referralPath), '/me/referrals/r%201')
   assert.equal(referralHref({ kind: 'intake_waiting', referral_id: null, path: '/me/intake' }, referralPath), null, 'not about a referral: plain text')
-  assert.equal(reviewTarget(item), 'r 1', 'the action button still opens the pop-up')
+  assert.equal(reviewTarget(item), 'r 1')
+  const parts = quiet('homeParts.tsx')
+  assert.match(parts, /export const rowHref = \(item: HomeItem\) => item\.referral_id \? pilotPaths\.referral\(item\.referral_id\) : item\.path/)
+  assert.match(parts, /<a className="home-row-link" href=\{href\} onClick=\{\(event\) => \{ event\.preventDefault\(\); event\.stopPropagation\(\); onOpen\(row\) \}\}>\{row\.name\}<\/a>/)
   const home = quiet('HomePage.tsx')
-  assert.match(home, /<RowText name=\{row\.name\} reason=\{row\.reason\} href=\{referralHref\(row\.item, pilotPaths\.referral\)\} navigate=\{navigate\} \/>/, 'Needs you')
-  assert.match(home, /<QuietLink to=\{referralHref\(story\.start\.item, pilotPaths\.referral\) \?\? story\.start\.item\.path\} navigate=\{navigate\}>\{story\.start\.name\}<\/QuietLink>/, 'the narrative sentence')
-  assert.match(home, /onClick=\{\(\) => go\(row\.item\)\} aria-label=\{`\$\{row\.action\}: \$\{row\.name\}`\}/, 'Review / Resolve → pop-up')
-  assert.match(quiet('SeeAll.tsx'), /href=\{referralHref\(entry\.item, pilotPaths\.referral\)\} navigate=\{navigate\}/, 'See all')
-  const row = quiet('RowText.tsx')
-  assert.match(row, /<a className="calm-row-link" href=\{href\} onClick=\{\(event\) => \{ event\.preventDefault\(\); navigate\(href\) \}\}>\{name\}<\/a>/)
+  assert.match(home, /<a key=\{item\.key \?\? item\.title\} className="home-chip" href=\{rowHref\(item\)\}/, 'the narrative sentence: names are chips that open the patient')
+  assert.match(home, /else navigate\(row\.item\.path\)/, 'Review opens the referral page')
 })
 
 // ------------------------------------------------------------------ Activity

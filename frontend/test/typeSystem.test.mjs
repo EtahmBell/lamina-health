@@ -10,6 +10,10 @@ const quiet = readdirSync(new URL('../src/quiet/', import.meta.url))
 const sheets = quiet.filter((name) => name.endsWith('.css') && name !== 'tokens.css' && name !== 'legacy.css')
 /** The LAMINA wordmark is the logo: the only letter-spaced text (shell, and sign-in/onboarding/setup). */
 const WORDMARKS = ['.calm-wordmark', '.claim-shell .brand .wordmark']
+/** Home, quieter (boards 44-45): the ONE uppercase label in the pilot, "NEEDS YOU · n" -- home.css only. */
+const HOME_LABEL = '.home-quiet .home-label'
+/** Home's own type scale, scoped to `.home-quiet` in home.css (the five global styles are unchanged). */
+const HOME_SIZES = /^var\(--home-(greeting|narrative|name|more|button|reason|note|small|label)-size\)$/
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 /** Every declaration of `prop` in a stylesheet, with the selector it belongs to. */
@@ -42,6 +46,7 @@ test('every pilot stylesheet uses only the five sizes, the two families and the 
   for (const name of sheets) {
     const css = read(`../src/quiet/${name}`)
     for (const { selector, value } of declarations(css, 'font-size')) {
+      if (name === 'home.css' && HOME_SIZES.test(value)) continue
       assert.match(value, /^(var\(--type-(title|heading|reading|interface|small)-size\)|inherit)$/, `${name} ${selector}: font-size ${value}`)
     }
     for (const { selector, value } of declarations(css, 'font-family')) {
@@ -62,15 +67,22 @@ test('every pilot stylesheet uses only the five sizes, the two families and the 
 test('no uppercase, no letter-spacing and no italics anywhere in the pilot (the LAMINA wordmark is the logo)', () => {
   for (const name of sheets) {
     const css = read(`../src/quiet/${name}`)
-    for (const { selector, value } of declarations(css, 'text-transform')) assert.equal(value, 'none', `${name} ${selector}: text-transform ${value}`)
+    for (const { selector, value } of declarations(css, 'text-transform')) {
+      if (name === 'home.css' && selector === HOME_LABEL) continue
+      assert.equal(value, 'none', `${name} ${selector}: text-transform ${value}`)
+    }
     for (const { selector, value } of declarations(css, 'font-style')) assert.equal(value, 'normal', `${name} ${selector}: font-style ${value}`)
     for (const { selector, value } of declarations(css, 'letter-spacing')) {
-      if (WORDMARKS.includes(selector)) continue
+      if (WORDMARKS.includes(selector) || (name === 'home.css' && selector === HOME_LABEL)) continue
       assert.match(value, /^(normal|0)$/, `${name} ${selector}: letter-spacing ${value}`)
     }
   }
   assert.deepEqual(sheets.flatMap((name) => declarations(read(`../src/quiet/${name}`), 'letter-spacing').filter((item) => !/^(normal|0)$/.test(item.value)).map((item) => item.selector)),
-    WORDMARKS, 'the wordmark is the only letter-spaced text')
+    [...WORDMARKS, HOME_LABEL], 'the wordmark (and Home’s one "NEEDS YOU" label) is the only letter-spaced text')
+  assert.deepEqual(sheets.flatMap((name) => declarations(read(`../src/quiet/${name}`), 'text-transform').filter((item) => item.value !== 'none').map((item) => `${name} ${item.selector}`)),
+    [`home.css ${HOME_LABEL}`], 'the only uppercase text in the pilot is Home’s "NEEDS YOU" label')
+  // Home's sizes are tokens scoped to .home-quiet, defined only in home.css; tokens.css is untouched.
+  for (const name of sheets.filter((sheet) => sheet !== 'home.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--home-[a-z]+-size/, name)
   // The floor resets the shared stylesheet's uppercase labels, letter-spacing and italics on every pilot surface.
   const floor = strip(read('../src/quiet/type.css'))
   assert.match(floor, /:where\(\.quiet, \.calm-backdrop, \.claim-shell\) :where\(\*\) \{[^}]*letter-spacing: normal; text-transform: none; font-style: normal;/)

@@ -87,12 +87,14 @@ export const nextStep = (page: Page) => page.locator('aside.ref-next')
 /** The referral page's History rows (plain sentences; three, then "Show all"). */
 export const historyRow = (page: Page, text: string | RegExp) => page.locator('.ref-history-row', { hasText: text })
 
-/** Calm pass: Home shows three rows; "See all N" lists everything waiting on the reader, grouped. */
+/** Home, quieter (boards 44-45): Home shows a few rows; the full Needs-you page lists everything
+ * waiting on the reader, in the same rows (most urgent first). */
 export async function seeAll(page: Page) {
-  await page.getByRole('region', { name: 'Needs you' }).getByRole('button', { name: /^See all \d+/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Everything waiting for you' })
-  await expect(dialog).toBeVisible()
-  return dialog
+  await page.goto('/me/needs')
+  const list = page.getByRole('main', { name: 'Needs you' })
+  await expect(list.locator('.home-label')).toBeVisible()
+  await expect(list.getByText('Loading…')).toHaveCount(0)
+  return list
 }
 
 /** Calm pass: the one ask bar at the bottom of every page (it hides while the panel is open). */

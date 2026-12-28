@@ -417,7 +417,13 @@ export type HomeItem = {
   /** UX rehaul: where it is listed (exactly one place) and the shared status words. */
   place?: 'home' | 'inbox'; status?: string; patient_name?: string | null
   referral_type?: string | null
+  /** Home boards 44-45: the item's stable key (Later / Undo), when the referral or item arrived, and
+   * whether it is urgent and who said so. The server sets `urgent` ONLY from the physician's confirmed
+   * "Urgent if" rules or the referring office's urgent mark (backend/pilot/urgency.py). */
+  key?: string; arrived_at?: string | null
+  urgent?: boolean; urgent_source?: UrgentSource | null
 }
+export type UrgentSource = { kind: 'physician_rule' | 'referring_office'; text: string }
 export type HomeNarrative = {
   lead: string; tail: string; count: number
   focus: { referral_id: string; patient_name: string; path: string; before: string; after: string } | null
@@ -427,6 +433,10 @@ export type HomeProjection = {
   needs_you: HomeItem[]; waiting: HomeItem[]; prepared: HomeItem[]; done: HomeItem[]
   learned: Array<{ referral_type: string; version: number; confirmed_at: string | null }>
   since: string; role: PracticeRole; narrative?: HomeNarrative
+  /** Set aside today with "Later"; back on Home on the practice's next day. */
+  later?: HomeItem[]
+  /** Boards 44-45: distinct referrals the agent checked today (practice day) and since the reader's last visit. */
+  watch?: { checked_today: number; triaged_away: number }
 }
 /** "What I did": recent events, who did them, and a truthful stage (null for a person's decision). */
 export type ActivityEntry = {
@@ -444,6 +454,10 @@ export type ActivitySummary = {
 }
 export const getActivity = () => apiRequest<{ entries: ActivityEntry[]; summary?: ActivitySummary }>('/api/me/practice/activity')
 export const getHome = (recordView = true) => apiRequest<HomeProjection>(recordView ? '/api/me/practice/home' : '/api/me/practice/home?record_view=false')
+/** Later: set one of your Home items aside until the practice's next day (kept on the server). */
+export const deferHomeItem = (key: string) => apiRequest<{ key: string; later: boolean }>('/api/me/practice/home/later', json({ key }))
+/** Undo Later: the item is back on Home now. */
+export const restoreHomeItem = (key: string) => apiRequest<{ key: string; later: boolean }>('/api/me/practice/home/later/undo', json({ key }))
 /** The top bar's counts: read-only (records no Home view). */
 export const getHomeCounts = () => apiRequest<{ inbox: number; needs_you: number }>('/api/me/practice/home/counts')
 

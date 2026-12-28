@@ -30,7 +30,7 @@ test('App renders PilotApp before any demo route in pilot mode', () => {
   assert.ok(pilotBranch < app.indexOf("if (path === '/') return <LandingPage"), 'pilot branch precedes every demo route')
 })
 
-test('pilot routes resolve only onboarding, join, auth, and /me pilot pages', () => {
+test('pilot routes resolve only the landing page, onboarding, join, auth, and /me pilot pages', () => {
   assert.deepEqual(resolvePilotRoute('/me'), { kind: 'home' })
   assert.deepEqual(resolvePilotRoute('/me/home/'), { kind: 'home' })
   assert.deepEqual(resolvePilotRoute('/me/onboarding'), { kind: 'onboarding' })
@@ -38,7 +38,9 @@ test('pilot routes resolve only onboarding, join, auth, and /me pilot pages', ()
   assert.deepEqual(resolvePilotRoute('/me/referrals/new'), { kind: 'new_referral' })
   assert.deepEqual(resolvePilotRoute('/me/referrals/ref_abc-123'), { kind: 'referral', id: 'ref_abc-123' })
   assert.deepEqual(resolvePilotRoute('/claim/sign-in'), { kind: 'auth', page: 'sign-in' })
-  for (const demo of ['/', '/home', '/for-you', '/patients', '/patients/patient-ckd-htn-001', '/chen', '/chen/patients/tonjit',
+  // The landing page (src/marketing) is the pilot's front door; it redirects a signed-in visitor to Home.
+  assert.deepEqual(resolvePilotRoute('/'), { kind: 'marketing' })
+  for (const demo of ['/home', '/for-you', '/patients', '/patients/patient-ckd-htn-001', '/chen', '/chen/patients/tonjit',
     '/specialist', '/consultations/3', '/network', '/agent', '/claim', '/me/profile', '/me/agent/train', '/p/Bad_Slug', '/r/short', '/settings/agent-evaluations']) {
     assert.deepEqual(resolvePilotRoute(demo), { kind: 'redirect', to: pilotPaths.home }, demo)
   }

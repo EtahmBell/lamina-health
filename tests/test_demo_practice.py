@@ -498,3 +498,63 @@ def test_the_seed_clock_never_moves_live_time() -> None:
         assert 4.9 < (real - pilot_store.datetime.now(UTC)).total_seconds() / 86400 < 5.1
     assert abs((pilot_store.datetime.now(UTC) - real).total_seconds()) < 5
     assert isinstance(datetime.now(UTC), pilot_store.datetime)  # plain datetimes still pass isinstance
+
+
+# ------------------------------------------------------------------- Home: a normal day and a busy day
+
+
+def _home_rows(home: dict) -> list[dict]:
+    return [item for item in home["needs_you"] + home["prepared"] if item.get("place", "home") == "home"]
+
+
+def test_lucys_normal_day_lists_three_things_and_none_is_urgent(demo: Demo) -> None:
+    """Boards 44-45: what every visitor gets. A "busy day" asked for on the hosted demo is ignored."""
+    lucy = demo.start().json()["physician"]["token"]
+    rows = _home_rows(demo.get("/api/me/practice/home", lucy).json())
+    assert [(row["kind"], row.get("patient_name")) for row in rows] == [
+        ("ready_for_review", "Tonjit Askarov"), ("triage_uncertain", "Jordan Lee"), ("triage_uncertain", "Maria Santos")]
+    assert not any(row["urgent"] for row in rows)
+    asked = demo.client.post("/api/demo/session", headers={"X-Forwarded-For": "203.0.113.30"}, json={"home_day": "busy"})
+    assert asked.status_code == 201, asked.text
+    assert len(_home_rows(demo.get("/api/me/practice/home", asked.json()["physician"]["token"]).json())) == 3
+
+
+def test_only_the_dev_launcher_lets_enter_demo_ask_for_the_busy_day() -> None:
+    offenders = []
+    for path in (ROOT / "backend").rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Attribute) and t.attr == "dev_home_days" for t in node.targets):
+                offenders.append(str(path))
+    assert offenders == []
+    assert "app.state.demo_sessions.dev_home_days = True" in (ROOT / "scripts" / "dev_demo_server.py").read_text(encoding="utf-8")
+
+
+def test_lucys_busy_day_lists_eleven_with_two_urgent_from_the_two_allowed_sources(tmp_path, monkeypatch) -> None:
+    """The DEV-only busy day: 2 urgent (Lucy's own rule, the referring office), 6 more decisions, 2 fit
+    questions and 1 rule to confirm -- every name fictional."""
+    if pg_support.test_db_mode() != "postgres":
+        pytest.skip("demo sessions are Postgres-only")
+    from backend.database import release_pool
+    from backend.demo_practice.seed import seed_practice
+
+    monkeypatch.setenv("LAMINA_PILOT_DOCUMENT_DIR", str(tmp_path / "docs"))
+    with pg_support.fresh_database() as url:
+        services = _services(url)
+        seeded = seed_practice(services, home_day="busy")
+        home = services.home.projection(services.practice.context(seeded.physician_user_id), record_view=False)
+        rows = _home_rows(home)
+        assert len(rows) == 11
+        urgent = {row["patient_name"]: row["urgent_source"] for row in rows if row["urgent"]}
+        assert urgent == {
+            "Elena Martinez": {"kind": "physician_rule", "text": "Your rule: recurrent hypoglycaemia"},
+            "Tonjit Askarov": {"kind": "referring_office", "text": "Marked urgent by Cha Family Medicine (Synthetic)"},
+        }
+        kinds = [row["kind"] for row in rows]
+        assert kinds.count("ready_for_review") == 8 and kinds.count("triage_uncertain") == 2 and kinds.count("proposed_learning") == 1
+        assert all(row.get("arrived_at") for row in rows)
+        # "Keeping watch · n new referrals checked today": distinct referrals triaged in the practice's day.
+        # (Some seeded referrals arrived days ago, and just after the practice's midnight none was checked
+        # "today" yet, so only the bounds are fixed; the window since the last visit always has some.)
+        assert 0 <= home["watch"]["checked_today"] <= home["watch"]["triaged_away"] <= 11 and home["watch"]["triaged_away"] > 0, home["watch"]
+        release_pool()

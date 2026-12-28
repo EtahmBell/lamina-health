@@ -7,12 +7,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { PANEL_CLOSED, panelReducer, registerPanelHost, openPanel, shortAnswer, sourcesLabel, setAskScope, getAskScope } from '../src/quiet/askState.ts'
-import { calmHome, groupOf, itemKey, narrativeOf, ROW_LIMIT, rowText, waitingItems } from '../src/quiet/needs.ts'
+import { groupOf, rowText, waitingItems } from '../src/quiet/needs.ts'
+import { alsoSentence, alsoWaiting, initialState, sortNeeds, visibleRows } from '../src/quiet/homeList.ts'
 import { focusableIn, nextFocus } from '../src/quiet/focus.ts'
 import { byDay, matchesFilter, stageOf, TODAY_ROWS } from '../src/quiet/activity.ts'
 import { patientRows, tabOf, tabRows, PAGE_ROWS } from '../src/quiet/patients.ts'
 import { fitQuestions, fitWhy } from '../src/quiet/fit.ts'
-import { agentModeLine, movingLine } from '../src/quiet/homeLines.ts'
 import { motionClasses, SETTLE_MS } from '../src/quiet/motion.ts'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
@@ -97,64 +97,18 @@ test('short answers: one or two paragraphs; the rest folds behind "Based on N so
 
 // ------------------------------------------------------------------ Home: three rows, grouping
 
-test('Home: at most three rows; the rest is one summary line; fit questions are ONE entry', () => {
-  const items = [
-    item('correction_conflict', { referral_id: 'r1', patient_name: 'Ruth Abernathy' }),
-    item('ready_for_review', { referral_id: 'r2', patient_name: 'Morgan Rivera', status: 'Ready for your decision', detail: 'Diabetes · possible duplicate record, staff checking' }),
-    item('ready_for_review', { referral_id: 'r3', patient_name: 'Iris Delacroix', status: 'Ready for your decision · 1 item still open' }),
-    item('triage_uncertain', { referral_id: 'r4', patient_name: 'Elena Marsh', title: 'I’m not sure about Elena Marsh’s referral' }),
-    item('triage_uncertain', { referral_id: 'r5', patient_name: 'Daniel Hargrove', title: 'I’m not sure about Daniel Hargrove’s referral' }),
-    item('triage_uncertain', { referral_id: 'r6', patient_name: 'Tomas Whitfield', title: 'I’m not sure about Tomas Whitfield’s referral' }),
-    item('learning_question', { question_id: 'q1', title: 'Should I treat X as Y?' }),
-    item('readiness_review', { title: 'Your agent’s readiness review is available' }),
-  ]
-  const calm = calmHome(items, physician)
-  assert.equal(calm.total, 8)
-  assert.equal(calm.rows.length, ROW_LIMIT)
-  assert.equal(ROW_LIMIT, 3)
-  assert.deepEqual(calm.rows.map((row) => row.name), ['Ruth Abernathy', 'Morgan Rivera', 'Iris Delacroix'])
-  assert.ok(calm.rows.every((row) => !/not sure about/.test(row.name + row.reason)), 'never several "I’m not sure about X’s referral" rows')
-  assert.deepEqual(calm.also.map((phrase) => phrase.text), ['4 fit questions', 'your agent’s readiness review'])
-  assert.equal(calm.fit.length, 4, 'learning questions and fit/routing referrals are grouped')
-  // Every item is reachable: a row, the fit pop-up, or See all.
-  const listed = new Set(calm.groups.flatMap((group) => group.items.map((entry) => entry.key)))
-  for (const entry of items) assert.ok(listed.has(itemKey(entry)), `See all lists ${entry.kind}`)
-  assert.deepEqual(calm.groups.map((group) => `${group.title} · ${group.items.length}`), ['Your decisions · 3', 'Fit questions · 4', 'Your agent · 1'])
-  const story = narrativeOf(calm, physician)
-  assert.equal(story.lead, 'Eight things are waiting for you.')
-  assert.equal(story.start.name, 'Ruth Abernathy')
-  assert.equal(story.why, 'your correction differs from a newer rule')
-})
-
 test('Home rows: two lines (serif name, one short reason); the status is never repeated in a third line', () => {
   const ready = rowText(item('ready_for_review', { patient_name: 'Morgan Rivera', status: 'Ready for your decision', detail: 'Diabetes · possible duplicate record, staff checking' }), physician)
   assert.deepEqual(ready, { name: 'Morgan Rivera', reason: 'Ready for your decision · possible duplicate record, staff checking' })
   assert.deepEqual(rowText(item('draft_request', { title: 'Information request for Lena Fischer' }), staff), { name: 'Lena Fischer', reason: 'Request ready to send' })
   assert.equal(rowText(item('triage_review', { patient_name: 'Fox Flag' }), staff).reason, 'Check it and mark it ready for Dr. Avery Testwell')
   assert.match(rowText(item('possible_duplicate', { patient_name: 'A Person', title: 'Check whether A Person and B Person are the same patient' }), staff).reason, /^May be the same patient as B Person · nothing merged/)
-  const home = quiet('HomePage.tsx')
-  // v3: the name links to the referral page; Review / Resolve still open the pop-up.
-  assert.match(home, /<RowText name=\{row\.name\} reason=\{row\.reason\} href=\{referralHref\(row\.item, pilotPaths\.referral\)\} navigate=\{navigate\} \/>/)
-  const rowTextSource = quiet('RowText.tsx')
-  assert.match(rowTextSource, /<button type="button" className="calm-row-reason" aria-expanded=\{open\}/, 'the whole reason is reachable by tapping, not only on hover')
-  assert.match(quiet('calm.css'), /\.calm-row-text\.open \.calm-row-reason \{ white-space: normal;/)
-  assert.doesNotMatch(home, /quiet-row-status|row\.item\.status\}/, 'no third status line')
-  assert.equal((home.match(/className="calm-pill primary"/g) ?? []).length, 1, 'one filled button per row')
+  // Boards 44-45: every row is the same component (homeParts.tsx NeedsRow), one filled action per row.
+  const parts = quiet('homeParts.tsx')
+  assert.equal((parts.match(/className="home-button primary"/g) ?? []).length, 1, 'one filled button per row')
 })
 
-test('Home: with little other work the fit questions take one grouped row; later moves a row out, never away', () => {
-  const items = [item('ready_for_review', { referral_id: 'r1', patient_name: 'A' }), item('triage_uncertain', { referral_id: 'r2', patient_name: 'B' }), item('learning_question', { question_id: 'q', title: 'Q?' })]
-  const calm = calmHome(items, physician)
-  assert.deepEqual(calm.rows.map((row) => row.name), ['A', 'Two fit questions'])
-  assert.equal(calm.rows[1].action, 'Answer')
-  assert.equal(calm.also.length, 0)
-  const later = calmHome(items, physician, [itemKey(items[0])])
-  assert.equal(later.setAside, 1)
-  assert.equal(later.rows[0].name, 'Two fit questions')
-  assert.ok(later.groups.some((group) => group.items.some((entry) => entry.key === itemKey(items[0]))), 'still in See all')
-})
-
-test('staff Home: their tasks (duplicate checks, untold declines, packets to send) with the same limit and grouping', () => {
+test('staff Home: their tasks (duplicate checks, untold declines, packets to send) with the same paging and "Also waiting"', () => {
   const home = {
     needs_you: [
       item('triage_review', { referral_id: 'r1', patient_name: 'Fox Flag', place: 'home' }),
@@ -167,28 +121,13 @@ test('staff Home: their tasks (duplicate checks, untold declines, packets to sen
   }
   const items = waitingItems(home)
   assert.equal(items.length, 6, 'the old inbox items are on Home now, each once')
-  const calm = calmHome(items, staff)
-  assert.equal(calm.rows.length, 3)
-  assert.deepEqual(calm.rows.map((row) => row.name), ['Fox Flag', 'Dee Dupe', 'Dan Decline'], 'most urgent first (the server’s order)')
-  assert.deepEqual(calm.also.map((phrase) => phrase.text), ['1 more referral to check', '2 requests to send'])
-  assert.deepEqual(calm.groups.map((group) => group.title), ['Referrals to check', 'Requests to send', 'Possible duplicates', 'Tell the referring office'])
+  // Boards 44-45: the same order and paging as a physician's Home (nothing has an arrival time here, so
+  // the kind order decides): three rows, the rest counted in "Also waiting".
+  const sorted = sortNeeds(items, staff)
+  const view = visibleRows(sorted, initialState(sorted), staff)
+  assert.deepEqual(view.rows.map((entry) => rowText(entry, staff).name), ['Fox Flag', 'Cy Check', 'Lena Fischer'])
+  assert.equal(alsoSentence(alsoWaiting(view.hidden, staff)), 'Also waiting: 1 request to send, 1 duplicate check and 1 office to tell.')
   assert.equal(groupOf(items.find((entry) => entry.kind === 'notify_office'), staff), 'office')
-  assert.equal(narrativeOf(calm, staff).lead, 'Six things are waiting for you.')
-  assert.doesNotMatch(narrativeOf(calm, staff).why, /\bI\b/, 'staff never read the agent as "I"')
-})
-
-test('Home sentences: moving without you, and the agent’s mode', () => {
-  const now = new Date('2026-11-28T20:00:00Z')
-  const home = {
-    waiting: [item('waiting_staff', { title: 'A — with staff, request to send' }), item('waiting_staff', { title: 'B — with staff for checking' }), item('waiting_sender', { title: 'C — waiting on the referring office' })],
-    done: [{ kind: 'sender_response_received', title: 'Referring office replied: D', at: '2026-11-28T18:00:00Z', path: '/' }],
-    needs_you: [], prepared: [], learned: [], since: '', role: 'physician', briefing: { lead: '', detail: '', tail: '', away: '' },
-  }
-  assert.equal(movingLine(home, physician, now), 'Two referrals are with staff. One information request is out with the referring office. One reply came in today, and one request is prepared for staff to send, not sent yet.')
-  assert.equal(movingLine(home, staff, now), 'Two referrals are moving without you: two with other staff. One information request is out with the referring office. One reply came in today, and one request is prepared for staff to send, not sent yet.')
-  assert.equal(movingLine({ ...home, waiting: [], done: [] }, physician, now), 'Nothing is with anyone else right now.')
-  assert.equal(agentModeLine({ lifecycle: { state: 'shadow', label: 'Shadow', stages: [] } }, physician), 'Your agent is in shadow mode: it recommends, you decide.')
-  assert.equal(agentModeLine({ lifecycle: { state: 'shadow', label: 'Shadow', stages: [] } }, staff), 'Dr. Avery Testwell’s agent is in shadow mode: it recommends, Dr. Avery Testwell decides.')
 })
 
 // ------------------------------------------------------------------ dialogs
@@ -209,7 +148,7 @@ test('dialogs: Tab wraps inside, Escape closes, focus returns to the opener, ari
   assert.match(dialog, /if \(opener && document\.contains\(opener\)\) opener\.focus\(\)/, 'focus returns to what opened it')
   assert.match(dialog, /root\?\.setAttribute\('inert', ''\)/, 'the page behind is inert while open')
   assert.match(dialog, /;\(first \?\? node\)\?\.focus\(\)/, 'focus moves in')
-  for (const name of ['SeeAll.tsx', 'FitQuestions.tsx']) assert.match(quiet(name), /<Dialog label=/)
+  for (const name of ['FitQuestions.tsx']) assert.match(quiet(name), /<Dialog label=/)
 })
 
 test('fit questions: one at a time, real endpoints, a free-text fallback, and a closing state', () => {
@@ -245,8 +184,9 @@ test('fade-up: greeting, narrative, rows ~100 ms apart; first render only; off u
   assert.equal(settled.delay(480), undefined)
   assert.ok(SETTLE_MS >= 700 && SETTLE_MS <= 1000, 'the whole sequence ends near 700 ms')
   const home = quiet('HomePage.tsx')
-  assert.match(home, /const rowDelay = \(index: number\) => 160 \+ index \* 60/)
-  assert.match(home, /motion\.delay\(0\)[\s\S]*motion\.delay\(60\)/, 'the greeting, then the narrative')
+  // Boards 44-45: the greeting, the pill, the narrative, then the list; rows 60 ms apart after it.
+  assert.match(home, /delay=\{phase === 'enter' && !motion\.settled \? rowsDelay \+ order \* 60 : 0\}/)
+  assert.match(home, /motion\.delay\(0\)[\s\S]*motion\.delay\(50\)[\s\S]*motion\.delay\(100\)/, 'the greeting, the pill, then the narrative')
   const css = quiet('calm.css')
   assert.match(css, /\.calm-in \{ animation: calmIn 360ms ease-out both; \}/)
   // Last element: footer at 160 + 3*60 + 40 = 380 ms, plus 360 ms = ~740 ms.

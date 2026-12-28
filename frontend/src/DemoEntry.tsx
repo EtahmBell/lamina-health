@@ -1,84 +1,111 @@
-/* Demo v2 (docs/DEMO_V2.md): the hosted synthetic demo's front door, in a pilot build made with
- * VITE_LAMINA_DEMO_SESSIONS=1 only. The landing page keeps its three cards: Physician (invite-only
- * sign-in), Explore the demo (a demo practice of the visitor's own, signed in as the fictional
- * endocrinologist, no password and no two-step) and Patient (coming later). /classic sends visitors to
- * the old demo for its last two weeks; nothing links to it. */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+/* Demo v2 (docs/DEMO_V2.md): the hosted synthetic demo's way in, in a pilot build made with
+ * VITE_LAMINA_DEMO_SESSIONS=1 only. The front door is the landing page (src/marketing), with "Try the
+ * demo" in its header and hero; the sign-in page offers "Explore the demo"; /demo starts it straight away
+ * (one link for interviewers). All of them call the same enterDemo() through DemoDoorContext, which only
+ * this file provides -- so a build without demo sessions shows none of them. A demo practice of the
+ * visitor's own, signed in as the fictional endocrinologist: no password, no two-step, no Supabase.
+ * /classic sends visitors to the old demo for its last two weeks; nothing links to it. */
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { realSignInConfigured } from './authClient.ts'
-import { DemoShellContext, type DemoShell } from './demoContext.ts'
-import { DemoStartError, leaveDemo, setDemoView, startDemo, useDemoSession } from './demoSession.ts'
+import { DemoDoorContext, DemoShellContext, type DemoDoor, type DemoShell } from './demoContext.ts'
+import { DEMO_START_FAILED, DemoStartError, enterDemo, leaveDemo, setDemoView, startDemo, useDemoSession } from './demoSession.ts'
 import { PilotApp } from './Pilot.tsx'
 import { QuietMark } from './quiet/QuietShell.tsx'
 
 type Navigate = (path: string) => void
 const CLASSIC_URL = (typeof import.meta.env !== 'undefined' && import.meta.env.VITE_LAMINA_CLASSIC_URL || '').trim()
 const HOME = '/me'
+export const DEMO_PATH = '/demo'
 
-/** The pilot app with the demo's front door around it. */
-export function DemoPilotApp({ path, params, navigate }: { path: string; params: URLSearchParams; navigate: Navigate }) {
-  const demo = useDemoSession()
-  const shell = useMemo<DemoShell>(() => ({ view: demo.view, staffLabel: demo.staffLabel, setView: setDemoView, leave: leaveDemo }), [demo.view, demo.staffLabel])
-  const clean = path.replace(/\/+$/, '') || '/'
-  if (clean === '/') return <DemoLanding navigate={navigate} />
-  if (clean === '/classic') return <ClassicRedirect navigate={navigate} />
-  // Public practice pages and secure sender links work without a session; everything else needs the demo
-  // (or, where a pilot auth project is configured, a real sign-in).
-  const open = clean.startsWith('/p/') || clean.startsWith('/r/')
-  if (!open && !demo.active && !realSignInConfigured) return <DemoLanding navigate={navigate} ended={clean.startsWith('/me')} />
-  return <DemoShellContext.Provider value={demo.active ? shell : null}>
-    {demo.active && <DemoBanner />}<PilotApp path={path} params={params} navigate={navigate} />
-  </DemoShellContext.Provider>
+type DoorState = { status: 'idle' | 'starting' | 'error'; error: string }
+
+/** The one enter-demo action every entry point shares: resume a live demo, or start one, then Home. */
+export function useDemoDoorState(navigate: Navigate) {
+  const [state, setState] = useState<DoorState>({ status: 'idle', error: '' })
+  const busy = useRef(false)
+  const enter = useCallback(() => {
+    if (busy.current) return  // a second click while starting does nothing (and enterDemo shares one request anyway)
+    busy.current = true
+    setState({ status: 'starting', error: '' })
+    enterDemo().then(() => {
+      busy.current = false
+      setState({ status: 'idle', error: '' })
+      navigate(HOME)
+    }, (err: unknown) => {
+      busy.current = false
+      setState({ status: 'error', error: err instanceof DemoStartError ? err.message : DEMO_START_FAILED })
+    })
+  }, [navigate])
+  const dismiss = useCallback(() => setState({ status: 'idle', error: '' }), [])
+  const door = useMemo<DemoDoor>(() => ({ enter, starting: state.status === 'starting' }), [enter, state.status])
+  return { door, state, dismiss }
 }
 
-export function DemoLanding({ navigate, ended = false }: { navigate: Navigate; ended?: boolean }) {
+/** The pilot app with the demo's ways in around it. */
+export function DemoPilotApp({ path, params, navigate }: { path: string; params: URLSearchParams; navigate: Navigate }) {
   const demo = useDemoSession()
-  const [state, setState] = useState<'idle' | 'starting' | 'error'>('idle')
-  const [error, setError] = useState('')
-  const [signInNote, setSignInNote] = useState(false)
-  const enter = async (fresh: boolean) => {
-    if (demo.active && !fresh) { navigate(HOME); return }
-    setState('starting'); setError('')
-    try {
-      await startDemo()
-      navigate(HOME)
-    } catch (err) {
-      setState('error')
-      setError(err instanceof DemoStartError ? err.message : 'The demo couldn’t start. Please try again in a moment.')
-    }
-  }
-  const signIn = () => { if (realSignInConfigured) navigate('/claim/sign-in'); else setSignInNote(true) }
-  return <main className="quiet demo-landing">
-    <header className="demo-landing-header"><QuietMark /></header>
-    <section className="demo-landing-content">
-      <p className="demo-eyebrow">Specialty care, connected.</p>
-      <h1>Lamina</h1>
-      <p className="demo-statement">Your practice’s own agent for referral intake: it reads every referral, checks it against your rules and brings you only what needs you.</p>
-      {ended && <p className="demo-ended" role="status">That demo has ended. Demos reset after 24 hours — enter again for a fresh copy.</p>}
-      <div className="demo-cards">
-        <article className="demo-card">
-          <span className="demo-card-label">Physician</span>
-          {signInNote
-            ? <p role="status">Physician sign-in is invite-only during the pilot. To look around, enter the demo — it needs no account.</p>
-            : <p>Sign in to your practice’s workspace.</p>}
-          <button type="button" className="demo-card-action" onClick={signIn} aria-expanded={realSignInConfigured ? undefined : signInNote}>Sign in <b aria-hidden="true">→</b></button>
-        </article>
-        <article className="demo-card primary">
-          <span className="demo-card-label">Explore the demo</span>
-          <p>Step into a fictional endocrinology practice as Dr. Lucy Saruhashi. Everything in it is synthetic, and it’s yours alone for 24 hours.</p>
-          {state === 'starting'
-            ? <p className="demo-card-progress" role="status">Opening your practice… this can take up to a minute.</p>
-            : <button type="button" className="demo-card-action" onClick={() => void enter(false)}>{demo.active ? 'Continue demo' : 'Enter demo'} <b aria-hidden="true">→</b></button>}
-          {demo.active && state !== 'starting' && <button type="button" className="demo-card-link" onClick={() => void enter(true)}>Start over with a fresh copy</button>}
-          {error && <p className="demo-card-error" role="alert">{error}</p>}
-        </article>
-        <article className="demo-card disabled" aria-label="Patient — a patient experience is coming later">
-          <span className="demo-card-label">Patient</span>
-          <p>A patient experience is coming later.</p>
-          <span className="demo-card-action muted">Coming later</span>
-        </article>
+  const { door, state, dismiss } = useDemoDoorState(navigate)
+  const shell = useMemo<DemoShell>(() => ({ view: demo.view, staffLabel: demo.staffLabel, setView: setDemoView, leave: leaveDemo }), [demo.view, demo.staffLabel])
+  const clean = path.replace(/\/+$/, '') || '/'
+  if (clean === '/classic') return <ClassicRedirect navigate={navigate} />
+  if (clean === DEMO_PATH) return <DemoDirect door={door} state={state} navigate={navigate} />
+  // The landing page, sign-in, public practice pages and secure sender links work without a session;
+  // everything else needs the demo (or, where a pilot auth project is configured, a real sign-in).
+  const open = clean === '/' || clean.startsWith('/claim/') || clean.startsWith('/p/') || clean.startsWith('/r/')
+  if (!open && !demo.active && !realSignInConfigured) return <DemoEnded door={door} state={state} navigate={navigate} />
+  return <DemoDoorContext.Provider value={door}>
+    <DemoShellContext.Provider value={demo.active ? shell : null}>
+      {demo.active && <DemoBanner />}<PilotApp path={path} params={params} navigate={navigate} />
+      {state.status !== 'idle' && <DemoStarting state={state} onRetry={door.enter} onClose={dismiss} overlay />}
+    </DemoShellContext.Provider>
+  </DemoDoorContext.Provider>
+}
+
+/**
+ * "Setting up your demo practice…" (calm fade), or the demo-start error with Try again. The same view
+ * for every entry point: over the page they were on, or as the /demo page itself.
+ */
+export function DemoStarting({ state, onRetry, onClose, overlay = false, closeLabel = 'Close' }: {
+  state: DoorState; onRetry: () => void; onClose: () => void; overlay?: boolean; closeLabel?: string
+}) {
+  return <div className={`quiet demo-start${overlay ? ' overlay' : ''}`} role={overlay ? 'dialog' : undefined} aria-modal={overlay || undefined} aria-label="Demo">
+    <div className="demo-start-card">
+      <QuietMark />
+      {state.status === 'error'
+        ? <>
+          <p className="demo-start-error" role="alert">{state.error}</p>
+          <div className="demo-start-actions">
+            <button type="button" className="demo-start-button primary" onClick={onRetry}>Try again</button>
+            <button type="button" className="demo-start-button" onClick={onClose}>{closeLabel}</button>
+          </div>
+        </>
+        : <p className="demo-start-status" role="status">Setting up your demo practice…</p>}
+      <p className="demo-start-note">A fictional practice with synthetic patients. No sign-up. Resets after 24 hours.</p>
+    </div>
+  </div>
+}
+
+/** /demo: one link that starts the demo (or resumes this browser's) and lands on Lucy's Home. */
+function DemoDirect({ door, state, navigate }: { door: DemoDoor; state: DoorState; navigate: Navigate }) {
+  const started = useRef(false)
+  useLayoutEffect(() => { if (!started.current) { started.current = true; door.enter() } }, [door])
+  return <DemoStarting state={state.status === 'idle' ? { status: 'starting', error: '' } : state} onRetry={door.enter}
+    onClose={() => navigate('/')} closeLabel="Go to the home page" />
+}
+
+/** A workspace link without a demo (it ended, or was never started): say so, and offer a fresh one. */
+function DemoEnded({ door, state, navigate }: { door: DemoDoor; state: DoorState; navigate: Navigate }) {
+  if (state.status !== 'idle') return <DemoStarting state={state} onRetry={door.enter} onClose={() => navigate('/')} closeLabel="Go to the home page" />
+  return <main className="quiet demo-start">
+    <div className="demo-start-card">
+      <QuietMark />
+      <p className="demo-start-status" role="status">That demo has ended. Demos reset after 24 hours.</p>
+      <div className="demo-start-actions">
+        <button type="button" className="demo-start-button primary" onClick={door.enter}>Try the demo</button>
+        <button type="button" className="demo-start-button" onClick={() => navigate('/')}>Go to the home page</button>
       </div>
-    </section>
-    <p className="demo-landing-footnote">Demo · synthetic data only · no real patients or physicians</p>
+      <p className="demo-start-note">A fictional practice with synthetic patients. No sign-up. Resets after 24 hours.</p>
+    </div>
   </main>
 }
 

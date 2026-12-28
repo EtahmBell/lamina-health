@@ -21,9 +21,9 @@ test('a physician without enough shadow history sees why, and On stays locked', 
 test('the review compares recommendations with the physician’s decisions, with raw counts', async ({ as, seed }) => {
   const physician = await as('physician')
   await physician.goto('/me/home')
-  // Calm pass: three rows on Home; See all lists everything (the readiness review is under "Your agent").
+  // Boards 44-45: a few rows on Home; the full Needs-you page lists everything (the readiness review is
+  // offered until the physician has opened it once).
   await expect((await seeAll(physician)).getByText('Your agent’s readiness review is available')).toBeVisible()
-  await physician.keyboard.press('Escape')
   await physician.goto(CAPABILITIES)
   const triage = physician.getByRole('region', { name: 'Suggest a triage for each referral' })
   await expect(triage).toContainText(/Matched you completely on \d+ of \d+ decisions/)
@@ -112,7 +112,6 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await expect(physician.getByText('Flagged as serious — drafting went back to shadow.')).toBeVisible()
   await physician.goto('/me/home')
   await expect((await seeAll(physician)).getByText('Draft missing-information requests: paused').first()).toBeVisible()
-  await physician.keyboard.press('Escape')
   await physician.goto(CAPABILITIES)
   await expect(modes.getByRole('button', { name: 'Shadow' })).toHaveAttribute('aria-pressed', 'true')
   await expect(drafting).toContainText('A serious “this was wrong” flag is unresolved')

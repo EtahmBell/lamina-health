@@ -48,6 +48,7 @@ from .rules import PracticeRules
 from .standing import checklist_rows, referral_phase, referral_standing
 from .store import PilotStore, hash_token, new_id, now_iso
 from .triage import DocumentText, EvidenceExtractor, default_extractor, triage_referral
+from .urgency import rule_matches as urgency_rule_matches
 from .voice import Voice
 
 S = IntakeStatus
@@ -719,6 +720,10 @@ class IntakeService:
                                         if r.state == "proposed_from_document"],
                 "reported_to_verify": [r.label for r in (recommendation.requirements if recommendation else [])
                                        if r.state == "sender_reported"],
+                # Home urgency (backend/pilot/urgency.py): the two explicit sources only -- the rule
+                # phrases this recommendation matched, and what the referring office submitted.
+                "urgency_matches": urgency_rule_matches(recommendation),
+                "sender_priority": referral.sender_priority,
             })
         if voice.physician and staff_paperwork:
             # Records are staff's to reconcile: the physician sees the marker only on their own decisions.

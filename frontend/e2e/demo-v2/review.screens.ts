@@ -14,13 +14,13 @@ test('demo v2 screens', async ({ page }, info) => {
   }
   await page.goto('/')
   await shot('landing')
-  await page.getByRole('button', { name: /^Sign in/ }).click()
-  await shot('landing-sign-in-note')
-  await page.getByRole('button', { name: /Enter demo/ }).click()
+  await page.goto('/claim/sign-in?return=%2Fme%2Fhome')
+  await shot('sign-in-with-demo')
+  await page.getByRole('button', { name: 'Explore the demo' }).click()
   await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
-  await expect(page.locator('.calm-needs .calm-row').first()).toContainText('Tonjit Askarov', { timeout: 30_000 })
+  await expect(page.locator('.home-needs .home-row').first()).toContainText('Tonjit Askarov', { timeout: 30_000 })
   await shot('home-lucy')
-  await page.locator('.calm-needs .calm-row').first().getByRole('link', { name: 'Tonjit Askarov' }).click()
+  await page.locator('.home-needs .home-row').first().getByRole('link', { name: 'Tonjit Askarov' }).click()
   await expect(page.locator('aside.ref-next')).toBeVisible()
   await shot('referral-tonjit')
   for (const [label, url] of [['patients', '/me/patients'], ['activity', '/me/activity'], ['agent', '/me/agent'], ['network', '/me/network']] as const) {

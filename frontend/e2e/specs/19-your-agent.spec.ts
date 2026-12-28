@@ -1,35 +1,28 @@
-/* Your agent and menu (branch ux-agent, design_references/agent_mockups 04-11): Home's Review opens a
- * pop-up with the same Next step card; the account menu holds five things and Settings is one pop-up;
+/* Your agent and menu (branch ux-agent, design_references/agent_mockups 04-11): Home's Review opens the
+ * referral page (boards 44-45); the account menu holds five things and Settings is one pop-up;
  * a rule edit makes a new version while past triage keeps citing the old one; Capabilities keeps On
  * locked until it is earned; the public agent answers only from what is shared. Synthetic data only. */
 import { expect, nextStep, openReferral, test } from '../support/fixtures.ts'
 
-test('Home: Review opens a pop-up over Home with the same Next step card; a decision pop-up replaces it, then returns', async ({ as }) => {
+test('Home: Review opens the referral page with the Next step card; opening a row does not remove it', async ({ as }) => {
+  // Boards 44-45: no pop-up over Home; every row (its name, its action, the row itself) opens the item.
   const physician = await as('physician')
   await physician.goto('/me/home')
-  const row = physician.locator('.calm-rows .calm-row').filter({ has: physician.getByRole('button', { name: /^Review: / }) }).first()
+  // Rows are ordered by how long each has waited; show them all so a referral row is on screen.
+  await expect(physician.locator('.home-rows .home-row').first()).toBeVisible({ timeout: 30_000 })
+  for (let more = physician.getByRole('button', { name: /^Show next \d+/ }); await more.isVisible().catch(() => false);) await more.click()
+  const row = physician.locator('.home-rows .home-row').filter({ has: physician.getByRole('button', { name: /^Review: / }) }).first()
   await expect(row).toBeVisible()
+  const name = (await row.locator('a.home-row-link').innerText()).trim()
+  const count = (await physician.locator('.home-label').textContent())?.trim()
   await row.getByRole('button', { name: /^Review: / }).click()
-  await expect(physician).toHaveURL(/\/me\/home/)
-  const popup = physician.getByRole('dialog', { name: /, next step$/ })
-  await expect(popup).toBeVisible()
-  await expect(popup.locator('.calm-dialog-sub')).toContainText(/ · from .* · received /)
-  await expect(popup.locator('.ref-next-card')).toBeVisible()
-  await expect(popup).toContainText('Reason for referral')
-  await expect(popup.getByRole('link', { name: /full referral →$/ })).toBeVisible()
-  expect(await popup.locator('.review-facts li').count()).toBeLessThanOrEqual(3)
-  // A decision pop-up replaces it (never nested) and returns to it on Cancel.
-  const decide = popup.getByRole('button', { name: /^(Accept|Redirect|Decline)$/ }).first()
-  if (await decide.count()) {
-    await decide.click()
-    const decision = physician.getByRole('dialog', { name: /(Accept|Redirect|Decline) .*referral/ })
-    await expect(decision).toBeVisible()
-    await expect(physician.getByRole('dialog')).toHaveCount(1)
-    await decision.getByRole('button', { name: 'Cancel' }).click()
-    await expect(physician.getByRole('dialog', { name: /, next step$/ })).toBeVisible()
-  }
-  await physician.keyboard.press('Escape')
-  await expect(physician.getByRole('dialog')).toHaveCount(0)
+  await expect(physician).toHaveURL(/\/me\/referrals\//)
+  await expect(nextStep(physician).locator('.ref-next-card')).toBeVisible()
+  // Opening it removed nothing: the count is the same, and it is still in Needs you.
+  await physician.goBack()
+  await expect(physician.locator('.home-label')).toHaveText(count ?? '')
+  await physician.goto('/me/needs')
+  await expect(physician.locator('.home-rows .home-row-link', { hasText: name })).toBeVisible()
 })
 
 test('the account menu: Your agent, Network, Settings, name · practice, Sign out; Settings is one pop-up; old routes open it', async ({ as, seed }) => {

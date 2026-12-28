@@ -1,23 +1,13 @@
 import type { HomeItem, HomeProjection } from '../pilotApi.ts'
 
 /**
- * Calm Home: present everything waiting on the reader, but not all at once.
- *
- * - Everything waiting on the reader lives here, in exactly one place: the Home list and what the
- *   rehaul put in the Activity inbox (drafts, replies, offices to tell, received documents).
- * - At most three plain rows. Fit questions never take a row of their own while there's other work:
- *   they are ONE entry ("4 fit questions"), answered one at a time in a pop-up.
- * - Everything else is one line ("Also waiting: ...") plus "See all N", grouped by kind with counts.
- * Nothing is dropped: every item is in a row, in the line, or in the See-all pop-up (one click).
+ * What waits on the reader, and the words for each item (Home, the fit-question pop-up). Home's list
+ * rules -- order, paging, "Also waiting", the narrative -- are in homeList.ts (boards 44-45).
+ * Everything waiting on the reader lives in exactly one place: the Home list (which now includes
+ * what the rehaul put in the Activity inbox: drafts, replies, offices to tell, received documents).
  */
-export const ROW_LIMIT = 3
-
 export type GroupId = 'decisions' | 'fit' | 'agent' | 'paperwork' | 'checks' | 'requests' | 'replies' | 'duplicates' | 'office' | 'intake'
 export type Voice = { physician: boolean; doctor: string }
-export type Row = { key: string; item: HomeItem | null; name: string; reason: string; action: string; group: GroupId; fitCount?: number }
-export type Group = { id: GroupId; title: string; items: Array<{ key: string; item: HomeItem; name: string; reason: string; action: string }> }
-export type Phrase = { group: GroupId; text: string }
-export type CalmHome = { total: number; rows: Row[]; fit: HomeItem[]; also: Phrase[]; setAside: number; groups: Group[] }
 
 const FIT_KINDS = new Set(['learning_question', 'triage_uncertain'])
 const AGENT_KINDS = new Set(['setup', 'setup_rules', 'proposed_learning', 'readiness_review', 'capability_notice', 'capability_returned'])
@@ -53,15 +43,6 @@ export function groupOf(item: HomeItem, voice: Voice): GroupId {
     default: return 'checks'
   }
 }
-
-export function groupTitle(id: GroupId, voice: Voice): string {
-  return {
-    decisions: 'Your decisions', fit: 'Fit questions', agent: voice.physician ? 'Your agent' : `${voice.doctor}’s agent`,
-    paperwork: 'Messages and paperwork', checks: 'Referrals to check', requests: 'Requests to send', replies: 'Replies to verify',
-    duplicates: 'Possible duplicates', office: 'Tell the referring office', intake: 'Received documents',
-  }[id]
-}
-const GROUP_ORDER: GroupId[] = ['decisions', 'checks', 'fit', 'requests', 'replies', 'duplicates', 'office', 'intake', 'paperwork', 'agent']
 
 const between = (text: string, start: string, end: string): string | null => {
   const from = text.indexOf(start)
@@ -101,62 +82,6 @@ export function rowText(item: HomeItem, voice: Voice): { name: string; reason: s
   }
 }
 
-/** Three rows, one line for the rest, and the See-all groups -- from the same list. */
-export function calmHome(items: HomeItem[], voice: Voice, later: string[] = [], limit = ROW_LIMIT): CalmHome {
-  const fit = items.filter((item) => groupOf(item, voice) === 'fit')
-  // Patient work leads; notes about the agent itself come after it (still listed, never dropped).
-  const active = items.filter((item) => groupOf(item, voice) !== 'fit' && !later.includes(itemKey(item)))
-    .map((item, index) => ({ item, index, agent: groupOf(item, voice) === 'agent' ? 1 : 0 }))
-    .sort((a, b) => a.agent - b.agent || a.index - b.index).map((entry) => entry.item)
-  const setAside = items.filter((item) => later.includes(itemKey(item)) && groupOf(item, voice) !== 'fit').length
-  const toRow = (item: HomeItem): Row => ({ key: itemKey(item), item, ...rowText(item, voice), action: item.action ?? 'Open', group: groupOf(item, voice) })
-  const rows: Row[] = active.slice(0, limit).map(toRow)
-  const fitAsRow = fit.length > 0 && rows.length < limit
-  if (fitAsRow) {
-    rows.push({ key: 'fit-questions', item: null, name: fit.length === 1 ? 'One fit question' : `${countWord(fit.length)} fit questions`, group: 'fit', fitCount: fit.length,
-      reason: fit.length === 1 ? 'A referral or pattern your rules don’t clearly cover' : 'Referrals and patterns your rules don’t clearly cover', action: 'Answer' })
-  }
-  const rest = active.slice(limit)
-  const also: Phrase[] = []
-  if (fit.length && !fitAsRow) also.push({ group: 'fit', text: `${fit.length} fit ${fit.length === 1 ? 'question' : 'questions'}` })
-  const byGroup = new Map<GroupId, HomeItem[]>()
-  for (const item of rest) byGroup.set(groupOf(item, voice), [...(byGroup.get(groupOf(item, voice)) ?? []), item])
-  for (const id of GROUP_ORDER) {
-    const list = byGroup.get(id)
-    if (list?.length) also.push({ group: id, text: phraseFor(id, list, voice) })
-  }
-  const groups: Group[] = GROUP_ORDER.map((id) => ({
-    id, title: groupTitle(id, voice),
-    items: items.filter((item) => groupOf(item, voice) === id).map((item) => ({ key: itemKey(item), item, ...rowText(item, voice), action: item.action ?? 'Open' })),
-  })).filter((group) => group.items.length > 0)
-  return { total: items.length, rows, fit, also, setAside, groups }
-}
-
-function phraseFor(id: GroupId, list: HomeItem[], voice: Voice): string {
-  const n = list.length
-  const one = n === 1
-  if (id === 'agent') {
-    if (one) {
-      const kind = list[0].kind
-      const whose = voice.physician ? 'your agent’s' : `${voice.doctor}’s agent’s`
-      if (kind === 'readiness_review') return `${whose} readiness review`
-      if (kind === 'setup' || kind === 'setup_rules') return `finishing ${whose} setup`
-      if (kind === 'proposed_learning') return `a suggestion for ${voice.physician ? 'your agent' : `${voice.doctor}’s agent`}`
-      return `a note about ${voice.physician ? 'your agent' : `${voice.doctor}’s agent`}`
-    }
-    return `${n} things for ${voice.physician ? 'your agent' : `${voice.doctor}’s agent`}`
-  }
-  const words: Record<Exclude<GroupId, 'agent' | 'fit'>, [string, string]> = {
-    decisions: ['more decision', 'more decisions'], paperwork: ['message or request', 'messages and requests'],
-    checks: ['more referral to check', 'more referrals to check'], requests: ['request to send', 'requests to send'],
-    replies: ['reply to verify', 'replies to verify'], duplicates: ['duplicate check', 'duplicate checks'],
-    office: ['office to tell', 'offices to tell'], intake: ['batch of received documents', 'batches of received documents'],
-  }
-  if (id === 'fit') return `${n} fit ${one ? 'question' : 'questions'}`
-  const [singular, plural] = words[id]
-  return `${n} ${one ? singular : plural}`
-}
-
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
 export const countWord = (n: number) => (n < WORDS.length ? WORDS[n] : String(n))
 
@@ -164,17 +89,4 @@ export const countWord = (n: number) => (n < WORDS.length ? WORDS[n] : String(n)
 export function joinPhrases(parts: string[]): string {
   if (parts.length <= 1) return parts[0] ?? ''
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
-}
-
-/**
- * The one narrative sentence, from the same list the page shows: how many things wait, and where
- * to start with a short reason. Staff read their own tasks; the agent is never "I" for them.
- */
-export function narrativeOf(calm: CalmHome, voice: Voice): { lead: string; start: Row | null; why: string } {
-  if (calm.total === 0) return { lead: 'Nothing needs you right now.', start: null, why: '' }
-  const lead = `${countWord(calm.total)} ${calm.total === 1 ? 'thing is' : 'things are'} waiting for you.`
-  const start = calm.rows[0] ?? null
-  if (!start) return { lead, start: null, why: '' }
-  const why = start.item ? `${start.reason.charAt(0).toLowerCase()}${start.reason.slice(1)}`.replace(/[.\s]+$/, '') : ''
-  return { lead, start, why }
 }
