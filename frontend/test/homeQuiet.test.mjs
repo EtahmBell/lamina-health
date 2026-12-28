@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  actionOf, alsoSentence, alsoWaiting, awayLine, categoryOf, filterLabel, homeStory, initialRows, initialState, isUrgent,
+  actionOf, alsoSentence, alsoWaiting, awayLine, baseRowsFor, categoryOf, filterLabel, homeStory, initialRows, initialState, isUrgent,
   showFewer, showNext, sortNeeds, orderLabel, toRow, visibleRows, watchLine, waitLabel, HOME_MAX_ROWS,
 } from '../src/quiet/homeList.ts'
 
@@ -91,6 +91,36 @@ test('paging: an urgent item is never hidden; Home stops at 15 and offers "See a
   assert.equal(view.rows.length, HOME_MAX_ROWS)
   assert.equal(view.next, 0)
   assert.equal(view.seeAll, true)
+})
+
+test('initial count: 3 rows, 2 in a window under 760px tall, never fewer than the urgent items', () => {
+  assert.equal(baseRowsFor(900), 3)
+  assert.equal(baseRowsFor(760), 3)
+  assert.equal(baseRowsFor(759), 2)
+  assert.equal(baseRowsFor(680), 2)
+  const sorted = sortNeeds(busyDay(), physician, NOW)
+  const urgentHere = sorted.filter(isUrgent).length
+  assert.ok(urgentHere <= 2, 'the busy day has at most two urgent items')
+  const short = visibleRows(sorted, initialState(sorted, 2), physician, 2)
+  assert.equal(short.rows.length, 2)
+  assert.equal(short.next, 5, 'then "Show next 5" as usual')
+  assert.equal(short.fewer, false)
+  const more = visibleRows(sorted, showNext(initialState(sorted, 2), sorted, 2), physician, 2)
+  assert.equal(more.rows.length, 7)
+  assert.equal(more.fewer, true)
+  assert.equal(visibleRows(sorted, showFewer(sorted, 2), physician, 2).rows.length, 2)
+  assert.equal(visibleRows(sorted, initialState(sorted, 3), physician, 3).rows.length, 3)
+  // More urgent items than the base count: every urgent one shows, at either height.
+  const urgent = Array.from({ length: 4 }, (_, index) => decision(`Urgent ${index}`, index + 1, byOffice))
+  const mixed = sortNeeds([...urgent, decision('Other', 100), decision('Another', 120)], physician, NOW)
+  for (const height of [900, 680]) {
+    const base = baseRowsFor(height)
+    assert.equal(initialRows(mixed, base), 4)
+    const view = visibleRows(mixed, initialState(mixed, base), physician, base)
+    assert.equal(view.rows.filter(isUrgent).length, 4)
+  }
+  const three = sortNeeds([...urgent.slice(0, 3), decision('Other', 100)], physician, NOW)
+  assert.equal(initialRows(three, baseRowsFor(680)), 3, 'three urgent items in a short window: all three')
 })
 
 test('"Also waiting" counts only hidden items, drops empty kinds, and uses singulars and "and"', () => {

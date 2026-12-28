@@ -36,7 +36,7 @@
 
 /* ---------------------------------------------------------------- the top of the page */
 .home-watch { font-family: var(--type-sans); font-size: var(--home-reason-size); font-weight: var(--type-regular); line-height: var(--home-reason-line);
-  display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; border-radius: 999px; background: var(--home-watch); padding: 5px 12px 5px 9px; color: var(--home-watch-ink); }
+  display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 0; border-radius: 999px; background: var(--home-watch); padding: 5px 12px 5px 9px; color: var(--home-watch-ink); }
 .home-watch-dot { position: relative; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--home-slate); animation: homeWatch 2.4s ease-out infinite; }
 @keyframes homeWatch {
   0% { box-shadow: 0 0 0 0 rgba(52, 71, 91, .35); }
@@ -44,7 +44,7 @@
   100% { box-shadow: 0 0 0 0 rgba(52, 71, 91, 0); }
 }
 .home-quiet .home-narrative { font-family: var(--type-serif); font-size: var(--home-narrative-size); font-weight: var(--type-regular);
-  line-height: var(--home-narrative-line); margin: 28px 0 0; color: var(--home-ink); }
+  line-height: var(--home-narrative-line); margin: 16px 0 0; color: var(--home-ink); }
 .home-tail { color: var(--home-quiet-grey); }
 .home-chip { border-radius: 4px; background: var(--home-chip); padding: 0 4px; color: var(--home-ink) !important; text-decoration: none;
   box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -52,7 +52,7 @@
 .home-chip:focus-visible { outline: 2px solid var(--home-slate); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- Needs you */
-.home-needs { margin-top: 40px; }
+.home-needs { margin-top: 28px; }
 .home-needs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--home-hairline); padding-bottom: 6px; }
 /* The one uppercase label in the pilot (boards 44-45): "NEEDS YOU · 11". */
 .home-quiet .home-label { font-family: var(--type-sans); font-size: var(--home-label-size); font-weight: var(--type-selected); line-height: var(--home-label-line);

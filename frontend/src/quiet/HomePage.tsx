@@ -7,10 +7,10 @@ import { useAskScope } from './AskLamina.tsx'
 import { hourIn } from './dates.ts'
 import { FitQuestions } from './FitQuestions.tsx'
 import {
-  alsoWaiting, awayLine, filterLabel, homeStory, initialState, showFewer, showNext, orderLabel, toRow, visibleRows, watchLine,
+  alsoWaiting, awayLine, baseRowsFor, filterLabel, homeStory, initialState, showNext, orderLabel, toRow, visibleRows, watchLine,
   type Category, type HomeRow, type ListState,
 } from './homeList.ts'
-import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds } from './homeParts.tsx'
+import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds, useViewportHeight } from './homeParts.tsx'
 import { useFirstLoadMotion } from './motion.ts'
 import { PageFrame } from './PageFrame.tsx'
 import { QuietLink, SectionState } from './parts.tsx'
@@ -21,7 +21,7 @@ type Modal = { kind: 'fit'; items: HomeItem[] } | null
 
 /**
  * Home, quieter (boards 44-45): one column -- the greeting, "Keeping watch", one narrative sentence,
- * the Needs-you list (most urgent first; 3 rows, Show next 5 at a time up to 15, then See all), the
+ * the Needs-you list (most urgent first; 3 rows, 2 in a short window, Show next 5 at a time up to 15, then See all), the
  * "Also waiting" line, Later with Undo, "While you were away", and the emergency footnote.
  * Every row is the same; the whole row opens the item; a row leaves Home only when the work is done
  * (or set aside with Later, until tomorrow). The list rules are pure (homeList.ts).
@@ -34,8 +34,10 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
   const [state, setState] = useState<ListState | null>(null)
   const [modal, setModal] = useState<Modal>(null)
   const undoButton = useRef<HTMLButtonElement>(null)
-  const list = state ?? initialState(sorted)
-  const visible = visibleRows(sorted, list, voice)
+  // 3 rows, or 2 in a window under 760px tall (re-read on resize); never fewer than the urgent items.
+  const base = baseRowsFor(useViewportHeight())
+  const list = state ?? initialState(sorted, base)
+  const visible = visibleRows(sorted, list, voice, base)
   const also = alsoWaiting(visible.hidden, voice)
   const story = homeStory(sorted, voice)
   const motion = useFirstLoadMotion(Boolean(home || error))
@@ -101,9 +103,9 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
             <button type="button" className="home-text-button" onClick={() => filterTo(part.category)}>{part.text}</button>
           </span>)}.
         </p>}
-        {visible.next > 0 && <button type="button" className="home-more" onClick={() => act(() => setState(showNext(list, sorted)))}>Show next {visible.next}</button>}
+        {visible.next > 0 && <button type="button" className="home-more" onClick={() => act(() => setState(showNext(list, sorted, base)))}>Show next {visible.next}</button>}
         {visible.seeAll && <button type="button" className="home-more" onClick={() => act(() => navigate(pilotPaths.needs))}>See all in Needs you</button>}
-        {visible.fewer && <button type="button" className="home-text-button home-fewer" onClick={() => act(() => setState(showFewer(sorted)))}>Show fewer</button>}
+        {visible.fewer && <button type="button" className="home-text-button home-fewer" onClick={() => act(() => setState(null))}>Show fewer</button>}
       </section>
 
       <p className={motion('home-away')} style={motion.delay(220)}>

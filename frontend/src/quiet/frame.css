@@ -18,7 +18,7 @@
   --frame-name-size: 15px;     --frame-name-line: 1.35;   /* Patients' and Activity's row names */
   --frame-detail-size: 12.5px; --frame-detail-line: 1.45; /* their second lines, times and status words */
 
-  --frame-top: 52px;           /* the top bar to the title */
+  --frame-top: 32px;           /* the top bar to the title */
   --frame-side: 28px;
   --frame-ask-height: 44px;
   --frame-ask-bottom: 20px;    /* below the ask bar */
@@ -27,11 +27,12 @@
   --frame-ask-clear: calc(var(--frame-ask-height) + var(--frame-ask-bottom) + 40px);
 }
 @media (max-width: 760px) {
-  .quiet { --frame-title-size: 30px; --frame-top: 28px; --frame-side: 20px; --frame-ask-bottom: 10px; --frame-ask-fade: 20px; }
+  .quiet { --frame-title-size: 30px; --frame-top: 20px; --frame-side: 20px; --frame-ask-bottom: 10px; --frame-ask-fade: 20px; }
 }
 
 /* ---------------------------------------------------------------- the top bar: content in a 1000px container */
-.quiet .calm-bar-inner { box-sizing: border-box; max-width: calc(1000px + 2 * var(--frame-side)); padding: 18px var(--frame-side); gap: 12px 38px; }
+/* 64px tall: 10px above and below the 44px nav links (sizes unchanged). */
+.quiet .calm-bar-inner { box-sizing: border-box; max-width: calc(1000px + 2 * var(--frame-side)); padding: 10px var(--frame-side); gap: 12px 38px; }
 .quiet .calm-brand { gap: 10px; }
 /* The 22px mark: the same cropped source logo, scaled from its 35px crop. */
 .quiet .calm-brand .brand-symbol { width: 22px; height: 22px; flex: 0 0 22px; }
@@ -49,7 +50,7 @@
 .page-frame-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .page-frame .page-frame-title { font-family: var(--type-serif); font-size: var(--frame-title-size); font-weight: var(--type-regular); line-height: var(--frame-title-line);
   margin: 0; color: var(--type-ink); }
-.page-frame .page-frame-sub { font-family: var(--type-sans); font-size: var(--frame-sub-size); font-weight: var(--type-regular); line-height: var(--frame-sub-line); margin: 12px 0 0; }
+.page-frame .page-frame-sub { font-family: var(--type-sans); font-size: var(--frame-sub-size); font-weight: var(--type-regular); line-height: var(--frame-sub-line); margin: 10px 0 0; }
 .calm-activity .page-frame-sub { color: var(--type-secondary); }
 
 /* ---------------------------------------------------------------- the ask bar, floating over the page's end */

@@ -14,7 +14,10 @@ async function frame(page: Page) {
     const title = document.querySelector('main h1')
     return {
       head: box('.page-frame-head'), title: box('main h1'), main: box('main.page-frame-main'), mark: box('.calm-home'), avatar: box('.calm-avatar-button'),
-      nav: box('.calm-nav'), titleSize: title ? getComputedStyle(title).fontSize : null,
+      nav: box('.calm-nav'), bar: box('.calm-bar'), titleSize: title ? getComputedStyle(title).fontSize : null,
+      // The top bar's bottom edge to the title's top edge, and the title to the line under it.
+      navToTitle: title ? Math.round(title.getBoundingClientRect().top - document.querySelector('.calm-bar')!.getBoundingClientRect().bottom) : null,
+      titleToSub: title ? Math.round(document.querySelector('.page-frame-sub')!.getBoundingClientRect().top - title.getBoundingClientRect().bottom) : null,
     }
   })
 }
@@ -32,24 +35,32 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
     await expect(page.locator('.home-rows .home-row').first()).toBeVisible({ timeout: 30_000 })
     const nav = page.locator(viewport.width < 760 ? '.calm-tabs' : '.calm-nav')
+    await page.waitForTimeout(1200)  // the first-load motion (a 4px rise) has settled
     const seen: Record<string, Awaited<ReturnType<typeof frame>>> = { Home: await frame(page) }
     for (const name of ['Patients', 'Activity'] as const) {
       await nav.getByRole('link', { name: new RegExp(`^${name}`) }).click()
       await expect(page.locator('main h1')).toHaveText(name)
+      await page.waitForTimeout(1200)
       seen[name] = await frame(page)
     }
     const home = seen.Home
     expect(home.titleSize).toBe(viewport.width < 760 ? '30px' : '36px')
+    expect(home.navToTitle, 'the top bar to the title').toBe(viewport.width < 760 ? 20 : 32)
+    expect(home.titleToSub, 'the title to the line under it').toBe(10)
+    if (viewport.width >= 760) expect(Math.round(home.bar!.height), 'the top bar is 64px tall').toBe(64)
     for (const name of ['Patients', 'Activity']) {
       const other = seen[name]
       // The title block's box (x, y, width) and the title itself (x, y, size), within 1px.
       near(other.head, home.head, `${name} title block`)
       near(other.title, home.title, `${name} title`, ['x', 'y'])
       expect(other.titleSize, `${name} title size`).toBe(home.titleSize)
+      expect(other.navToTitle, `${name}: the top bar to the title`).toBe(home.navToTitle)
+      expect(other.titleToSub, `${name}: the title to the line under it`).toBe(10)
       near(other.main, home.main, `${name} column`, ['x', 'y', 'width'])
       near(other.mark, home.mark, `${name} mark`, ['x', 'y'])
       near(other.avatar, home.avatar, `${name} avatar`, ['x', 'y'])
       if (viewport.width >= 760) near(other.nav, home.nav, `${name} nav`, ['x', 'y'])
+      near(other.bar, home.bar, `${name} top bar`, ['y', 'height'])
     }
     if (viewport.width >= 760) {
       expect(home.main!.width).toBe(600)
@@ -100,4 +111,44 @@ test('busy day at 1440: every reason is one line unless it is too long for the r
     expect(reason.waitLines, `${reason.text}: "· waiting" stays on one line`).toBe(1)
     expect(reason.text, 'no status words the button repeats').not.toMatch(/ready for your decision|routing question/i)
   }
+})
+
+// On first load, with no scrolling, the end of the list (Show next, or the last row) clears the ask bar
+// by at least 32px: on a large screen and on a short laptop window, on a normal and a busy day.
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1366, height: 680 }]) {
+  for (const day of ['normal', 'busy'] as const) {
+    test(`${day} day at ${viewport.width} × ${viewport.height}: the list ends 32px above the ask bar on first load`, async ({ page }) => {
+      test.setTimeout(4 * 60_000)
+      await page.setViewportSize(viewport)
+      await page.goto(day === 'busy' ? '/demo?home_day=busy' : '/demo')
+      await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
+      await expect(page.locator('.home-rows .home-row').first()).toBeVisible({ timeout: 30_000 })
+      await page.waitForTimeout(1200)  // the first-load motion has settled
+      expect(await page.locator('.calm-scroll').evaluate((scroller) => scroller.scrollTop), 'no scrolling').toBe(0)
+      const more = page.getByRole('button', { name: /^Show next \d+/ })
+      const end = await more.count() ? more : page.locator('.home-rows .home-row:not([aria-hidden="true"])').last()
+      if (day === 'busy') {
+        await expect(more).toBeVisible()
+        // 3 rows, or 2 in a window under 760px tall (the busy day's urgent items fit in either).
+        await expect(page.locator('.home-rows .home-row:not([aria-hidden="true"])')).toHaveCount(viewport.height < 760 ? 2 : 3)
+        await expect(more).toHaveText('Show next 5')
+      }
+      const last = await end.boundingBox()
+      const bar = await page.locator('.calm-askbar').boundingBox()
+      expect(last!.y + last!.height, `ends at ${Math.round(last!.y + last!.height)}, the ask bar starts at ${Math.round(bar!.y)}`).toBeLessThanOrEqual(bar!.y - 32)
+    })
+  }
+}
+
+test('Home re-counts its first rows when the window is resized: 3, then 2 under 760px tall, then 3', async ({ page }) => {
+  test.setTimeout(4 * 60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/demo?home_day=busy')
+  await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
+  const rows = page.locator('.home-rows .home-row:not([aria-hidden="true"])')
+  await expect(rows).toHaveCount(3, { timeout: 30_000 })
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await expect(rows).toHaveCount(2)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(rows).toHaveCount(3)
 })

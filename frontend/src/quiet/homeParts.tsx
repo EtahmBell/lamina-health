@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent } from 'react'
 import { ApiError } from '../api.ts'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import {
@@ -118,6 +118,16 @@ export function useNeeds(status: PilotStatus) {
 /* ------------------------------------------------------------------------------- the list motion */
 
 export type Animated<T> = { key: string; item: T; phase: 'enter' | 'stay' | 'leave'; order: number; height: number }
+
+/** The window's height, re-read on resize (Home starts with fewer rows in a short window). */
+const resizeSubscribe = (listener: () => void) => {
+  if (typeof window === 'undefined') return () => undefined
+  window.addEventListener('resize', listener)
+  return () => window.removeEventListener('resize', listener)
+}
+export function useViewportHeight(): number {
+  return useSyncExternalStore(resizeSubscribe, () => (typeof window === 'undefined' ? Infinity : window.innerHeight), () => Infinity)
+}
 
 /**
  * Rows that appear fade in (Show next, Undo, the first load); rows that go (Later, completion, Show
