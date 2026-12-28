@@ -7,6 +7,7 @@ import { useOnPilotDataChange } from '../pilotSync.ts'
 import { useAskScope } from './AskLamina.tsx'
 import { byDay, EARLIER_PAGE, earlierPage, matchesFilter, stageOf, TODAY_ROWS, weekStart, type ActivityFilter } from './activity.ts'
 import { useFirstLoadMotion } from './motion.ts'
+import { PageFrame } from './PageFrame.tsx'
 import { clockLabel, HelpTip, QuietLink, SectionState, timeLabel } from './parts.tsx'
 
 type Navigate = (path: string) => void
@@ -51,10 +52,8 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
   const weekOnly = days.earlier.every((entry) => (entry.day ?? '') >= weekStart(summary))
   const filters: Array<[ActivityFilter, string]> = [['all', 'All'], ['lamina', 'By Lamina'], ['people', 'By people'], ['sent', 'Sent'], ['received', 'Received'], ['documents', 'Documents']]
 
-  return <div className="calm-page calm-activity">
-    <main className="calm-main" aria-label="Activity">
-      <div className="calm-title-row"><h1 className="calm-h1">Activity</h1><HelpTip text={ACTIVITY_HELP} /></div>
-      <p className={motion('calm-narrative')} style={motion.delay(0)}>{summary ? summary.sentence : error && !log ? 'Couldn’t load what happened today.' : <span className="calm-quiet">Gathering what happened…</span>}</p>
+  return <PageFrame label="Activity" className="calm-activity" title="Activity" headClass="calm-title-row" aside={<HelpTip text={ACTIVITY_HELP} />}
+    sub={<p className={motion('calm-narrative page-frame-sub')} style={motion.delay(0)}>{summary ? summary.sentence : error && !log ? 'Couldn’t load what happened today.' : <span className="calm-quiet">Gathering what happened…</span>}</p>}>
       {summary && <dl className="calm-numbers">{summary.numbers.map((number, index) => <div key={number.key} className={motion('calm-number')} style={motion.delay(120 + index * 60)}>
         <dt>{number.label}</dt><dd>{number.value}</dd>
       </div>)}</dl>}
@@ -86,8 +85,7 @@ export function ActivityPage({ status, navigate }: { status: PilotStatus; naviga
           </div>}
         </section>}
       </>}
-    </main>
-  </div>
+  </PageFrame>
 }
 
 function EntryList({ entries, navigate, withDay = false }: { entries: ActivityEntry[]; navigate: Navigate; withDay?: boolean }) {

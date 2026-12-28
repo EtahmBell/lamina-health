@@ -7,7 +7,8 @@ URGENCY RULE: an item is urgent ONLY when one of these explicitly marked it urge
      (source: "marked urgent by {referring practice or clinician}").
 Never from Lamina's own judgment, a model score, inferred clinical severity, or a suggested
 priority (which a correction can change). With neither source the item is not urgent and the UI
-shows no tag. Pure: tested without a database (tests/test_home_urgency.py).
+shows no tag. Pure: tested without a database (tests/test_home_urgency.py); `attach_urgency` is the
+one place a referral list gets it (IntakeService.list), so Home and Patients sort and label alike.
 """
 
 from __future__ import annotations
@@ -52,3 +53,18 @@ def derive_urgency(*, matches: list[dict], confirmed_rule_ids: set[str], sender_
         who = (sender_label or "").strip() or "the referring office"
         return {"urgent": True, "urgent_source": {"kind": "referring_office", "text": f"Marked urgent by {who}"}}
     return {"urgent": False, "urgent_source": None}
+
+
+def attach_urgency(store: Any, practice_id: str, items: list[dict], *, physician_view: bool, doctor: str | None) -> None:
+    """Sets `urgent` and `urgent_source` on every referral summary (IntakeService.list), from the two
+    allowed sources only. Rules count only if a physician confirmed them (never an inferred rule); the
+    confirmed rules are read once, and only when some recommendation matched a rule."""
+    confirmed: set[str] = set()
+    if any(item.get("urgency_matches") for item in items):
+        confirmed = {row["id"] for row in store.fetch_all(
+            "SELECT id FROM physician_referral_preferences WHERE practice_id = ? AND physician_confirmed = 1", (practice_id,))}
+    for item in items:
+        item.update(derive_urgency(
+            matches=item.get("urgency_matches") or [], confirmed_rule_ids=confirmed, sender_priority=item.get("sender_priority"),
+            sender_label=item.get("sender_practice") or (f"{item['sender_name']}’s office" if item.get("sender_name") else None),
+            physician_view=physician_view, doctor=doctor))

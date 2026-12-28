@@ -34,12 +34,21 @@ export function waitedMs(item: HomeItem, now: number): number {
   return Number.isFinite(at) ? Math.max(0, now - at) : 0
 }
 
+/**
+ * The ONE urgency order, shared by Home and Patients: urgent (by the physician's rule or the referring
+ * office) first, then whatever has waited longest. An unknown arrival counts as just now.
+ */
+export function urgentThenLongest<T>(urgent: (item: T) => boolean, arrived: (item: T) => string | null | undefined, now: number = Date.now()) {
+  const waited = (item: T) => { const at = Date.parse(arrived(item) ?? ''); return Number.isFinite(at) ? Math.max(0, now - at) : 0 }
+  return (a: T, b: T): number => Number(urgent(b)) - Number(urgent(a)) || waited(b) - waited(a)
+}
+
 /** The ONE order Home uses: urgent first, then by longest wait, then decisions → fit questions → rules. */
 export function sortNeeds(items: HomeItem[], voice: Voice, now: number = Date.now()): HomeItem[] {
   const rank = (item: HomeItem) => CATEGORY_ORDER.indexOf(categoryOf(item, voice))
+  const order = urgentThenLongest(isUrgent, (item: HomeItem) => item.arrived_at, now)
   return items.map((item, index) => ({ item, index }))
-    .sort((a, b) => Number(isUrgent(b.item)) - Number(isUrgent(a.item))
-      || waitedMs(b.item, now) - waitedMs(a.item, now)
+    .sort((a, b) => order(a.item, b.item)
       || rank(a.item) - rank(b.item)
       || a.index - b.index)
     .map((entry) => entry.item)
@@ -71,27 +80,49 @@ export function actionOf(item: HomeItem, voice: Voice): string {
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
-/** The row's two lines: the name (patient, or the thing) and one short reason (the wait is added by the page). */
-export function rowLines(item: HomeItem, voice: Voice): { name: string; reason: string } {
+/** Status words the row's button already says (Review / Answer): dropped from the visible reason. */
+const REPEATS_BUTTON = /^(ready for (your|[^·]+’s) decision|waiting for your decision|routing question)\s*(·\s*)?/i
+/** The one key detail a status carries beyond its button ("1 item still open", "flagged for your review"). */
+const keyDetail = (status: string | null | undefined) => lowerFirst((status ?? '').replace(REPEATS_BUTTON, '').trim())
+const joinReason = (parts: Array<string | null | undefined>, fallback: string) => parts.filter(Boolean).join(' · ') || fallback
+
+/**
+ * The row's two lines: the name (patient, or the thing) and one short reason -- {problem} · {one key
+ * detail, if any}. Status words the button repeats ("ready for your decision", "routing question") are
+ * left out of the reason; `status` keeps the full wording (the row's accessible name and Home's narrative).
+ * The wait is added by the page.
+ */
+export function rowLines(item: HomeItem, voice: Voice): { name: string; reason: string; status: string } {
   const base = rowText(item, voice)
   const type = item.referral_type
   const lead = (text: string) => (type ? `${type} · ${lowerFirst(text)}` : text)
+  const duplicate = (item.detail ?? '').includes('possible duplicate record') ? 'possible duplicate record' : null
   switch (item.kind) {
-    case 'ready_for_review': return { name: base.name, reason: lead('Ready for your decision') }
-    case 'triage_review': return { name: base.name, reason: lead(voice.physician ? 'Waiting for your decision' : `Check it and mark it ready for ${voice.doctor}`) }
-    case 'triage_uncertain': return { name: base.name, reason: lead(/routing question$/.test(item.title) ? 'Routing question' : 'Your rules don’t clearly cover it') }
-    case 'proposed_learning': return { name: item.title, reason: (item.detail ?? '').replace(/^“|”$/g, '') || 'A rule for your agent to confirm' }
-    default: return base
+    case 'ready_for_review': return { name: base.name, status: lead('Ready for your decision'),
+      reason: joinReason([type, keyDetail(item.status), duplicate], 'Ready for your decision') }
+    case 'triage_review': return voice.physician
+      ? { name: base.name, status: lead('Waiting for your decision'), reason: joinReason([type, duplicate], 'Waiting for your decision') }
+      : { name: base.name, status: lead(`Check it and mark it ready for ${voice.doctor}`), reason: lead(`Check it and mark it ready for ${voice.doctor}`) }
+    case 'triage_uncertain': {
+      const routing = /routing question$/.test(item.title)
+      return { name: base.name, status: lead(routing ? 'Routing question' : 'Your rules don’t clearly cover it'),
+        reason: routing ? joinReason([type], 'Routing question') : lead('Your rules don’t clearly cover it') }
+    }
+    case 'proposed_learning': {
+      const text = (item.detail ?? '').replace(/^“|”$/g, '') || 'A rule for your agent to confirm'
+      return { name: item.title, reason: text, status: text }
+    }
+    default: return { ...base, status: base.reason }
   }
 }
 
-export type HomeRow = { key: string; item: HomeItem; name: string; reason: string; wait: string; action: string; category: Category; urgent: boolean; urgentSource: string | null }
+export type HomeRow = { key: string; item: HomeItem; name: string; reason: string; status: string; wait: string; action: string; category: Category; urgent: boolean; urgentSource: string | null }
 
 export function toRow(item: HomeItem, voice: Voice, now: Date = new Date(), zone?: string): HomeRow {
   const lines = rowLines(item, voice)
   // "{reason} · waiting {time}": a reason that is a whole sentence loses its full stop before the dot.
   const reason = lines.reason.replace(/[.\s]+$/, '')
-  return { key: item.key ?? itemKey(item), item, name: lines.name, reason, wait: waitLabel(item.arrived_at, now, zone),
+  return { key: item.key ?? itemKey(item), item, name: lines.name, reason, status: lines.status.replace(/[.\s]+$/, ''), wait: waitLabel(item.arrived_at, now, zone),
     action: actionOf(item, voice), category: categoryOf(item, voice), urgent: isUrgent(item), urgentSource: isUrgent(item) ? item.urgent_source?.text ?? null : null }
 }
 
@@ -184,7 +215,7 @@ export function homeStory(sorted: HomeItem[], voice: Voice): HomeStory {
   const start = first.patient_name ? first : null
   // "Tonjit Askarov has waited longest: diabetes management, ready for your decision." The list is in
   // waiting order, not Lamina's judgment, so the sentence says so (prose: no "·").
-  const why = start ? lowerFirst(rowLines(start, voice).reason).replace(/[.\s]+$/, '').replace(/ · /g, ', ') : ''
+  const why = start ? lowerFirst(rowLines(start, voice).status).replace(/[.\s]+$/, '').replace(/ · /g, ', ') : ''
   return { lead, urgent: [], urgentLead: '', start, startWhy: why, tail }
 }
 
@@ -235,4 +266,5 @@ export function awayLine(home: Pick<HomeProjection, 'done' | 'watch'> | null, vo
 }
 
 /** The label's right side: "Most urgent first" when something is urgent, otherwise "Longest waiting first". */
-export const orderLabel = (sorted: HomeItem[]): string => sorted.some(isUrgent) ? 'Most urgent first' : 'Longest waiting first'
+export const orderLabelFor = (anyUrgent: boolean): string => anyUrgent ? 'Most urgent first' : 'Longest waiting first'
+export const orderLabel = (sorted: HomeItem[]): string => orderLabelFor(sorted.some(isUrgent))

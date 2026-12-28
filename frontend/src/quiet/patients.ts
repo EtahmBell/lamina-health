@@ -1,4 +1,5 @@
 import type { ReferralSummary } from '../pilotApi.ts'
+import { orderLabelFor, urgentThenLongest } from './homeList.ts'
 
 /* Patients (calm pass): one row per patient, the three tabs, and paging. Pure. */
 export type PatientTab = 'mine' | 'others' | 'closed'
@@ -6,11 +7,20 @@ const CLOSED = new Set(['accepted', 'redirected', 'declined'])
 export const CLOSED_DAYS = 14
 export const PAGE_ROWS = 10
 
-/** Open patients, most urgent first: the reader's move, then urgent, then soon, then newest. */
+/** Urgent ONLY by the physician's confirmed rule or the referring office (the server says which), as on Home. */
+export const isUrgentReferral = (item: ReferralSummary): boolean => item.urgent === true && Boolean(item.urgent_source?.text)
+
+/**
+ * Open patients: the reader's move first, then Home's one order (homeList.urgentThenLongest) -- urgent by
+ * the physician's rule or the referring office, then longest waiting. Never a suggested priority.
+ */
 export function byUrgency(a: ReferralSummary, b: ReferralSummary): number {
-  const rank = (item: ReferralSummary) => (item.phase?.needs_you ? 0 : 10) + (item.priority === 'urgent' ? 0 : item.priority === 'soon' ? 1 : 2)
-  return rank(a) - rank(b) || b.received_at.localeCompare(a.received_at)
+  return Number(!a.phase?.needs_you) - Number(!b.phase?.needs_you)
+    || urgentThenLongest(isUrgentReferral, (item: ReferralSummary) => item.received_at)(a, b)
 }
+
+/** The list's label, by Home's rule: "Most urgent first" only when something shown is urgent. */
+export const patientsOrderLabel = (rows: PatientRow[]): string => orderLabelFor(rows.some((row) => isUrgentReferral(row.lead)))
 
 /** One row per patient: their most urgent referral leads; others are counted, not hidden. */
 export type PatientRow = { key: string; lead: ReferralSummary; others: number; viewedAt: string | null; open: boolean; untold: boolean; changedAt: string; search: string }

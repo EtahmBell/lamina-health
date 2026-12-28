@@ -23,7 +23,7 @@
 .calm-brand { display: inline-flex; align-items: center; gap: 10px; }
 .calm-brand .brand-symbol { width: 35px; height: 35px; flex: 0 0 35px; background: var(--q-ground); isolation: isolate; }
 .calm-brand .brand-symbol img { width: 133px; transform: translate(-12.4px, -31.5px); }
-.calm-wordmark { font-family: var(--type-serif); font-size: var(--type-heading-size); font-weight: var(--type-selected); letter-spacing: .085em; color: var(--q-ink); }
+.calm-wordmark { font-family: var(--type-serif); font-size: var(--type-heading-size); font-weight: var(--type-selected); letter-spacing: .2em; color: var(--q-ink); }
 .calm-nav { display: flex; flex-grow: 1; gap: 30px; }
 .calm-nav-link { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border-bottom: 1px solid transparent; color: var(--q-muted) !important; text-decoration: none; }
 .calm-nav-link.current { font-weight: var(--type-selected); border-bottom-color: var(--q-ink); color: var(--q-ink) !important; }
@@ -110,7 +110,7 @@
 
 /* ---------------------------------------------------------------- the page column */
 .calm-page { max-width: 720px; margin: 0 auto; padding: 52px 40px 72px; box-sizing: content-box; }
-.calm-patients, .calm-activity { max-width: 760px; padding-top: 44px; }
+/* Patients and Activity: the shared page frame (frame.css). */
 .calm-h1 { font-family: var(--type-serif); font-size: var(--type-title-size); font-weight: var(--type-regular); line-height: var(--type-title-line); margin: 0; color: var(--q-ink); }
 .calm-narrative { font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line); margin: 14px 0 0; color: var(--q-body); }
 .calm-narrative a, .calm-narrative .calm-inline-link { font: inherit; color: var(--q-ink) !important; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }

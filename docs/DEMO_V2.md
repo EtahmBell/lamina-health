@@ -103,6 +103,12 @@ practice's own decisions), so they were dropped; Lucy's closed referrals play th
   two fit questions and one rule to confirm (the calcium teaching proposal). A production build never
   sends `home_day` and the hosted API ignores it (`DemoSessions.dev_home_days` is set only by the DEV
   launcher).
+* **One page frame.** Home, Patients and Activity share `PageFrame` (`frontend/src/quiet/PageFrame.tsx`,
+  `frame.css`): the same 600px column, the same title, the same 12.5px line under it, and room to scroll
+  past the floating ask bar, at board 45's size as the design canvas draws it (about 87%). Patients
+  sorts and labels its list by Home's rule: "Most urgent first" only when something is urgent by the
+  physician's rule or the referring office (the referral list carries `urgent` / `urgent_source`),
+  otherwise "Longest waiting first".
 * Public agent: published page with Diabetes management, Thyroid nodule and Osteoporosis published;
   Adrenal nodule deliberately unpublished.
 

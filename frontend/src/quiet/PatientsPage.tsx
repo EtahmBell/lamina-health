@@ -5,7 +5,8 @@ import { listReferrals, type PilotStatus, type ReferralSummary } from '../pilotA
 import { pilotErrorCopy, pilotPaths } from '../pilotState.ts'
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { useAskScope } from './AskLamina.tsx'
-import { byUrgency, PAGE_ROWS, patientRows, recentlyViewed, tabOf, tabRows, type PatientRow, type PatientTab } from './patients.ts'
+import { byUrgency, PAGE_ROWS, patientRows, patientsOrderLabel, recentlyViewed, tabOf, tabRows, type PatientRow, type PatientTab } from './patients.ts'
+import { PageFrame } from './PageFrame.tsx'
 import { initialsOf, QuietLink, SectionState } from './parts.tsx'
 
 type Navigate = (path: string) => void
@@ -59,17 +60,17 @@ export function PatientsPage({ status, navigate, params }: { status: PilotStatus
   const pool = tab === 'closed' && !olderShown ? shown.slice(0, shown.length - older) : shown
   const visible = pool.slice(0, limit)
   const hidden = pool.length - visible.length
+  // Home's rule: "Most urgent first" only when a row in Your move is urgent, otherwise "Longest waiting first".
+  const order = patientsOrderLabel(rows.filter((row) => tabOf(row) === 'mine'))
   const tabs: Array<[PatientTab, string]> = [['mine', 'Your move'], ['others', 'Waiting on others'], ['closed', 'Closed']]
   const hint = {
-    mine: physician ? 'Most urgent first.' : 'Most urgent first: what’s yours to check, send or verify.',
+    mine: physician ? `${order}.` : `${order}: what’s yours to check, send or verify.`,
     others: 'Nothing for you to do. Shown so you know where each one stands.',
     closed: 'The last two weeks. Accepted referrals are booked in your scheduling system; Lamina doesn’t show them as booked.',
   }[tab]
 
-  return <div className="calm-page calm-patients">
-    <main className="calm-main" aria-label="Patients">
-      <h1 className="calm-h1">Patients</h1>
-      <p className="calm-sub">{!items && !error ? 'Opening your patients…' : `${inMotion} in motion · ${closedTotal} closed · charts stay in your EHR`}</p>
+  return <PageFrame label="Patients" className="calm-patients" title="Patients"
+    sub={<p className="calm-sub page-frame-sub">{!items && !error ? 'Opening your patients…' : `${inMotion} in motion · ${closedTotal} closed · charts stay in your EHR`}</p>}>
       <div className="calm-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
         <label htmlFor={findId} className="sr-only">Find a patient</label>
@@ -96,8 +97,7 @@ export function PatientsPage({ status, navigate, params }: { status: PilotStatus
         {tab === 'closed' && hidden <= 0 && older > 0 && !olderShown && <button type="button" className="calm-text-button calm-more" onClick={() => setOlderShown(true)}>Show {older} older closed {older === 1 ? 'referral' : 'referrals'}</button>}
       </section>
       <p className="calm-new"><QuietLink to={pilotPaths.newReferral} navigate={navigate}>+ New referral</QuietLink></p>
-    </main>
-  </div>
+  </PageFrame>
 }
 
 /** The quiet marker, at the start of the second line (desktop: the detail line; phones: the status line). */

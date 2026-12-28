@@ -127,8 +127,19 @@ test('the row: name, "{reason} · waiting {time}" and the action for its kind', 
   const now = new Date(NOW)
   const row = toRow(decision('Tonjit Askarov', 26), physician, now, 'America/Los_Angeles')
   assert.equal(row.name, 'Tonjit Askarov')
-  assert.equal(row.reason, 'Diabetes management · ready for your decision')
+  // {problem} · {one key detail} · waiting {time}: no status words the button (Review / Answer) already says.
+  assert.equal(row.reason, 'Diabetes management')
+  assert.equal(row.status, 'Diabetes management · ready for your decision', 'the full status stays in the row’s accessible name')
   assert.equal(row.wait, 'waiting since yesterday')
+  assert.equal(toRow(decision('A', 1, { status: 'Ready for your decision · 1 item still open' }), physician, now).reason, 'Diabetes management · 1 item still open')
+  assert.equal(toRow(decision('A', 1, { status: 'Flagged for your review' }), physician, now).reason, 'Diabetes management · flagged for your review')
+  assert.equal(toRow(fit('A', 1), physician, now).reason, 'Resistant hypertension · your rules don’t clearly cover it')
+  assert.equal(toRow({ ...fit('A', 1), title: 'Jordan Lee has a routing question' }, physician, now).reason, 'Resistant hypertension')
+  assert.equal(toRow({ ...decision('A', 1), referral_type: null }, physician, now).reason, 'Ready for your decision', 'with no problem named, the status is the reason')
+  const parts = read('../src/quiet/homeParts.tsx')
+  assert.match(parts, /aria-label=\{`\$\{row\.name\}: \$\{row\.status\}/)
+  assert.match(parts, /<span className="home-row-wait">\{`· \$\{row\.wait\}`\.replace\(' ', NBSP\)\}<\/span>/, 'the dot never ends a line')
+  assert.match(read('../src/quiet/home.css'), /\.home-row-wait \{ white-space: nowrap; \}/)
   assert.equal(actionOf(decision('A', 1), physician), 'Review')
   assert.equal(actionOf(fit('A', 1), physician), 'Answer')
   assert.equal(actionOf(rule(1), physician), 'Confirm')
@@ -220,9 +231,18 @@ test('the urgent tag: "Urgent", focusable, aria-label with the source, a tooltip
   assert.match(css, /\.home-urgent:hover \.home-urgent-tip, \.home-urgent:focus \.home-urgent-tip \{ opacity: 1;/)
 })
 
-test('Home styles: one 680px column, the pulse, the motion, and reduced motion turns it all off', () => {
+test('Home styles: the shared 600px frame, board 45 at the canvas’s scale, the pulse, the motion, and reduced motion turns it all off', () => {
   const css = read('../src/quiet/home.css')
-  assert.match(css, /max-width: 680px; padding: 64px 32px 48px;/)
+  assert.doesNotMatch(css, /max-width: 680px/, 'the column is the shared page frame (frame.css)')
+  assert.match(read('../src/quiet/HomePage.tsx'), /return <PageFrame label="Home" className="home-quiet" title=\{greeting\}/)
+  // Board 45 as the canvas renders it (about 87%): narrative 19, names 15, reasons 12.5, buttons 12.5.
+  for (const token of ['--home-narrative-size: 19px', '--home-name-size: 15px', '--home-reason-size: 12.5px', '--home-button-size: 12.5px',
+    '--home-label-size: 11px', '--home-small-size: 11.5px', '--home-more-size: 13.5px']) assert.ok(css.includes(token), token)
+  assert.match(css, /\.home-row \{[^}]*gap: 20px;[^}]*padding: 14px 12px;/)
+  assert.match(css, /\.home-button \{[^}]*border-radius: 7px;[^}]*padding: 6px 13px;/)
+  assert.match(css, /\.home-button\.primary \{ min-width: 80px; \}/, 'Answer, Review and Confirm are one width, so every Later lines up')
+  assert.match(css, /\.home-row-reason \{[^}]*-webkit-line-clamp: 2;/, 'the reason wraps to two lines before it is cut')
+  assert.doesNotMatch(css, /\.home-row-why \{[^}]*nowrap/, 'no one-line ellipsis before "· waiting"')
   assert.match(css, /animation: homeWatch 2\.4s/)
   assert.match(css, /animation: homeIn 420ms ease-out both/)
   assert.match(css, /animation: homeOut 320ms ease-in forwards/)
@@ -230,7 +250,7 @@ test('Home styles: one 680px column, the pulse, the motion, and reduced motion t
   assert.match(css, /\.home-row:hover, \.home-row:focus-within \{ background: var\(--home-hover\); \}/)
   assert.match(css, /--home-hover: #efece5;/)
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.home-watch-dot \{ animation: none; \}[\s\S]*\.home-row-in, \.home-row-out \{ animation: none; \}/)
-  assert.match(css, /\.calm-shell:has\(\.home-quiet\) \.calm-askbar \{ max-width: 560px; \}/)
+  assert.match(read('../src/quiet/frame.css'), /\.calm-shell:has\(\.page-frame\) \.calm-askbar \{[^}]*max-width: 520px; height: var\(--frame-ask-height\);/)
   assert.match(read('../src/quiet/styles.ts'), /import '\.\/home\.css'/, 'pilot stylesheet only')
   assert.doesNotMatch(read('../src/styles.css'), /home-quiet|home-row/, 'the classic demo stylesheet is untouched')
 })
@@ -249,4 +269,26 @@ test('Undo clicked before Later has reached the server waits for it (the server 
 test('a reason that is a whole sentence loses its full stop before "· waiting"', () => {
   const row = toRow({ kind: 'proposed_learning', title: 'Confirm what I learned', detail: 'For Hyperparathyroidism referrals I need a calcium level.', path: '/me/agent' }, { physician: true, doctor: 'Dr. A' })
   assert.equal(row.reason, 'For Hyperparathyroidism referrals I need a calcium level')
+})
+
+test('Patients sorts and labels by Home’s one rule: urgent only by the physician’s rule or the referring office, then longest waiting', async () => {
+  const { byUrgency, patientRows, patientsOrderLabel, tabRows } = await import('../src/quiet/patients.ts')
+  const ref = (id, hours, extra = {}) => ({ id, patient_name: `Patient ${id} (Synthetic)`, referral_type: 'Thyroid nodule', sender_name: 'Dr. S', status: 'triaged',
+    received_at: hoursAgo(hours), phase: { needs_you: true, label: 'Your decision' }, ...extra })
+  // A suggested priority of "urgent" is not one of the two sources: it neither sorts first nor changes the label.
+  const calm = patientRows([ref('new', 1), ref('old', 30), ref('suggested', 5, { priority: 'urgent' })])
+  assert.deepEqual(tabRows(calm, 'mine', '').shown.map((row) => row.lead.id), ['old', 'suggested', 'new'], 'longest waiting first')
+  assert.equal(patientsOrderLabel(calm), 'Longest waiting first')
+  const urgent = patientRows([ref('new', 1), ref('old', 30), ref('office', 2, byOffice), ref('rule', 3, byRule)])
+  assert.deepEqual(tabRows(urgent, 'mine', '').shown.map((row) => row.lead.id), ['rule', 'office', 'old', 'new'])
+  assert.equal(patientsOrderLabel(urgent), 'Most urgent first')
+  // An urgent flag without a named source is not shown as urgent (as on Home).
+  assert.equal(patientsOrderLabel(patientRows([ref('unsourced', 2, { urgent: true, urgent_source: null })])), 'Longest waiting first')
+  // The reader's move still comes before someone else's.
+  assert.ok(byUrgency(ref('mine', 1), ref('theirs', 40, { ...byRule, phase: { needs_you: false, label: 'Waiting on the office' } })) < 0)
+  const page = read('../src/quiet/PatientsPage.tsx')
+  assert.match(page, /mine: physician \? `\$\{order\}\.` : `\$\{order\}: what’s yours to check, send or verify\.`/)
+  assert.doesNotMatch(page, /'Most urgent first/, 'the label is never fixed text')
+  assert.match(read('../src/quiet/patients.ts'), /urgentThenLongest\(isUrgentReferral/, 'the shared sort (homeList.urgentThenLongest)')
+  assert.doesNotMatch(read('../src/quiet/patients.ts'), /priority === 'urgent'/, 'never a suggested priority')
 })

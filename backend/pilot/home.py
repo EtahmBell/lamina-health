@@ -15,7 +15,6 @@ from .practice import PracticeContext
 from .rules import PracticeRules
 from .standing import queue_detail
 from .store import PilotStore
-from .urgency import derive_urgency
 from .voice import Voice
 
 AWAY_DEFAULT = timedelta(hours=24)
@@ -98,7 +97,7 @@ class HomeService:
         closed = {status.value for status in TERMINAL_STATUSES}
         # Urgency comes ONLY from the physician's confirmed "Urgent if" rules or the referring office's
         # own urgent mark (backend/pilot/urgency.py) -- never from a suggested priority or a model.
-        urgency = self._urgency(context, summaries, voice)
+        urgency = self._urgency(summaries)
         is_urgent = lambda item: urgency[item["id"]]["urgent"]  # noqa: E731
 
         for item in summaries.values():
@@ -363,19 +362,11 @@ class HomeService:
                 "waiting": waiting, "prepared": prepared, "done": done[:12], "since": since, "learned": learned,
                 "role": context.role, "later": later, "watch": watch}
 
-    def _urgency(self, context: PracticeContext, summaries: dict, voice: Voice) -> dict[str, dict]:
-        """Each referral's urgency from the two explicit sources (see backend/pilot/urgency.py). Rules count
-        only if a physician confirmed them (never an inferred rule); read once, only when a rule matched."""
-        confirmed: set[str] = set()
-        if any(summary.get("urgency_matches") for summary in summaries.values()):
-            confirmed = {row["id"] for row in self.store.fetch_all(
-                "SELECT id FROM physician_referral_preferences WHERE practice_id = ? AND physician_confirmed = 1",
-                (context.practice_id,))}
-        return {rid: derive_urgency(
-            matches=summary.get("urgency_matches") or [], confirmed_rule_ids=confirmed,
-            sender_priority=summary.get("sender_priority"),
-            sender_label=summary.get("sender_practice") or (f"{summary['sender_name']}’s office" if summary.get("sender_name") else None),
-            physician_view=voice.physician, doctor=voice.doctor) for rid, summary in summaries.items()}
+    @staticmethod
+    def _urgency(summaries: dict) -> dict[str, dict]:
+        """Each referral's urgency, as the referral list derived it (urgency.attach_urgency): the
+        physician's confirmed "Urgent if" rules or the referring office's own urgent mark."""
+        return {rid: {"urgent": bool(summary.get("urgent")), "urgent_source": summary.get("urgent_source")} for rid, summary in summaries.items()}
 
     # ------------------------------------------------------------------ later
 

@@ -12,6 +12,7 @@ import {
 } from './homeList.ts'
 import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds } from './homeParts.tsx'
 import { useFirstLoadMotion } from './motion.ts'
+import { PageFrame } from './PageFrame.tsx'
 import { QuietLink, SectionState } from './parts.tsx'
 export { byUrgency } from './patients.ts'
 
@@ -66,10 +67,8 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
     onClick={(event) => { event.preventDefault(); navigate(rowHref(item)) }}>{item.patient_name}</a>
   const rowsDelay = 200
 
-  return <div className="calm-page home-quiet">
-    <main className="home-main" aria-label="Home">
-      <h1 className={motion('home-greeting')} style={motion.delay(0)}>{greeting}</h1>
-      <p className={motion('home-watch')} style={motion.delay(50)}><span className="home-watch-dot" aria-hidden="true" />{watchLine(home)}</p>
+  return <PageFrame label="Home" className="home-quiet" title={greeting} titleClass={motion('home-greeting')} titleStyle={motion.delay(0)}
+    sub={<p className={motion('home-watch page-frame-sub')} style={motion.delay(50)}><span className="home-watch-dot" aria-hidden="true" />{watchLine(home)}</p>}>
       <p className={motion('home-narrative')} style={motion.delay(100)}>
         {!home && !error ? <span className="home-tail">Reviewing what’s come in for your practice…</span>
           : error && !home ? <>Couldn’t load your day, so what needs you may not be shown. <span className="home-tail">Try again below.</span></>
@@ -92,9 +91,6 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
             delay={phase === 'enter' && !motion.settled ? rowsDelay + order * 60 : 0}
             rowRef={animated.track(key)} href={rowHref(item)} onOpen={open} onLater={(row) => act(() => needs.later(row))} />)}
         </ul>}
-        {visible.next > 0 && <button type="button" className="home-more" onClick={() => act(() => setState(showNext(list, sorted)))}>Show next {visible.next}</button>}
-        {visible.seeAll && <button type="button" className="home-more" onClick={() => act(() => navigate(pilotPaths.needs))}>See all in Needs you</button>}
-        {visible.fewer && <button type="button" className="home-text-button home-fewer" onClick={() => act(() => setState(showFewer(sorted)))}>Show fewer</button>}
         <div className="home-status" role="status" aria-live="polite">
           {needs.undo && <>{needs.undo.name} moved to Later. <button ref={undoButton} type="button" className="home-text-button" onClick={() => needs.restore((needs.undo as { key: string }).key)}>Undo</button></>}
           {needs.notice}
@@ -105,6 +101,9 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
             <button type="button" className="home-text-button" onClick={() => filterTo(part.category)}>{part.text}</button>
           </span>)}.
         </p>}
+        {visible.next > 0 && <button type="button" className="home-more" onClick={() => act(() => setState(showNext(list, sorted)))}>Show next {visible.next}</button>}
+        {visible.seeAll && <button type="button" className="home-more" onClick={() => act(() => navigate(pilotPaths.needs))}>See all in Needs you</button>}
+        {visible.fewer && <button type="button" className="home-text-button home-fewer" onClick={() => act(() => setState(showFewer(sorted)))}>Show fewer</button>}
       </section>
 
       <p className={motion('home-away')} style={motion.delay(220)}>
@@ -112,7 +111,6 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
         <QuietLink to={pilotPaths.activity} navigate={navigate}>See activity</QuietLink>
       </p>
       <p className={motion('home-footnote')} style={motion.delay(260)}>Lamina isn’t for emergencies. Urgent referrals still follow your office’s usual process.</p>
-    </main>
     {modal?.kind === 'fit' && <FitQuestions items={modal.items} start={0} referrals={needs.referrals} voice={voice} navigate={navigate} onClose={() => setModal(null)} />}
-  </div>
+  </PageFrame>
 }

@@ -48,6 +48,7 @@ from .rules import PracticeRules
 from .standing import checklist_rows, referral_phase, referral_standing
 from .store import PilotStore, hash_token, new_id, now_iso
 from .triage import DocumentText, EvidenceExtractor, default_extractor, triage_referral
+from .urgency import attach_urgency
 from .urgency import rule_matches as urgency_rule_matches
 from .voice import Voice
 
@@ -725,6 +726,9 @@ class IntakeService:
                 "urgency_matches": urgency_rule_matches(recommendation),
                 "sender_priority": referral.sender_priority,
             })
+        # Urgency: the same two explicit sources Home uses (backend/pilot/urgency.py), so Patients sorts
+        # and labels "Most urgent first" by the same rule.
+        attach_urgency(self.store, context.practice_id, items, physician_view=voice.physician, doctor=voice.doctor)
         if voice.physician and staff_paperwork:
             # Records are staff's to reconcile: the physician sees the marker only on their own decisions.
             for item in items:

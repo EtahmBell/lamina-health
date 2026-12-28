@@ -68,9 +68,13 @@ def test_only_the_urgency_match_rationale_counts_never_a_priority() -> None:
 def test_home_derives_urgency_in_one_place_with_the_rule_written_down() -> None:
     home = (ROOT / "backend" / "pilot" / "home.py").read_text(encoding="utf-8")
     assert 'item["priority"]' not in home, "Home never ranks or tags by a suggested priority"
-    assert "derive_urgency(" in home
+    assert "derive_urgency(" not in home, "Home reads the urgency the referral list derived (one place)"
+    assert 'summary.get("urgent")' in home
+    intake = (ROOT / "backend" / "pilot" / "intake.py").read_text(encoding="utf-8")
+    assert "attach_urgency(self.store" in intake, "the referral list (Home and Patients) gets urgency in one place"
     urgency = (ROOT / "backend" / "pilot" / "urgency.py").read_text(encoding="utf-8")
     assert "URGENCY RULE" in urgency and "Never from Lamina's own judgment" in urgency
+    assert "def attach_urgency(" in urgency and "derive_urgency(" in urgency.split("def attach_urgency(")[1]
 
 
 # ---------------------------------------------------------------------------- Home (Postgres)
@@ -111,6 +115,11 @@ def test_home_items_carry_urgency_only_from_the_two_sources(pilot: Pilot) -> Non
     assert calm["urgent"] is False and calm["urgent_source"] is None
     for row in (rule, office, calm):
         assert row["arrived_at"] and row["key"]
+    # Patients reads the same urgency from the referral list (same sort, same "Most urgent first" label).
+    listed = {item["id"]: item for item in pilot.get("/api/me/practice/referrals", "user-a").json()}
+    assert (listed[by_rule]["urgent"], listed[by_rule]["urgent_source"]) == (True, rule["urgent_source"])
+    assert (listed[by_office]["urgent"], listed[by_office]["urgent_source"]) == (True, office["urgent_source"])
+    assert (listed[plain]["urgent"], listed[plain]["urgent_source"]) == (False, None)
 
     # A physician correcting the priority to urgent is not one of the two sources: still no tag.
     corrected = pilot.post(f"/api/me/practice/referrals/{plain}/correct", "user-a", {"suggested_priority": "urgent"})
