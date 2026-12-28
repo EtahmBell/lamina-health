@@ -1,0 +1,82 @@
+/* ======================================================================================
+ * One page frame (quiet/PageFrame.tsx): Home, Patients, Activity and the full Needs-you list share
+ * the top bar, the column, the distance to the title, the title, the line under it, the ask bar and
+ * the space at the bottom, so switching pages never moves the mark, the nav, the title or the column.
+ *
+ * The measurements are board 45 (design_references/lamina_home_quiet_mockups) as the design canvas
+ * renders it, about 87% of its written size: smaller, a narrower column, more empty page around it.
+ * The frame's sizes are tokens scoped here (frontend/test/typeSystem.test.mjs allows them in this
+ * file only); the five global styles in tokens.css are unchanged. Loaded only by a pilot build.
+ * ====================================================================================== */
+.quiet, .demo-banner {
+  --frame-wordmark-size: 17px;
+  --frame-nav-size: 13px;      --frame-nav-line: 1.4;
+  --frame-avatar-size: 12px;
+  --frame-title-size: 36px;    --frame-title-line: 1.15;
+  --frame-sub-size: 12.5px;    --frame-sub-line: 1.45;
+  --frame-ask-size: 14px;      --frame-ask-line: 1.4;
+  --frame-name-size: 15px;     --frame-name-line: 1.35;   /* Patients' and Activity's row names */
+  --frame-detail-size: 12.5px; --frame-detail-line: 1.45; /* their second lines, times and status words */
+
+  --frame-top: 52px;           /* the top bar to the title */
+  --frame-side: 28px;
+  --frame-ask-height: 44px;
+  --frame-ask-bottom: 20px;    /* below the ask bar */
+  --frame-ask-fade: 28px;      /* the page fading out above it */
+  /* The last item scrolls fully clear of the ask bar: the bar, the space below it, and 40px. */
+  --frame-ask-clear: calc(var(--frame-ask-height) + var(--frame-ask-bottom) + 40px);
+}
+@media (max-width: 760px) {
+  .quiet { --frame-title-size: 30px; --frame-top: 28px; --frame-side: 20px; --frame-ask-bottom: 10px; --frame-ask-fade: 20px; }
+}
+
+/* ---------------------------------------------------------------- the top bar: content in a 1000px container */
+.quiet .calm-bar-inner { box-sizing: border-box; max-width: calc(1000px + 2 * var(--frame-side)); padding: 18px var(--frame-side); gap: 12px 38px; }
+.quiet .calm-brand { gap: 10px; }
+/* The 22px mark: the same cropped source logo, scaled from its 35px crop. */
+.quiet .calm-brand .brand-symbol { width: 22px; height: 22px; flex: 0 0 22px; }
+.quiet .calm-brand .brand-symbol img { width: 83.6px; transform: translate(-7.8px, -19.8px); }
+.calm-wordmark { font-size: var(--frame-wordmark-size); }
+.quiet .calm-nav { gap: 26px; }
+.quiet .calm-nav .calm-nav-link { font-size: var(--frame-nav-size); line-height: var(--frame-nav-line); }
+.quiet .calm-avatar-button { width: 30px; height: 30px; font-size: var(--frame-avatar-size); line-height: 1; }
+@media (max-width: 760px) {
+  .quiet .calm-bar-inner { padding: 12px var(--frame-side); }
+}
+
+/* ---------------------------------------------------------------- the column, the title and the line under it */
+.calm-page.page-frame { max-width: 600px; margin: 0 auto; padding: var(--frame-top) var(--frame-side) var(--frame-ask-clear); box-sizing: content-box; }
+.page-frame-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.page-frame .page-frame-title { font-family: var(--type-serif); font-size: var(--frame-title-size); font-weight: var(--type-regular); line-height: var(--frame-title-line);
+  margin: 0; color: var(--type-ink); }
+.page-frame .page-frame-sub { font-family: var(--type-sans); font-size: var(--frame-sub-size); font-weight: var(--type-regular); line-height: var(--frame-sub-line); margin: 12px 0 0; }
+.calm-activity .page-frame-sub { color: var(--type-secondary); }
+
+/* ---------------------------------------------------------------- the ask bar, floating over the page's end */
+.calm-shell:has(.page-frame) .calm-askbar-row {
+  position: relative; z-index: 3; box-sizing: border-box; align-items: flex-end;
+  height: calc(var(--frame-ask-fade) + var(--frame-ask-height) + var(--frame-ask-bottom));
+  margin-top: calc(-1 * (var(--frame-ask-fade) + var(--frame-ask-height) + var(--frame-ask-bottom)));
+  padding: var(--frame-ask-fade) var(--frame-side) var(--frame-ask-bottom);
+  /* A soft fade of the page ground behind the bar; clicks pass through it to the page. */
+  background: linear-gradient(to bottom, rgba(246, 244, 239, 0), var(--q-ground, #f6f4ef) 60%);
+  pointer-events: none;
+}
+.calm-shell:has(.page-frame) .calm-askbar-row > * { pointer-events: auto; }
+.calm-shell:has(.page-frame) .calm-askbar { box-sizing: border-box; max-width: 520px; height: var(--frame-ask-height); padding: 3px 3px 3px 16px; gap: 9px; }
+.calm-shell:has(.page-frame) .calm-askbar input { font-size: var(--frame-ask-size); line-height: var(--frame-ask-line); min-height: 36px; }
+.calm-shell:has(.page-frame) .calm-send { width: 36px; height: 36px; }
+.calm-shell:has(.page-frame) .calm-send svg { width: 15px; height: 15px; }
+
+/* ---------------------------------------------------------------- Patients and Activity: list text at Home's scale */
+.page-frame .calm-patient { padding-top: 14px; padding-bottom: 14px; }
+.page-frame .calm-patient-name { font-size: var(--frame-name-size); line-height: var(--frame-name-line); }
+.page-frame .calm-patient-age, .page-frame .calm-patient-status { font-size: var(--frame-detail-size); line-height: var(--frame-detail-line); }
+.page-frame .calm-patient-detail { font-size: var(--frame-detail-size); line-height: var(--frame-detail-line); }
+.page-frame .calm-log li { padding-top: 14px; padding-bottom: 14px; }
+.page-frame .calm-log-what { font-size: var(--frame-name-size); line-height: var(--frame-name-line); }
+.page-frame .calm-log-when, .page-frame .calm-log-stage { font-size: var(--frame-detail-size); line-height: var(--frame-detail-line); }
+
+/* ---------------------------------------------------------------- the demo banner: one slim line (about 28px) */
+.demo-banner { font-size: var(--frame-sub-size); line-height: var(--frame-sub-line); padding-top: 6px; padding-bottom: 6px; }
+.demo-banner button { min-height: 0; padding: 0 4px; }

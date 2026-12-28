@@ -258,7 +258,7 @@ test('typography and identity: the tokens from main, in one place; the LAMINA wo
   assert.match(shell, /import laminaLogo from '\.\.\/assets\/lamina-logo-source\.png'/)
   const css = quiet('calm.css')
   // The wordmark is the logo: the only letter-spaced text.
-  assert.match(css, /\.calm-wordmark \{[^}]*font-family: var\(--type-serif\);[^}]*letter-spacing: \.085em/)
+  assert.match(css, /\.calm-wordmark \{[^}]*font-family: var\(--type-serif\);[^}]*letter-spacing: \.2em/)
   assert.match(css, /\.calm-askbar input, \.calm-followup input \{[^}]*font-family: var\(--type-serif\); font-size: var\(--type-reading-size\)/, 'both chat inputs are Reading')
   assert.match(css, /\.calm-nav-link \{[^}]*font-size: var\(--type-interface-size\)/)
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /font-family: (Newsreader|Inter)/, 'type comes only from the tokens')
@@ -272,7 +272,10 @@ test('calm budgets: one centred column (no rail), one input at the bottom, Patie
   assert.doesNotMatch(quiet('AskLamina.tsx'), /IntersectionObserver|quiet-dock|chips\.slice/, 'no scroll-docked bar, no chips on the pages')
   const css = quiet('calm.css')
   assert.match(css, /\.calm-page \{ max-width: 720px;/)
-  assert.match(css, /\.calm-patients, \.calm-activity \{ max-width: 760px;/)
+  // Home, Patients and Activity share ONE page frame (PageFrame.tsx, frame.css): one 600px column.
+  for (const page of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx']) assert.match(quiet(page), /return <PageFrame label="/, `${page}: the shared frame`)
+  assert.match(quiet('frame.css'), /\.calm-page\.page-frame \{ max-width: 600px; margin: 0 auto; padding: var\(--frame-top\) var\(--frame-side\) var\(--frame-ask-clear\);/)
+  assert.doesNotMatch(css, /\.calm-patients, \.calm-activity \{ max-width/, 'no page keeps its own column')
 })
 
 test('onboarding: "I’m not a physician" explains staff join by invitation and never pushes them into the NPI step', () => {

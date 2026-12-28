@@ -297,6 +297,9 @@ export type ReferralSummary = {
   updated_at?: string | null
   /** The same possible-duplicate suggestion the patient record shows (never merged automatically). */
   possible_duplicate?: { strength: 'strong' | 'possible'; count: number; reasons: string[]; with: string[] } | null
+  /** Urgent ONLY by the physician's confirmed rule or the referring office's mark, and who said so --
+   * the same as Home's items (backend/pilot/urgency.py), so Patients sorts and labels the same way. */
+  urgent?: boolean; urgent_source?: UrgentSource | null
 }
 export type ReferralPhase = { key: string; owner: 'you' | 'staff' | 'physician' | 'office' | 'none'; label: string; needs_you: boolean }
 export type NewReferral = {

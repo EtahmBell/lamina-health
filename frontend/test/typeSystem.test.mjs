@@ -13,7 +13,9 @@ const WORDMARKS = ['.calm-wordmark', '.claim-shell .brand .wordmark']
 /** Home, quieter (boards 44-45): the ONE uppercase label in the pilot, "NEEDS YOU · n" -- home.css only. */
 const HOME_LABEL = '.home-quiet .home-label'
 /** Home's own type scale, scoped to `.home-quiet` in home.css (the five global styles are unchanged). */
-const HOME_SIZES = /^var\(--home-(greeting|narrative|name|more|button|reason|note|small|label)-size\)$/
+const HOME_SIZES = /^var\(--home-(narrative|name|more|button|reason|note|small|label)-size\)$/
+/** The one page frame (Home, Patients, Activity: board 45 at the canvas's ~87%), scoped tokens in frame.css only. */
+const FRAME_SIZES = /^var\(--frame-(wordmark|nav|avatar|title|sub|ask|name|detail)-size\)$/
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 /** Every declaration of `prop` in a stylesheet, with the selector it belongs to. */
@@ -47,6 +49,7 @@ test('every pilot stylesheet uses only the five sizes, the two families and the 
     const css = read(`../src/quiet/${name}`)
     for (const { selector, value } of declarations(css, 'font-size')) {
       if (name === 'home.css' && HOME_SIZES.test(value)) continue
+      if (name === 'frame.css' && FRAME_SIZES.test(value)) continue
       assert.match(value, /^(var\(--type-(title|heading|reading|interface|small)-size\)|inherit)$/, `${name} ${selector}: font-size ${value}`)
     }
     for (const { selector, value } of declarations(css, 'font-family')) {
@@ -83,6 +86,10 @@ test('no uppercase, no letter-spacing and no italics anywhere in the pilot (the 
     [`home.css ${HOME_LABEL}`], 'the only uppercase text in the pilot is Home’s "NEEDS YOU" label')
   // Home's sizes are tokens scoped to .home-quiet, defined only in home.css; tokens.css is untouched.
   for (const name of sheets.filter((sheet) => sheet !== 'home.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--home-[a-z]+-size/, name)
+  for (const name of sheets.filter((sheet) => sheet !== 'frame.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--frame-[a-z]+-size/, name)
+  const frame = strip(read('../src/quiet/frame.css'))
+  assert.deepEqual([...frame.matchAll(/--frame-([a-z]+)-size:\s*([^;]+);/g)].map((match) => `${match[1]} ${match[2].trim()}`),
+    ['wordmark 17px', 'nav 13px', 'avatar 12px', 'title 36px', 'sub 12.5px', 'ask 14px', 'name 15px', 'detail 12.5px', 'title 30px'], 'the frame’s sizes (the title is 30 on phones)')
   // The floor resets the shared stylesheet's uppercase labels, letter-spacing and italics on every pilot surface.
   const floor = strip(read('../src/quiet/type.css'))
   assert.match(floor, /:where\(\.quiet, \.calm-backdrop, \.claim-shell\) :where\(\*\) \{[^}]*letter-spacing: normal; text-transform: none; font-style: normal;/)

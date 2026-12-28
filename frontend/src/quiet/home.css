@@ -3,20 +3,20 @@
  * Needs-you list only. Measurements follow the boards.
  *
  * Home's own type scale is scoped to `.home-quiet` (the global five styles in tokens.css are not
- * changed): a larger serif greeting and narrative, and sans rows. The "NEEDS YOU · n" label is the one
+ * changed): a serif narrative and sans rows, at board 45's size as the canvas renders it (about 87%).
+ * The column, the greeting (the page title) and the ask bar are the shared page frame (frame.css). The "NEEDS YOU · n" label is the one
  * deliberate uppercase label in the pilot (frontend/test/typeSystem.test.mjs allows exactly it).
  * Loaded only by a pilot build (quiet/styles.ts); the classic demo bundle never sees it.
  * ====================================================================================== */
 .home-quiet {
-  --home-greeting-size: 42px;  --home-greeting-line: 1.15;
-  --home-narrative-size: 22px; --home-narrative-line: 1.5;
-  --home-name-size: 16.5px;    --home-name-line: 1.35;
-  --home-more-size: 14.5px;    --home-more-line: 1.4;   /* Show next, the empty state */
-  --home-button-size: 14px;    --home-button-line: 1.4; /* buttons, "While you were away" */
-  --home-reason-size: 13.5px;  --home-reason-line: 1.45;
-  --home-note-size: 13px;      --home-note-line: 1.45;  /* the Undo line, Show fewer */
-  --home-small-size: 12.5px;   --home-small-line: 1.45; /* "Most urgent first", the footnote, the tooltip */
-  --home-label-size: 12px;     --home-label-line: 1.4;
+  --home-narrative-size: 19px; --home-narrative-line: 1.5;
+  --home-name-size: 15px;      --home-name-line: 1.35;
+  --home-more-size: 13.5px;    --home-more-line: 1.4;   /* Show next, the empty state */
+  --home-button-size: 12.5px;  --home-button-line: 1.4; /* the row buttons */
+  --home-reason-size: 12.5px;  --home-reason-line: 1.45; /* the reason line, the pill, "Also waiting" */
+  --home-note-size: 13px;      --home-note-line: 1.45;  /* "While you were away", the Undo line, Show fewer */
+  --home-small-size: 11.5px;   --home-small-line: 1.45; /* "Most urgent first", the footnote, the tooltip */
+  --home-label-size: 11px;     --home-label-line: 1.4;  /* "NEEDS YOU · n", the Urgent tag */
 
   --home-ink: #1c2430;
   --home-grey: #5a6270;
@@ -32,35 +32,28 @@
   --home-watch: #eef1f4;
   --home-copper-ink: #8a4630;
   --home-copper-ground: #f6ebdd;
-
-  max-width: 680px; padding: 64px 32px 48px; box-sizing: content-box; margin: 0 auto;
-}
-@media (max-width: 640px) {
-  .home-quiet { --home-greeting-size: 34px; --home-narrative-size: 19px; padding: 32px 20px 40px; }
 }
 
 /* ---------------------------------------------------------------- the top of the page */
-.home-quiet .home-greeting { font-family: var(--type-serif); font-size: var(--home-greeting-size); font-weight: var(--type-regular);
-  line-height: var(--home-greeting-line); margin: 0; color: var(--home-ink); }
 .home-watch { font-family: var(--type-sans); font-size: var(--home-reason-size); font-weight: var(--type-regular); line-height: var(--home-reason-line);
-  display: inline-flex; align-items: center; gap: 10px; margin: 14px 0 0; border-radius: 999px; background: var(--home-watch); padding: 6px 14px 6px 10px; color: var(--home-watch-ink); }
-.home-watch-dot { position: relative; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--home-slate); animation: homeWatch 2.4s ease-out infinite; }
+  display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; border-radius: 999px; background: var(--home-watch); padding: 5px 12px 5px 9px; color: var(--home-watch-ink); }
+.home-watch-dot { position: relative; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--home-slate); animation: homeWatch 2.4s ease-out infinite; }
 @keyframes homeWatch {
   0% { box-shadow: 0 0 0 0 rgba(52, 71, 91, .35); }
-  70% { box-shadow: 0 0 0 7px rgba(52, 71, 91, 0); }
+  70% { box-shadow: 0 0 0 6px rgba(52, 71, 91, 0); }
   100% { box-shadow: 0 0 0 0 rgba(52, 71, 91, 0); }
 }
 .home-quiet .home-narrative { font-family: var(--type-serif); font-size: var(--home-narrative-size); font-weight: var(--type-regular);
   line-height: var(--home-narrative-line); margin: 28px 0 0; color: var(--home-ink); }
 .home-tail { color: var(--home-quiet-grey); }
-.home-chip { border-radius: 4px; background: var(--home-chip); padding: 0 5px; color: var(--home-ink) !important; text-decoration: none;
+.home-chip { border-radius: 4px; background: var(--home-chip); padding: 0 4px; color: var(--home-ink) !important; text-decoration: none;
   box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .home-chip:hover { background: #dde3e9; }
 .home-chip:focus-visible { outline: 2px solid var(--home-slate); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- Needs you */
-.home-needs { margin-top: 44px; }
-.home-needs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--home-hairline); padding-bottom: 10px; }
+.home-needs { margin-top: 40px; }
+.home-needs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--home-hairline); padding-bottom: 6px; }
 /* The one uppercase label in the pilot (boards 44-45): "NEEDS YOU · 11". */
 .home-quiet .home-label { font-family: var(--type-sans); font-size: var(--home-label-size); font-weight: var(--type-selected); line-height: var(--home-label-line);
   margin: 0; color: var(--home-grey); text-transform: uppercase; letter-spacing: .1em; }
@@ -72,7 +65,7 @@
 
 .home-rows { margin: 0 -12px; padding: 0; list-style: none; }
 /* The row reaches 12px past the column (boards: margin 0 -12px), so the hover ground has room and the text stays aligned. */
-.home-row { position: relative; display: flex; align-items: center; gap: 14px; border-radius: 8px; padding: 16px 12px; cursor: pointer;
+.home-row { position: relative; display: flex; align-items: center; gap: 20px; border-radius: 8px; padding: 14px 12px; cursor: pointer;
   transition: background-color 160ms ease; }
 .home-row::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--home-hairline); }
 .home-row:hover, .home-row:focus-within { background: var(--home-hover); }
@@ -84,19 +77,22 @@
   text-underline-offset: 3px; text-overflow: ellipsis; white-space: nowrap; transition: text-decoration-color 160ms ease; }
 .home-row:hover .home-row-link, .home-row-link:focus-visible { text-decoration-color: var(--home-underline); }
 .home-row-link:focus-visible { outline: 2px solid var(--home-slate); outline-offset: 2px; border-radius: 2px; }
+/* The reason wraps to a second line rather than being cut short; only past two lines is it clamped.
+ * "· waiting 8 days" runs on inline at its end (no gap before it) and never splits from its dot. */
 .home-row-reason { font-family: var(--type-sans); font-size: var(--home-reason-size); font-weight: var(--type-regular); line-height: var(--home-reason-line);
-  display: flex; min-width: 0; color: var(--home-grey); }
-.home-row-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-row-wait { flex: none; white-space: pre; }
-.home-row-actions { display: flex; flex: none; gap: 14px; }
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; min-width: 0; color: var(--home-grey); }
+.home-row-wait { white-space: nowrap; }
+.home-row-actions { display: flex; flex: none; align-items: center; gap: 10px; }
 /* "›" after the buttons, shown on hover or focus. */
-.home-row-chevron { flex: none; width: 12px; font-family: var(--type-sans); font-size: var(--type-heading-size); font-weight: var(--type-regular); line-height: 1;
+.home-row-chevron { flex: none; width: 12px; margin-left: -10px; font-family: var(--type-sans); font-size: var(--type-heading-size); font-weight: var(--type-regular); line-height: 1;
   color: var(--home-quiet-grey); opacity: 0; transform: translateX(-4px); transition: opacity 160ms ease, transform 160ms ease; }
 .home-row:hover .home-row-chevron, .home-row:focus-within .home-row-chevron { opacity: 1; transform: none; }
 
-/* Boxy buttons (radius 8): Later is white with a border; the item's own action is filled slate. */
+/* Light buttons (radius 7): Later is white with a border; the item's own action is filled slate, at least
+ * 80px wide, so Answer / Review / Confirm match and every Later lines up in one column. */
 .home-button { font-family: var(--type-sans); font-size: var(--home-button-size); font-weight: var(--type-regular); line-height: var(--home-button-line);
-  border: 1px solid var(--home-border); border-radius: 8px; background: #ffffff; padding: 8px 16px; color: var(--home-ink); cursor: pointer; }
+  box-sizing: border-box; border: 1px solid var(--home-border); border-radius: 7px; background: #ffffff; padding: 6px 13px; color: var(--home-ink); cursor: pointer; }
+.home-button.primary { min-width: 80px; }
 .home-button:hover { border-color: var(--home-slate); }
 .home-button.primary { border-color: var(--home-slate); background: var(--home-slate); color: #ffffff; font-weight: var(--type-selected); }
 .home-button.primary:hover { border-color: var(--home-slate-hover); background: var(--home-slate-hover); }
@@ -104,7 +100,7 @@
 
 /* "Urgent": a small copper pill; hover or focus shows who marked it, below it on the left. */
 .home-urgent { font-family: var(--type-sans); font-size: var(--home-label-size); font-weight: var(--type-regular); line-height: var(--home-label-line);
-  position: relative; flex: none; border-radius: 999px; background: var(--home-copper-ground); padding: 1px 9px; color: var(--home-copper-ink); cursor: help; }
+  position: relative; flex: none; border-radius: 999px; background: var(--home-copper-ground); padding: 1px 8px; color: var(--home-copper-ink); cursor: help; }
 .home-urgent:focus-visible { outline: 2px solid var(--home-copper-ink); outline-offset: 2px; }
 .home-urgent-tip { font-family: var(--type-sans); font-size: var(--home-small-size); font-weight: var(--type-regular); line-height: var(--home-small-line);
   position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); width: max-content; max-width: 320px; border-radius: 6px; background: var(--home-ink);
@@ -112,7 +108,7 @@
 .home-urgent:hover .home-urgent-tip, .home-urgent:focus .home-urgent-tip { opacity: 1; transform: none; }
 
 .home-more { font-family: var(--type-sans); font-size: var(--home-more-size); font-weight: var(--type-selected); line-height: var(--home-more-line);
-  display: block; width: 100%; margin-top: 16px; border: 1px solid var(--home-border); border-radius: 8px; background: transparent; padding: 12px 16px; color: var(--home-ink); cursor: pointer; }
+  display: block; width: 100%; margin-top: 14px; border: 1px solid var(--home-border); border-radius: 8px; background: transparent; padding: 10px; color: var(--home-ink); cursor: pointer; }
 .home-more:hover { border-color: var(--home-slate); background: #ffffff; }
 .home-text-button { font: inherit; border: 0; background: transparent; padding: 0; color: var(--home-slate); text-decoration: underline; text-decoration-thickness: 1px;
   text-underline-offset: 2px; cursor: pointer; }
@@ -124,8 +120,8 @@
 .home-also { margin: 14px 0 0; }
 
 /* ---------------------------------------------------------------- the bottom of the page */
-.home-away { font-family: var(--type-sans); font-size: var(--home-button-size); font-weight: var(--type-regular); line-height: var(--home-button-line);
-  margin: 36px 0 0; color: var(--home-grey); }
+.home-away { font-family: var(--type-sans); font-size: var(--home-note-size); font-weight: var(--type-regular); line-height: var(--home-note-line);
+  margin: 40px 0 0; color: var(--home-grey); }
 .home-away .quiet-link { color: var(--home-slate) !important; }
 .home-footnote { font-family: var(--type-sans); font-size: var(--home-small-size); font-weight: var(--type-regular); line-height: var(--home-small-line);
   margin: 10px 0 0; color: var(--home-quiet-grey); }
@@ -136,14 +132,11 @@
 .home-later-list li { font-family: var(--type-sans); font-size: var(--home-reason-size); font-weight: var(--type-regular); line-height: var(--home-reason-line);
   display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--home-hairline); padding: 10px 0; color: var(--home-ink); }
 
-/* The ask bar is smaller on Home. */
-.calm-shell:has(.home-quiet) .calm-askbar { max-width: 560px; }
-
 /* ---------------------------------------------------------------- motion */
 @keyframes homeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes homeOut {
   0% { opacity: 1; height: var(--row-h, 72px); }
-  55% { opacity: 0; height: var(--row-h, 72px); padding-top: 16px; padding-bottom: 16px; }
+  55% { opacity: 0; height: var(--row-h, 72px); padding-top: 14px; padding-bottom: 14px; }
   100% { opacity: 0; height: 0; padding-top: 0; padding-bottom: 0; }
 }
 /* Page sections on load (light stagger set inline), rows that appear (Show next, Undo). */
@@ -153,13 +146,11 @@
 .home-row-out::after { opacity: 0; }
 
 @media (max-width: 640px) {
-  .home-row { flex-wrap: wrap; }
+  /* The buttons drop under the text, on the left; the reason uses the full width. */
+  .home-row { flex-wrap: wrap; row-gap: 10px; }
   .home-row-text { flex-basis: 100%; }
-  .home-row-actions { width: 100%; justify-content: flex-end; gap: 8px; }
+  .home-row-actions { width: 100%; justify-content: flex-start; gap: 8px; }
   .home-row-chevron { display: none; }
-  /* The actions take their own line on a phone, so the reason can wrap instead of being cut off. */
-  .home-row-reason { display: block; }
-  .home-row-why { white-space: normal; overflow: visible; }
   .home-urgent-tip { white-space: normal; max-width: 240px; }
 }
 @media (prefers-reduced-motion: reduce) {

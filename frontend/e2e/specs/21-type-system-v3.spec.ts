@@ -16,9 +16,12 @@ type Offence = { where: string; text: string; what: string }
 async function typeOffences(page: Page, label: string): Promise<Offence[]> {
   const found = await page.evaluate(() => {
     const sizes = new Set(['38px', '32px', '22px', '17px', '15px', '13px'])
-    // Home, quieter (boards 44-45): Home's own scale, scoped to .home-quiet (greeting 42/34, rows 16.5 and
-    // 13.5, the boards' 14.5/14/13/12.5 details, the label and Urgent pill 12). Its "NEEDS YOU" label is the one deliberate uppercase.
-    const homeSizes = new Set(['42px', '34px', '19px', '16.5px', '14.5px', '14px', '13.5px', '13px', '12.5px', '12px'])
+    // Home, quieter (boards 44-45, at the canvas's ~87%): Home's own scale, scoped to .home-quiet (narrative 19,
+    // rows 15 and 12.5, Show next 13.5, the away line 13, the label and Urgent tag 11, footnote 11.5). Its "NEEDS YOU" label is the one deliberate uppercase.
+    const homeSizes = new Set(['19px', '15px', '13.5px', '13px', '12.5px', '11.5px', '11px'])
+    // The one page frame (frame.css): the bar (nav 13, avatar 12), the title 36/30, the line under it 12.5,
+    // Patients' and Activity's rows 15 and 12.5, the ask bar's input 14.
+    const frameSizes = new Set(['36px', '30px', '15px', '14px', '13px', '12.5px', '12px'])
     const out: Array<{ where: string; text: string; what: string }> = []
     let checked = 0
     const describe = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${Array.from(node.classList).slice(0, 3).map((c) => `.${c}`).join('')}`
@@ -33,9 +36,10 @@ async function typeOffences(page: Page, label: string): Promise<Offence[]> {
       if (style.visibility === 'hidden' || style.display === 'none') continue
       checked += 1
       const home = node.closest('.home-quiet') !== null
+      const frame = node.closest('.page-frame, .calm-bar, .calm-askbar') !== null
       const label = home && node.closest('.home-label') !== null
       const problems = [
-        !sizes.has(style.fontSize) && !(home && homeSizes.has(style.fontSize)) && `size ${style.fontSize}`,
+        !sizes.has(style.fontSize) && !(home && homeSizes.has(style.fontSize)) && !(frame && frameSizes.has(style.fontSize)) && `size ${style.fontSize}`,
         !/^"?(Newsreader|Inter)/.test(style.fontFamily) && `family ${style.fontFamily.split(',')[0]}`,
         !['400', '500'].includes(style.fontWeight) && `weight ${style.fontWeight}`,
         style.textTransform !== 'none' && !label && `transform ${style.textTransform}`,

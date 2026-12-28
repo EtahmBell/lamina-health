@@ -17,6 +17,9 @@ import { itemKey, waitingItems, type Voice } from './needs.ts'
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
 
+/** "· waiting 3 days" never splits after its dot (and the CSS keeps the whole segment on one line). */
+const NBSP = String.fromCharCode(160)
+
 export const ENTER_MS = 420
 export const LEAVE_MS = 320
 export const UNDO_MS = 8000
@@ -185,13 +188,14 @@ export function NeedsRow({ row, phase = 'stay', delay = 0, height = 0, rowRef, o
   const style = (leaving ? { '--row-h': `${height}px` } : phase === 'enter' && delay ? { animationDelay: `${delay}ms` } : undefined) as CSSProperties | undefined
   return <li ref={rowRef} className={`home-row ${phase === 'enter' ? 'home-row-in' : ''} ${leaving ? 'home-row-out' : ''}`.replace(/\s+/g, ' ').trim()}
     style={style} aria-hidden={leaving || undefined} inert={leaving || undefined} data-key={row.key}
+    aria-label={`${row.name}: ${row.status}${row.wait ? `, ${row.wait}` : ''}`}
     onClick={leaving ? undefined : () => onOpen(row)}>
     <div className="home-row-text">
       <span className="home-row-name">
         <a className="home-row-link" href={href} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpen(row) }}>{row.name}</a>
         {row.urgent && row.urgentSource && <UrgentTag source={row.urgentSource} />}
       </span>
-      <span className="home-row-reason"><span className="home-row-why">{row.reason}</span>{row.wait && <span className="home-row-wait"> · {row.wait}</span>}</span>
+      <span className="home-row-reason"><span className="home-row-why">{row.reason}</span>{row.wait && <>{' '}<span className="home-row-wait">{`· ${row.wait}`.replace(' ', NBSP)}</span></>}</span>
     </div>
     <div className="home-row-actions">
       {onLater && <button type="button" className="home-button" onClick={stop(() => onLater(row))} aria-label={`Later: ${row.name}`}>Later</button>}

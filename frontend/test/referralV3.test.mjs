@@ -148,6 +148,6 @@ test('Activity: earlier rows ten at a time, "Show 10 more" and "Show all N"; nev
 test('Activity: no footnote paragraph or footer links; the footnote is behind the "?" beside the title', () => {
   const page = quiet('ActivityPage.tsx')
   assert.doesNotMatch(page, /calm-footer|calm-footer-links|Test your agent|What it’s allowed to do/)
-  assert.match(page, /<div className="calm-title-row"><h1 className="calm-h1">Activity<\/h1><HelpTip text=\{ACTIVITY_HELP\} \/><\/div>/)
+  assert.match(page, /<PageFrame label="Activity" className="calm-activity" title="Activity" headClass="calm-title-row" aside=\{<HelpTip text=\{ACTIVITY_HELP\} \/>\}/)
   assert.match(page, /a draft is “Prepared · not sent” until someone sends it, and a reply is “Received” until someone checks it\. Bookings and orders live in your own systems\./)
 })

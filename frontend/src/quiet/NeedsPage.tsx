@@ -30,10 +30,10 @@ export function NeedsPage({ status, navigate }: { status: PilotStatus; navigate:
     if (row.category === 'fit') { needs.loadReferrals(); setModal([row.item]) } else navigate(row.item.path)
   }
 
-  return <div className="calm-page home-quiet">
-    <main className="home-main" aria-label="Needs you">
+  return <div className="calm-page page-frame home-quiet">
+    <main className="page-frame-main" aria-label="Needs you">
       <p className="home-back"><QuietLink to={pilotPaths.home} navigate={navigate}>Home</QuietLink></p>
-      <h1 className="home-greeting">Needs you</h1>
+      <h1 className="page-frame-title home-greeting">Needs you</h1>
       <section className="home-needs" aria-labelledby="needs-all-label">
         <div className="home-needs-head">
           <h2 id="needs-all-label" className="home-label">Needs you{home ? ` · ${sorted.length}` : ''}</h2>
