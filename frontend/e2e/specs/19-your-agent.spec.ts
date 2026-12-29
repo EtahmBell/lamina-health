@@ -71,6 +71,8 @@ test('Rules: Edit makes a new version (audited, new triage only); the past recom
   const card = physician.getByRole('region', { name: 'Thyroid nodule' })
   await expect(card.getByRole('button', { name: /Thyroid nodule/ })).toHaveAttribute('aria-expanded', 'true')
   for (const section of ['Sees', 'Needs before review', 'Urgent if', 'Always comes to you', 'Preferences']) await expect(card.getByRole('heading', { name: section, exact: true })).toBeVisible()
+  // Only the group asked for is open; every other group starts collapsed.
+  await expect(physician.locator('.agent-group-head button[aria-expanded="true"]')).toHaveCount(1)
   await card.getByRole('button', { name: 'Edit: stridor' }).click()
   const edit = physician.getByRole('dialog', { name: 'Edit rule' })
   await expect(edit).toContainText('Thyroid nodule · Urgent if')
@@ -103,13 +105,22 @@ test('Rules: Edit makes a new version (audited, new triage only); the past recom
 test('Capabilities: Off / Shadow / On per capability; On stays locked until earned; Details in plain words, no tables', async ({ as }) => {
   const physician = await as('physician')
   await physician.goto('/me/agent?tab=capabilities')
-  await expect(physician.getByText(/^Off: does nothing\. Shadow: works quietly so you can compare\./)).toBeVisible()
+  await expect(physician.getByText('Off does nothing · Shadow works quietly so you can compare · On is earned per referral type.')).toBeVisible()
+  await physician.getByRole('button', { name: 'About Off, Shadow and On' }).click()
+  await expect(physician.getByRole('tooltip', { name: /^Off: does nothing\./ })).toContainText('On: does the work for real, for a person to check.')
+  await physician.keyboard.press('Escape')
   await expect(physician.locator('table')).toHaveCount(0)
   const triage = physician.getByRole('region', { name: 'Suggest a triage for each referral' })
   const triageModes = triage.getByRole('group', { name: /: mode$/ })
   await expect(triageModes.getByRole('button', { name: 'Shadow' })).toHaveAttribute('aria-pressed', 'true')
   await expect(triageModes.getByRole('button', { name: 'On' })).toBeDisabled()
-  await expect(triage).toContainText('On isn’t available in the pilot yet')
+  // The locked On's reason: on hover, focus or tap, not a permanent line.
+  const why = triage.getByRole('tooltip')
+  await expect(why).toHaveText('Not available in the pilot yet: triage always stays a suggestion.')
+  await expect(why).toHaveCSS('opacity', '0')
+  await triageModes.getByRole('button', { name: 'On' }).focus()
+  await expect(why).toHaveCSS('opacity', '1')
+  await expect(triageModes.getByRole('button', { name: 'Shadow' })).toHaveAttribute('aria-pressed', 'true')
   await triage.getByRole('button', { name: /^Details/ }).click()
   const details = physician.getByRole('dialog', { name: 'Suggest a triage for each referral' })
   await expect(details).toContainText('Your agent will')
@@ -159,60 +170,38 @@ test('Public agent: what it shares on the left, the office chat on the right; it
   expect(seed.public_slug).toBeTruthy()
 })
 
-test('Overview: the dots, summary and "See where" share one row; "Referrals you take" sits right under the rest, first load and revisit; the hint focuses the ask bar', async ({ as }) => {
+test('Overview (quiet style): one match line and "See where"; Labels and rows; a row opens its group on Rules; no teaching hint', async ({ as }) => {
   const physician = await as('physician')
   await physician.setViewportSize({ width: 1440, height: 900 })
   await physician.goto('/me/agent')
+  await expect(physician.locator('main h1')).toHaveText('Your agent')
+  await expect(physician.locator('.agent-mode')).toContainText(/^Shadow mode · /)
   const heading = physician.getByRole('heading', { name: 'Referrals you take' })
   await expect(heading).toBeVisible()
-  // The dots row appears once there are decisions to compare (it depends on what earlier specs did).
-  const hasRow = async () => (await physician.locator('.agent-learning-row').count()) > 0
-  const check = async () => {
-    const row = physician.locator('.agent-learning-row')
-    if (await hasRow()) await checkRow(row)
-    await checkGap()
-  }
-  const checkRow = async (row: ReturnType<typeof physician.locator>) => {
-    const parts = [row.locator('.agent-dots'), row.locator('.agent-learning-summary'), row.getByRole('button', { name: 'See where' })]
-    const boxes = await Promise.all(parts.map(async (part) => { await expect(part).toBeVisible(); return (await part.boundingBox())! }))
-    const middle = (box: { y: number; height: number }) => box.y + box.height / 2
-    for (const box of boxes.slice(1)) expect(Math.abs(middle(box) - middle(boxes[0])), 'one row, centred').toBeLessThan(12)
-    expect(boxes[1].x).toBeGreaterThan(boxes[0].x + boxes[0].width - 1)
-    expect(boxes[2].x).toBeGreaterThan(boxes[1].x + boxes[1].width - 1)
-  }
-  const checkGap = async () => {
-    // No gap: measured in one go (sections load at different moments), polled until the layout settles.
-    const gaps = () => physician.evaluate(() => {
-      const box = (selector: string) => { const all = document.querySelectorAll(selector); return all.length ? all[all.length - 1].getBoundingClientRect() : undefined }
-      const head = box('.agent-types-head'), list = box('.agent-v2-rows'), above = box('.agent-waiting, .agent-hint')
-      if (!head || !list || !above) return null
-      return { head: Math.round(head.height), under: Math.round(list.top - head.bottom), before: Math.round(head.top - above.bottom) }
-    })
-    const settled = async () => {
-      const g = await gaps()
-      return g && g.head < 48 && g.under < 24 && g.before < 80 ? 'ok' : JSON.stringify(g)
-    }
-    await expect.poll(settled, { message: 'heading one line, list right under it, no empty band before it' }).toBe('ok')
-    // With the heading in view, its first row is in view too (no band between them). How far down the page
-    // the section starts depends on what earlier specs left waiting and on the v3 Reading size.
-    await physician.locator('.agent-types-head').last().evaluate((node) => node.scrollIntoView({ block: 'start' }))
-    await expect(physician.locator('.agent-v2-rows > li').first()).toBeInViewport({ ratio: 0.5 })
-  }
-  await check()
-  // A revisit (another tab and back) lays out the same.
-  await physician.getByRole('navigation', { name: 'Your agent' }).getByRole('link', { name: 'Rules' }).click()
+  await expect(heading).toHaveCSS('text-transform', 'uppercase')
+  // No dot strip and no teaching hint on the page; the ask bar says it.
+  await expect(physician.locator('main .agent-dots, .agent-hint')).toHaveCount(0)
+  await expect(physician.getByRole('form', { name: 'Ask Lamina' }).getByRole('textbox')).toHaveAttribute('placeholder', 'Teach your agent a rule, or ask about it…')
+  // The rows sit right under their Label (the hairline's 6px), at most five, then "Show next".
+  const rows = physician.locator('.agent-type-rows > li')
+  await expect(rows.first()).toBeVisible()
+  expect(await rows.count()).toBeLessThanOrEqual(5)
+  const gap = await physician.evaluate(() => Math.round(document.querySelector('.agent-type-rows')!.getBoundingClientRect().top - document.querySelector('.agent-types-head')!.getBoundingClientRect().bottom))
+  expect(gap).toBeLessThanOrEqual(1)
+  // A row opens that group on Rules, and only that group.
+  const name = (await rows.first().locator('.qs-row-title').innerText()).trim()
+  await rows.first().locator('a').click()
+  await expect(physician).toHaveURL(/\/me\/rules\?type=/)
+  await expect(physician.getByRole('region', { name }).getByRole('button', { name: new RegExp(name) })).toHaveAttribute('aria-expanded', 'true')
+  await expect(physician.locator('.agent-group-head button[aria-expanded="true"]')).toHaveCount(1)
+  // Rules without a type: every group collapsed.
+  await physician.goto('/me/rules')
   await expect(physician.getByRole('searchbox', { name: 'Search rules' })).toBeVisible()
-  await physician.getByRole('navigation', { name: 'Your agent' }).getByRole('link', { name: 'Overview' }).click()
-  await expect(heading).toBeVisible()
-  await check()
-  // The teaching hint: one quiet line above "Waiting for you"; it focuses the ask bar (nothing is sent).
-  const hint = physician.getByRole('button', { name: 'You can teach your agent a rule any time: just write it in the box below.' })
-  await expect(hint).toBeVisible()
-  await hint.click()
-  await expect(physician.getByRole('textbox', { name: 'Ask Lamina' })).toBeFocused()
-  // Staff see the suggest line instead.
+  await expect(physician.locator('.agent-group-head button').first()).toBeVisible()
+  await expect(physician.locator('.agent-group-head button[aria-expanded="true"]')).toHaveCount(0)
+  // Staff: the physician's agent, and a suggestion in the bar instead of teaching.
   const staff = await as('staff')
   await staff.goto('/me/agent')
-  await expect(staff.getByRole('button', { name: /^Suggest a change to .+’s agent in the box below\.$/ })).toBeVisible()
+  await expect(staff.getByText('+ Suggest a rule to', { exact: false })).toBeVisible()
   await expect(staff.getByText('You can teach your agent a rule any time', { exact: false })).toHaveCount(0)
 })

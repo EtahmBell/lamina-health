@@ -131,7 +131,7 @@ test('Home: a patient’s name opens their referral page (boards 44-45: the row,
 
 // ------------------------------------------------------------------ Activity
 
-test('Activity: earlier rows ten at a time, "Show 10 more" and "Show all N"; never all at once by default', () => {
+test('Activity: every list ten at a time, then "Show next 10"; never all at once by default', () => {
   const rows = Array.from({ length: 84 }, (_, index) => index)
   assert.equal(EARLIER_PAGE, 10)
   assert.deepEqual(earlierPage(rows, EARLIER_PAGE), { rows: rows.slice(0, 10), more: 10, total: 84 })
@@ -139,10 +139,13 @@ test('Activity: earlier rows ten at a time, "Show 10 more" and "Show all N"; nev
   assert.deepEqual(earlierPage(rows, 84).more, 0)
   assert.deepEqual(earlierPage(rows.slice(0, 7), EARLIER_PAGE), { rows: rows.slice(0, 7), more: 0, total: 7 })
   const page = quiet('ActivityPage.tsx')
-  assert.match(page, /const \[shown, setShown\] = useState\(EARLIER_PAGE\)/, 'ten by default')
-  assert.match(page, />Show \{page\.more\} more<\/button>/)
-  assert.match(page, />Show all \{page\.total\}<\/button>/)
-  assert.match(page, /<span className="calm-count-note">\{earlier\.length\} \{earlier\.length === 1 \? 'action' : 'actions'\}<\/span>/)
+  assert.match(page, /const \[shown, setShown\] = useState\(ACTIVITY_PAGE\)/, 'ten by default')
+  assert.match(page, /const \[todayShown, setTodayShown\] = useState\(ACTIVITY_PAGE\)/, 'today too')
+  assert.match(page, />Show next \{page\.more\}<\/button>/)
+  assert.match(page, />Show next \{today\.more\}<\/button>/)
+  assert.doesNotMatch(page, /Show all/)
+  // "EARLIER THIS WEEK · 40": a Label with the count.
+  assert.match(page, /<h2 id="activity-earlier" className="qs-label">\{weekOnly \? 'Earlier this week' : 'Earlier'\} · <span className="activity-count">\{earlier\.length\}<\/span><\/h2>/)
 })
 
 test('Activity: no footnote paragraph or footer links; the footnote is behind the "?" beside the title', () => {

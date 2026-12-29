@@ -51,5 +51,5 @@ test('setup A–E, confirm the representation, enter shadow mode', async ({ as }
   await expect(doctor.locator('.pilot-setup-done')).toContainText('Shadow mode')
 
   await doctor.goto('/me/agent')
-  await expect(doctor.locator('.agent-v2-mode')).toContainText(/Shadow mode: it recommends/)  // ux-agent: the one mode line
+  await expect(doctor.locator('.agent-mode')).toContainText(/^Shadow mode · you decide/)  // the quiet style: the mode pill
 })

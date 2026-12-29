@@ -121,3 +121,38 @@ export function differenceText(dimension: string, agentSaid: string | null, phys
   }
   return `Your agent suggested ${word(agentSaid)}. You chose ${word(physicianDid)}.`
 }
+
+/* ---------------------------------------------------------------- the quiet style (docs/QUIET_STYLE.md) */
+
+/** Overview's one Body line: "Matched your decisions on 9 of the last 14 referrals. Most differences: diabetes management visit type." */
+export function matchLine(view: DifferencesLike, groups: GroupLike[]): string {
+  if (view.decided === 0) return 'Nothing to compare yet: it starts once you accept, redirect or decline referrals under your current rules.'
+  const head = `Matched your decisions on ${view.matched} of the last ${view.decided} ${view.decided === 1 ? 'referral' : 'referrals'}.`
+  const top = groups[0]
+  if (view.differed === 0 || !top) return head
+  return `${head} ${groups.length > 1 ? 'Most differences' : 'Differences'}: ${lowerType(top.referral_type)} ${DIMENSION_SHORT[top.dimension] ?? top.dimension}.`
+}
+
+const timesWord = (value: number) => (value === 1 ? 'once' : value === 2 ? 'twice' : `${value} times`)
+
+/**
+ * A question from the agent as a one-line row title and a Small reason under it:
+ * "You’ve changed diabetes management referrals to eConsult 2 times. Should I treat eConsult as your default for this type?"
+ * -> { title: "Default visit type for diabetes management?", reason: "You’ve changed these to eConsult twice" }.
+ * Display only; the full question opens in the pop-up.
+ */
+export function shortQuestion(text: string): { title: string; reason: string } {
+  const clean = text.trim()
+  let match = clean.match(/^You[’']ve changed (.+?) referrals to (.+?) (\d+) times?\. Should I treat .+ as your default for this type\?$/)
+  if (match) return { title: `Default visit type for ${lowerType(match[1])}?`, reason: `You’ve changed these to ${match[2]} ${timesWord(Number(match[3]))}` }
+  match = clean.match(/^You accepted (\d+) (.+?) referrals without [“"](.+?)[”"]\. Should it be optional/)
+  if (match) return { title: `Make ${lowerType(match[3])} optional for ${lowerType(match[2])}?`, reason: `You accepted ${match[1]} without it` }
+  match = clean.match(/^You[’']ve asked for [“"](.+?)[”"] on (\d+) (.+?) referrals\. Should I treat it as required before review\?$/)
+  if (match) return { title: `Require ${lowerType(match[1])} for ${lowerType(match[3])}?`, reason: `You’ve asked for it ${timesWord(Number(match[2]))}` }
+  const at = clean.lastIndexOf('. ', clean.length - 2)
+  if (at > 0 && clean.endsWith('?')) return { title: clean.slice(at + 2), reason: clean.slice(0, at + 1).replace(/\.$/, '') }
+  return { title: clean, reason: 'A question from your agent' }
+}
+
+/** "Front desk" -> "front desk" inside a sentence (a role label); a person's name keeps its capital. */
+export const inSentence = (label: string) => (/^[A-Z][a-z]+ [a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label)

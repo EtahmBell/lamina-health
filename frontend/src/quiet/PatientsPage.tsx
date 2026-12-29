@@ -7,16 +7,16 @@ import { useOnPilotDataChange } from '../pilotSync.ts'
 import { useAskScope } from './AskLamina.tsx'
 import { byUrgency, PAGE_ROWS, patientRows, patientsOrderLabel, recentlyViewed, tabOf, tabRows, type PatientRow, type PatientTab } from './patients.ts'
 import { PageFrame } from './PageFrame.tsx'
-import { initialsOf, QuietLink, SectionState } from './parts.tsx'
+import { QuietLink, SectionState } from './parts.tsx'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
 
 /**
- * Patients (calm pass, mockup 5): a plain search field that filters as you type (questions go
- * through the ask bar, not here), tabs with counts -- Your move, Waiting on others, Closed -- and
- * roomy rows: initials, a serif name and age, one line of detail, the status words on the right.
- * About ten rows, then "Show more".
+ * Patients, in the quiet style (docs/QUIET_STYLE.md): a plain search field that filters as you type
+ * (questions go through the ask bar, not here), tabs with counts -- Your move, Waiting on others, Closed --
+ * and Home's hairline rows: the name (sans, with the age in Small), one Small line of detail, the status
+ * words on the right. No card, no initials. About ten rows, then "Show more".
  */
 export function PatientsPage({ status, navigate, params }: { status: PilotStatus; navigate: Navigate; params: URLSearchParams }) {
   const physician = status.role === 'physician'
@@ -71,7 +71,7 @@ export function PatientsPage({ status, navigate, params }: { status: PilotStatus
 
   return <PageFrame label="Patients" className="calm-patients" title="Patients"
     sub={<p className="calm-sub page-frame-sub">{!items && !error ? 'Opening your patients…' : `${inMotion} in motion · ${closedTotal} closed · charts stay in your EHR`}</p>}>
-      <div className="calm-search">
+      <div className="qs-search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
         <label htmlFor={findId} className="sr-only">Find a patient</label>
         <input id={findId} ref={find} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a patient by name or problem" autoComplete="off"
@@ -81,20 +81,20 @@ export function PatientsPage({ status, navigate, params }: { status: PilotStatus
       {searching && !query && recent.length > 0 && <p id={`${findId}-recent`} className="calm-recent-viewed">Recently viewed:{' '}
         {recent.map((row, index) => <span key={row.key}>{index > 0 && ', '}<a href={pilotPaths.referral(row.lead.id)} onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(row.lead.id)) }}>{row.lead.patient_name}</a></span>)}</p>}
-      <div className="calm-tabs-local" role="tablist" aria-label="Filter patients">
+      <div className="qs-tabs" role="tablist" aria-label="Filter patients">
         {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`tab-${key}`} aria-selected={tab === key && !needle} aria-controls="patients-panel"
-          className={tab === key && !needle ? 'on' : ''} onClick={() => { setTab(key); setQuery('') }}>{label} · {items ? counts[key] : '…'}</button>)}
+          className="qs-tab" onClick={() => { setTab(key); setQuery('') }}>{label} · {items ? counts[key] : '…'}</button>)}
       </div>
       <section id="patients-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        <p className="calm-hint">{needle ? 'Matches in every tab.' : hint}</p>
+        <p className="qs-small patients-hint">{needle ? 'Matches in every tab.' : hint}</p>
         <SectionState loading={!items && !error && 'Opening patients…'} error={error} onRetry={load}
           empty={items !== null && shown.length === 0 && (items.length === 0
             ? 'No patients yet. They appear as referrals arrive; enter the first one your practice receives and Lamina will triage it against your rules.'
             : needle ? `No patient matches “${query}”.`
             : tab === 'mine' ? 'Nothing is your move right now.' : tab === 'others' ? 'Nobody is waiting on anyone else right now.' : 'No closed referrals in the last two weeks.')} />
-        {visible.length > 0 && <div className="calm-list">{visible.map((row) => <PatientLine key={row.key} row={row} navigate={navigate} />)}</div>}
-        {hidden > 0 && <button type="button" className="calm-text-button calm-more" onClick={() => setLimit((n) => n + PAGE_ROWS)}>Show {Math.min(hidden, PAGE_ROWS)} more</button>}
-        {tab === 'closed' && hidden <= 0 && older > 0 && !olderShown && <button type="button" className="calm-text-button calm-more" onClick={() => setOlderShown(true)}>Show {older} older closed {older === 1 ? 'referral' : 'referrals'}</button>}
+        {visible.length > 0 && <ul className="qs-rows patients-list">{visible.map((row) => <li key={row.key}><PatientLine row={row} navigate={navigate} /></li>)}</ul>}
+        {hidden > 0 && <button type="button" className="qs-more" onClick={() => setLimit((n) => n + PAGE_ROWS)}>Show {Math.min(hidden, PAGE_ROWS)} more</button>}
+        {tab === 'closed' && hidden <= 0 && older > 0 && !olderShown && <button type="button" className="qs-more" onClick={() => setOlderShown(true)}>Show {older} older closed {older === 1 ? 'referral' : 'referrals'}</button>}
       </section>
       <p className="calm-new"><QuietLink to={pilotPaths.newReferral} navigate={navigate}>+ New referral</QuietLink></p>
   </PageFrame>
@@ -114,15 +114,11 @@ function PatientLine({ row, navigate }: { row: PatientRow; navigate: Navigate })
   const shownStatus = status.replace(/\bDr\. (?:[A-Z][\w'’-]* )+([A-Z][\w'’-]*)/g, 'Dr. $1').split(' · ').map((part) => part.replace(/ /g, ' ')).join(' · ')
   const detail = [lead.referral_type, lead.reason, row.others > 0 ? `${row.others + 1} referrals` : '']
     .filter(Boolean).join(' · ')
-  return <a className="calm-patient" href={pilotPaths.referral(lead.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(lead.id)) }}>
-    <span className="calm-initials" aria-hidden="true">{initialsOf(lead.patient_name)}</span>
-    <span className="calm-patient-main">
-      <span className="calm-patient-line">
-        <span className="calm-patient-name">{lead.patient_name}</span>
-        {lead.patient_age != null && <span className="calm-patient-age">{lead.patient_age}</span>}
-      </span>
-      <span className="calm-patient-detail" title={detail}>{duplicate && <DuplicateTag reasons={duplicate.reasons} />}{detail}</span>
+  return <a className="qs-row patients-row" href={pilotPaths.referral(lead.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(lead.id)) }}>
+    <span className="qs-row-text">
+      <span className="qs-row-title patients-name">{lead.patient_name}{lead.patient_age != null && <span className="qs-small patients-age">{lead.patient_age}</span>}</span>
+      <span className="qs-row-sub patients-detail" title={detail}>{duplicate && <DuplicateTag reasons={duplicate.reasons} />}{detail}</span>
     </span>
-    <span className={`calm-patient-status ${lead.phase?.needs_you ? 'mine' : ''}`} title={status}>{duplicate && <DuplicateTag reasons={duplicate.reasons} phone />}{shownStatus}</span>
+    <span className={`qs-row-meta patients-status ${lead.phase?.needs_you ? 'mine' : ''}`} title={status}>{duplicate && <DuplicateTag reasons={duplicate.reasons} phone />}{shownStatus}</span>
   </a>
 }

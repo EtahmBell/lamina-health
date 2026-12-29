@@ -26,7 +26,7 @@ test('the review compares recommendations with the physician’s decisions, with
   await expect((await seeAll(physician)).getByText('Your agent’s readiness review is available')).toBeVisible()
   await physician.goto(CAPABILITIES)
   const triage = physician.getByRole('region', { name: 'Suggest a triage for each referral' })
-  await expect(triage).toContainText(/Matched you completely on \d+ of \d+ decisions/)
+  await expect(triage).toContainText(/Matched you on \d+ of \d+/)
   await expect(physician.locator('.agent-caps-status')).toContainText(/In shadow since .* referrals decided/)
   await triage.getByRole('button', { name: /^Details/ }).click()
   const details = physician.getByRole('dialog', { name: 'Suggest a triage for each referral' })
@@ -42,10 +42,10 @@ test('the review compares recommendations with the physician’s decisions, with
   await expect(details).toContainText('“Possible fit” referrals you declined or redirected aren’t counted.')
   await expect(details).not.toContainText(/closer look/i)
   await physician.keyboard.press('Escape')
-  // Overview: one sentence, the dot row (labelled), one summary line.
+  // Overview: one Body line on how it's matching (the dot strip is inside "See where").
   await physician.goto('/me/agent')
-  await expect(physician.locator('.agent-learning-sentence')).toHaveText(/^(Your agent is matching you on most referrals\.|Your agent is still learning\.|Not enough decisions yet\.)$/)
-  await expect(physician.locator('.agent-learning-summary')).toBeVisible()
+  await expect(physician.locator('.agent-match')).toHaveText(/^(Matched your decisions on \d+ of the last \d+ referrals?\.|Nothing to compare yet)/)
+  await expect(physician.locator('.agent-dots')).toHaveCount(0)
   expect(seed.history.length).toBeGreaterThanOrEqual(10)
 })
 
@@ -94,9 +94,9 @@ test('turning drafting on: confirmation, agent draft in the staff queue, staff r
   await staff.getByRole('dialog', { name: `Ready for ${shortDoctor(doctor)}` }).getByRole('button', { name: 'Cancel' }).click()
   // Staff see what is on, read-only (no switch).
   await staff.goto(CAPABILITIES)
-  await expect(staff.getByText(`Only ${shortDoctor(doctor)} can change these.`)).toBeVisible()
+  await expect(staff.locator('.agent-caps-status')).toContainText(`only ${shortDoctor(doctor)} can change these`)
   const staffDrafting = staff.getByRole('region', { name: DRAFTING })
-  await expect(staffDrafting.locator('.agent-switch-state')).toHaveText('On')
+  await expect(staffDrafting.locator('.agent-cap-state')).toHaveText('On')
   await expect(staff.getByRole('group', { name: /: mode$/ })).toHaveCount(0)
   await staffDrafting.getByRole('button', { name: /^Details/ }).click()
   await expect(staff.getByRole('dialog', { name: DRAFTING })).toContainText(`Last changed by ${doctor}`)

@@ -70,7 +70,7 @@
 .calm-followup:focus-within { border-color: var(--q-slate); }
 .calm-panel-intro { font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line); margin: 0; color: var(--q-body); }
 .calm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.calm-chip { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); min-height: 36px; border: 1px solid var(--q-border-strong); border-radius: 999px; background: var(--q-surface); padding: 7px 13px; color: var(--q-slate); text-align: left; cursor: pointer; }
+.calm-chip { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); min-height: 36px; border: 1px solid var(--q-border-strong); border-radius: 7px; background: var(--q-surface); padding: 7px 13px; color: var(--q-slate); text-align: left; cursor: pointer; }
 .calm-chip:hover { border-color: var(--q-slate); }
 .calm-recent { margin-top: 26px; }
 .calm-recent ul { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--q-divider); }
@@ -142,7 +142,7 @@ button.calm-row-reason:focus-visible { outline: 2px solid var(--q-slate); outlin
 .calm-row-reason { font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line); margin-top: 4px; overflow: hidden; color: var(--q-muted); text-overflow: ellipsis; white-space: nowrap; }
 .calm-rows.small { border-top-color: var(--q-border); }
 .calm-rows.small .calm-row { padding: 14px 0; border-bottom-color: var(--q-divider); }
-.calm-pill { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); min-height: 38px; border: 1px solid var(--q-border-strong); border-radius: 999px; background: transparent; padding: 8px 18px; flex: none; color: var(--q-ink); cursor: pointer; }
+.calm-pill { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); min-height: 38px; border: 1px solid var(--q-border-strong); border-radius: 7px; background: transparent; padding: 8px 18px; flex: none; color: var(--q-ink); cursor: pointer; }
 .calm-pill:hover { border-color: var(--q-slate); }
 .calm-pill.primary { border-color: var(--q-slate); background: var(--q-slate); color: #fff; }
 .calm-pill.primary:hover { background: var(--q-slate-hover); border-color: var(--q-slate-hover); }

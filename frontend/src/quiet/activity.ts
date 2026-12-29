@@ -13,7 +13,7 @@ export function earlierPage<T>(rows: T[], shown: number): { rows: T[]; more: num
   const visible = rows.slice(0, Math.max(0, shown))
   return { rows: visible, more: Math.min(EARLIER_PAGE, rows.length - visible.length), total: rows.length }
 }
-export const TODAY_ROWS = 6
+
 
 const DECISIONS: Record<string, string> = {
   referral_accepted: 'Accepted', referral_redirected: 'Redirected', referral_declined: 'Declined',
@@ -64,4 +64,31 @@ export function weekStart(summary: ActivitySummary | null): string {
   const date = new Date(`${today}T12:00:00Z`)
   date.setUTCDate(date.getUTCDate() - 6)
   return date.toISOString().slice(0, 10)
+}
+
+/** Activity's four numbers, labelled short enough to sit on one line at 600px (display only). */
+const SHORT_NUMBER_LABELS: Record<string, [string, string]> = {
+  triaged: ['triaged', 'triaged'], requests_sent: ['request sent', 'requests sent'],
+  replies_received: ['reply', 'replies'], handed_to_scheduling: ['to scheduling', 'to scheduling'],
+}
+export function shortNumberLabel(number: { key: string; value: number; label: string }): string {
+  const words = SHORT_NUMBER_LABELS[number.key]
+  return words ? words[number.value === 1 ? 0 : 1] : number.label
+}
+
+/** Every list on Activity: ten lines, then "Show next 10". */
+export const ACTIVITY_PAGE = 10
+
+/**
+ * A name a fax or EHR wrote as "WHITFIELD, DANA M" reads "Dana M. Whitfield" (display only; the stored
+ * text is never rewritten). Only "SURNAME, GIVEN[ M]" in capitals of three letters or more is touched, so
+ * abbreviations ("CT, MRI", "TSH") stay as written.
+ */
+const NOT_NAMES = new Set(['MRI', 'TSH', 'LDL', 'HDL', 'DXA', 'ECG', 'EKG', 'CBC', 'BMP', 'CMP', 'PTH', 'ACTH', 'FNA', 'PET', 'FAX', 'PDF', 'EHR', 'USA'])
+const titleWord = (word: string) => word.toLowerCase().replace(/(^|[\s'’-])([a-z])/g, (_m, lead: string, letter: string) => lead + letter.toUpperCase())
+export function displayNames(text: string): string {
+  return text.replace(/\b([A-Z][A-Z'’-]{2,}(?: [A-Z][A-Z'’-]{2,})?), ([A-Z][A-Z'’-]{2,})(?: ([A-Z])\b\.?)?/g, (whole, last: string, given: string, initial?: string) => {
+    if ([...last.split(' '), given].some((word) => NOT_NAMES.has(word))) return whole
+    return `${titleWord(given)}${initial ? ` ${initial}.` : ''} ${titleWord(last)}`
+  })
 }
