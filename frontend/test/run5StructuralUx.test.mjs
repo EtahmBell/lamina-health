@@ -123,8 +123,8 @@ test('demo Network: one directory page (no tabs), search + Add a colleague on to
 test('pilot Your Agent: the header, one mode line, then the four tabs (ux-agent)', () => {
   const pages = readFileSync(new URL('../src/quiet/AgentPages.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(pages, /AgentAvatar|TrainingReminderBand|agent-hero-mark/)
-  assert.match(pages, /Shadow mode: it recommends; \$\{deciders\}\./)
-  assert.match(pages, /<nav className="agent-v2-tabs" aria-label="Your agent">/)
+  assert.match(pages, /`Shadow mode · \$\{deciders\}`/)
+  assert.match(pages, /<nav className="qs-tabs" aria-label="Your agent">/)
   // Testing the agent stays one click away: the ask bar on every page; offices' view in Public agent.
   assert.match(pages, /Talk to it as a referring office/)
 })

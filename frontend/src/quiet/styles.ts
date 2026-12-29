@@ -3,7 +3,7 @@
  * markup -- render exactly as before. The shared stylesheet comes first, inside the low `legacy`
  * layer (legacy.css); then the five type styles (tokens, type) and the pilot's own sheets. Home's own
  * scoped type and motion (boards 44-45), then the one page frame Home, Patients and Activity share
- * (frame.css), come last. */
+ * (frame.css), then the quiet style every framed page uses (quiet.css, docs/QUIET_STYLE.md), come last. */
 import './legacy.css'
 import './tokens.css'
 import './type.css'
@@ -14,3 +14,4 @@ import './agent.css'
 import './demo.css'
 import './home.css'
 import './frame.css'
+import './quiet.css'

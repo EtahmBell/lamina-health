@@ -28,7 +28,7 @@ const near = (actual: Box | null, expected: Box | null, what: string, keys: Arra
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  test(`Home, Patients and Activity share one frame at ${viewport.width}: the title, column, mark and nav never move`, async ({ page }) => {
+  test(`Home, Patients, Activity and Your agent share one frame at ${viewport.width}: the title, column, mark and nav never move`, async ({ page }) => {
     test.setTimeout(4 * 60_000)
     await page.setViewportSize(viewport)
     await page.goto('/demo')
@@ -43,12 +43,20 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await page.waitForTimeout(1200)
       seen[name] = await frame(page)
     }
+    // Your agent: all four tabs (opened from the account menu, so by address here).
+    for (const [name, path] of [['Your agent', '/me/agent'], ['Your agent · Rules', '/me/rules'], ['Your agent · Capabilities', '/me/agent?tab=capabilities'], ['Your agent · Public agent', '/me/agent?tab=public']] as const) {
+      await page.goto(path)
+      await expect(page.locator('main h1')).toHaveText('Your agent', { timeout: 30_000 })
+      await expect(page.locator('.agent-mode')).toHaveCSS('visibility', 'visible', { timeout: 30_000 })
+      await page.waitForTimeout(800)
+      seen[name] = await frame(page)
+    }
     const home = seen.Home
     expect(home.titleSize).toBe(viewport.width < 760 ? '30px' : '36px')
     expect(home.navToTitle, 'the top bar to the title').toBe(viewport.width < 760 ? 20 : 32)
     expect(home.titleToSub, 'the title to the line under it').toBe(10)
     if (viewport.width >= 760) expect(Math.round(home.bar!.height), 'the top bar is 64px tall').toBe(64)
-    for (const name of ['Patients', 'Activity']) {
+    for (const name of ['Patients', 'Activity', 'Your agent', 'Your agent · Rules', 'Your agent · Capabilities', 'Your agent · Public agent']) {
       const other = seen[name]
       // The title block's box (x, y, width) and the title itself (x, y, size), within 1px.
       near(other.head, home.head, `${name} title block`)

@@ -18,39 +18,44 @@ const trusted = read('../src/trustedBrowser.ts')
 const shell = read('../src/quiet/QuietShell.tsx')
 const overview = pages.slice(pages.indexOf('function OverviewTab'), pages.indexOf('const lowerFirst'))
 
-test('Overview: the dots, the summary and "See where" are one row; only phones wrap; "See where" never shrinks', () => {
-  const row = overview.slice(overview.indexOf('<div className="agent-learning-row">'), overview.indexOf('</section>'))
-  const order = ['className="agent-dots"', 'className="agent-learning-summary"', 'See where']
-  let last = -1
-  for (const marker of order) { const at = row.indexOf(marker); assert.ok(at > last, marker); last = at }
-  assert.match(agentCss, /\.agent-learning-row \{ display: flex; flex-wrap: nowrap; align-items: center;/)
-  assert.match(agentCss, /\.agent-dots \{ flex: none; display: flex; gap: 6px; \}/)
-  assert.match(agentCss, /\.agent-learning-where \{ flex: none; white-space: nowrap; \}/)
-  assert.match(agentCss, /\.agent-learning-summary \{ flex: 0 1 auto; min-width: 0;/)
-  assert.match(agentCss, /@media \(max-width: 640px\) \{\s*\.agent-learning-row \{ flex-wrap: wrap; \}/)
-  // The old rule let the dot row itself wrap at every width.
-  assert.doesNotMatch(agentCss, /\.agent-dots \{ display: flex; flex-wrap: wrap;/)
+const quietCss = read('../src/quiet/quiet.css')
+
+test('Overview (quiet style): one Body match line and "See where"; the dot strip lives inside "See where"', () => {
+  const line = overview.slice(overview.indexOf('className="qs-body agent-match'), overview.indexOf('aria-labelledby="agent-waiting"'))
+  assert.match(line, /\{matchLine\(differences, differences\.groups\)\}/)
+  assert.match(line, /className="qs-link agent-learning-where" onClick=\{\(\) => setShowWhere\(true\)\}>See where</)
+  assert.doesNotMatch(overview, /agent-dots|agent-learning-row|learningSentence/, 'no dot strip and no "still learning" sentence on the page')
+  const where = pages.slice(pages.indexOf('function WhereItDiffered'), pages.indexOf('/* ================================================================== Rules'))
+  assert.match(where, /className="agent-dots agent-dots-dialog" role="img" aria-label=\{dotsLabel\(view\)\}/)
 })
 
 test('Overview: no gap before or under "Referrals you take" -- nothing in Your agent wears the shell class `quiet`', () => {
-  // The cause: the "+ Teach it a rule" button was className="agent-link quiet", and `.quiet` is the calm
-  // shell's own class (full height), so the button -- and the heading row -- grew to the window's height.
+  // The cause once: a button with className="agent-link quiet" (`.quiet` is the calm shell's own full-height class).
   for (const match of pages.matchAll(/className="([^"]*)"/g)) assert.ok(!match[1].split(/\s+/).includes('quiet'), match[1])
-  assert.doesNotMatch(agentCss, /\.agent-link\.quiet/)
-  assert.match(overview, /className="agent-link agent-link-plain"/)
-  // The list sits right under its heading row; the rows don't fade in (no opacity-0 start state).
+  // A Label with "+ Teach a rule" on its right, then the rows right under it (they don't fade in).
   const section = overview.slice(overview.indexOf('aria-labelledby="agent-types"'), overview.indexOf('{showWhere'))
+  assert.match(section, /<div className="qs-head agent-types-head">\s*<h2 id="agent-types" className="qs-label">/)
+  assert.match(section, /className="qs-link plain" onClick=\{\(\) => teachDraft\(''\)\}>\{physician \? '\+ Teach a rule'/)
   assert.match(section, /<\/div>\s*\{!rules \?/)
-  assert.doesNotMatch(section.slice(section.indexOf('agent-v2-rows')), /calm-in/)
+  assert.doesNotMatch(section.slice(section.indexOf('agent-type-rows')), /calm-in/)
+  // One row per type: a line-clamped Small summary, "4 rules ›" on the right; 5, then "Show next 5".
+  assert.match(section, /<span className="qs-row-sub qs-clamp">\{sentenceCase\(type\.summary\)\}<\/span>/)
+  assert.match(section, /<span className="qs-row-meta">\{plural\(type\.count, 'rule', 'rules'\)\} ›<\/span>/)
+  assert.match(section, /rules\.types\.slice\(0, typesShown\)/)
+  assert.match(section, />Show next \{Math\.min\(TYPES_STEP, rules\.types\.length - typesShown\)\}</)
+  assert.match(pages, /const TYPES_STEP = 5/)
 })
 
-test('Overview: one quiet teaching hint above "Waiting for you" that focuses the ask bar (staff: suggest)', () => {
-  const hint = overview.indexOf('className="agent-hint"')
-  assert.ok(hint > overview.indexOf('agent-learning-row') && hint < overview.indexOf('aria-labelledby="agent-waiting"'))
-  assert.match(overview, /<button type="button" className="agent-hint" onClick=\{\(\) => teachDraft\(''\)\}>/)
-  assert.match(overview, /<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9\.5M4 8\.5l4 4 4-4" \/><\/svg>/, 'a small down arrow')
-  assert.match(overview, /physician \? 'You can teach your agent a rule any time: just write it in the box below\.' : `Suggest a change to \$\{doctor\}’s agent in the box below\.`/)
-  assert.match(agentCss, /\.agent-hint \{[^}]*color: var\(--q-muted\);/)
+test('Overview: no teaching hint on the page -- the ask bar says it ("Teach your agent a rule, or ask about it…")', () => {
+  assert.doesNotMatch(overview, /agent-hint|You can teach your agent a rule any time/)
+  assert.match(pages, /useAskScope\('agent', null, physician \? 'Teach your agent a rule, or ask about it…' : `Suggest a rule for \$\{doctor\}, or ask about it…`\)/)
+  // Waiting rows are Home's rows: a one-line title, a Small reason, Later + Answer / Review, no cards or dots.
+  const waiting = overview.slice(overview.indexOf('aria-labelledby="agent-waiting"'), overview.indexOf('aria-labelledby="agent-types"'))
+  assert.match(waiting, /<p className="qs-row-title qs-clamp">\{short\.title\}<\/p>/)
+  assert.match(waiting, /className="qs-button" aria-label=[\s\S]*?>Later<\/button>/)
+  assert.match(waiting, /className="qs-button primary" onClick=[\s\S]*?\}\}>\{physician \? 'Answer' : 'View'\}<\/button>/)
+  assert.doesNotMatch(waiting, /calm-dot|calm-pill/)
+  assert.match(quietCss, /\.qs-button \{[^}]*border-radius: var\(--qs-radius\);/)
 })
 
 test('two-step setup: an authenticator app first; the QR always beside the steps on desktop and tablet; phones get the link', () => {

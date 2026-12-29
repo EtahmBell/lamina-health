@@ -14,10 +14,12 @@ import { AGENT_TABS, emptyRuleForm, physicianLabel, pilotErrorCopy, pilotPaths, 
 import { useOnPilotDataChange } from '../pilotSync.ts'
 import { useNewestAnswer } from '../newestAnswer.ts'
 import { dateLabel, fullDateLabel } from './dates.ts'
-import { differenceText, dotsLabel, groupLabel, learningSentence, learningSummary, orderByRefines, sentenceCase } from './agentView.ts'
+import { differenceText, dotsLabel, groupLabel, inSentence, matchLine, orderByRefines, sentenceCase, shortQuestion } from './agentView.ts'
 import { askLamina, useAskScope } from './AskLamina.tsx'
 import { setAskDraft } from './askState.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
+import { PageFrame } from './PageFrame.tsx'
+import { HelpTip } from './parts.tsx'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
@@ -29,10 +31,10 @@ const tabPath = (tab: AgentTab) => tab === 'overview' ? pilotPaths.agent : tab =
 type Voice = { physician: boolean; doctor: string; staffName: string | null; fullName: string }
 
 /**
- * Your agent (design_references/agent_mockups 05-09): "Your agent", the physician's agent in serif,
- * one line on its mode, then four tabs -- Overview, Rules, Capabilities, Public agent. One type scale
- * (quiet/tokens.css) and one centred column. Everything the old Train, Rules, Readiness and public
- * profile pages did is here (see docs/UX_REHAUL.md, "Your agent and menu").
+ * Your agent, in the quiet style (docs/QUIET_STYLE.md): the shared page frame (the same column and title
+ * as Home, Patients and Activity), "Your agent", one pill on its mode, then four tabs -- Overview, Rules,
+ * Capabilities, Public agent. Everything the old Train, Rules, Readiness and public profile pages did is
+ * here (see docs/UX_REHAUL.md, "Your agent and menu").
  */
 export function AgentPage({ status, navigate, tab }: { status: PilotStatus; navigate: Navigate; tab: AgentTab }) {
   const physician = status.role === 'physician'
@@ -54,30 +56,31 @@ export function AgentPage({ status, navigate, tab }: { status: PilotStatus; navi
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useOnPilotDataChange(load)
   // agent_mockups 14: on Your agent the one ask bar also takes rules ("teach it"); a rule is only proposed.
-  useAskScope('agent', null, physician ? 'Ask your agent, or teach it a rule…' : `Ask Lamina, or suggest a rule for ${doctor}…`)
+  useAskScope('agent', null, physician ? 'Teach your agent a rule, or ask about it…' : `Suggest a rule for ${doctor}, or ask about it…`)
   const voice: Voice = { physician, doctor, staffName, fullName }
   const lifecycle = summary?.lifecycle
   // The same facts for both roles: the physician decides; staff (if any) check.
-  const deciders = physician ? (hasStaff ? `you decide, ${staffName ?? 'your staff'} checks` : 'you decide') : `${doctor} decides, you check`
-  const mode = !lifecycle ? '' : lifecycle.state === 'initializing'
-    ? (physician ? 'Setting up: it records referrals but doesn’t represent you yet.' : `Setting up: it records referrals but doesn’t represent ${doctor} yet.`)
-    : lifecycle.capabilities_line ? `${lifecycle.capabilities_line}. Nothing is ever sent without a person.`
-    : `Shadow mode: it recommends; ${deciders}.`
-  return <main className="agent-v2" aria-labelledby="agent-title">
-    <header className="agent-v2-head">
-      <p className="calm-field">{physician ? 'Your agent' : 'Your practice’s agent'}</p>
-      <h1 id="agent-title" className="agent-v2-title">{fullName}’s agent</h1>
-      <p className="agent-v2-mode">{mode && <><span className={`calm-dot ${lifecycle?.state === 'initializing' ? 'prepared' : 'done'}`} aria-hidden="true" />{mode}</>}</p>
-    </header>
-    <nav className="agent-v2-tabs" aria-label="Your agent">
-      {AGENT_TABS.map((item) => <a key={item} href={tabPath(item)} aria-current={tab === item ? 'page' : undefined} className={tab === item ? 'on' : ''}
+  const deciders = physician ? (hasStaff ? `you decide, ${staffName ? inSentence(staffName) : 'your staff'} checks` : 'you decide') : `${doctor} decides, you check`
+  const setting = lifecycle?.state === 'initializing'
+  const mode = !lifecycle ? '' : setting
+    ? (physician ? 'Setting up · it records referrals but doesn’t represent you yet' : `Setting up · it records referrals but doesn’t represent ${doctor} yet`)
+    : lifecycle.capabilities_line ? `${lifecycle.capabilities_line} · nothing is sent without a person`
+    : `Shadow mode · ${deciders}`
+  // Staff: the physician's full name once (the title), then "Dr. Testwell" everywhere below it.
+  return <PageFrame label={physician ? 'Your agent' : `${fullName}’s agent`} className="agent-quiet" title={physician ? 'Your agent' : `${fullName}’s agent`}
+    sub={<p className="qs-pill page-frame-sub agent-mode" style={mode ? undefined : { visibility: 'hidden' }}>
+      <span className={`qs-pill-dot ${setting ? 'hollow' : ''}`} aria-hidden="true" />{mode || 'Shadow mode'}</p>}>
+    <nav className="qs-tabs" aria-label="Your agent">
+      {AGENT_TABS.map((item) => <a key={item} href={tabPath(item)} aria-current={tab === item ? 'page' : undefined} className="qs-tab"
         onClick={(event) => { event.preventDefault(); navigate(tabPath(item)) }}>{TAB_LABELS[item]}</a>)}
     </nav>
-    {tab === 'overview' && <OverviewTab status={status} navigate={navigate} voice={voice} summary={summary} />}
-    {tab === 'rules' && <RulesTab navigate={navigate} voice={voice} />}
-    {tab === 'capabilities' && <CapabilitiesTab navigate={navigate} voice={voice} hasStaff={hasStaff} />}
-    {tab === 'public' && <PublicTab status={status} voice={voice} />}
-  </main>
+    <div className="agent-tab-body">
+      {tab === 'overview' && <OverviewTab status={status} navigate={navigate} voice={voice} summary={summary} />}
+      {tab === 'rules' && <RulesTab navigate={navigate} voice={voice} />}
+      {tab === 'capabilities' && <CapabilitiesTab navigate={navigate} voice={voice} hasStaff={hasStaff} />}
+      {tab === 'public' && <PublicTab status={status} voice={voice} />}
+    </div>
+  </PageFrame>
 }
 
 /* ================================================================== Overview */
@@ -117,64 +120,67 @@ function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus
   }
   // Teaching goes through the ask bar: the draft lands there, focused, and is only sent when the person sends it.
   const teachDraft = (text: string) => { if (!setAskDraft(text) && text) askLamina(navigate, text, 'agent', null, false) }
-  const [context, ask] = question ? splitQuestion(question.question) : ['', '']
-  return <div className="agent-v2-body">
-    {physician && lifecycle?.state === 'initializing' && <p className="agent-v2-note">Finish telling your agent how you practise. {setupProgressLine(lifecycle)}.{' '}
-      <a href={pilotPaths.setup(lifecycle.next_stage ?? 'review')} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup(lifecycle.next_stage ?? 'review')) }}>Continue setup →</a></p>}
+  // Later: the row waits until tomorrow on this device (the question itself is unchanged; it still opens from here).
+  const [later, setLater] = useState<string[]>(() => laterToday())
+  const putOff = (id: string) => { const next = [...later, id]; setLater(next); saveLater(next) }
+  const [typesShown, setTypesShown] = useState(TYPES_STEP)
+  const short = question ? shortQuestion(question.question) : null
+  const showQuestion = question && !later.includes(`q:${question.proposal_id ?? question.question}`)
+  const shownPending = pending.filter((proposal) => !later.includes(proposal.id))
+  const go = (path: string) => (event: { preventDefault: () => void }) => { event.preventDefault(); navigate(path) }
+  const rulesFor = (type: string) => `${pilotPaths.rules}?type=${encodeURIComponent(type)}`
+  return <>
+    {physician && lifecycle?.state === 'initializing' && <p className="qs-small agent-note">Finish telling your agent how you practise. {setupProgressLine(lifecycle)}.{' '}
+      <a className="qs-link" href={pilotPaths.setup(lifecycle.next_stage ?? 'review')} onClick={go(pilotPaths.setup(lifecycle.next_stage ?? 'review'))}>Continue setup →</a></p>}
     {error && <p className="quiet-state error" role="alert">{error}</p>}
 
-    {physician && differences && <section className="agent-learning calm-in" aria-label="How it’s learning">
-      <p className="agent-learning-sentence">{learningSentence(differences)}</p>
-      <div className="agent-learning-row">
-        {differences.decided > 0 && <div className="agent-dots" role="img" aria-label={dotsLabel(differences)}>
-          {[...differences.recent].reverse().map((row) => <span key={row.referral_id} className={row.matched ? 'matched' : 'differed'} aria-hidden="true" />)}</div>}
-        <span className="agent-learning-summary">{learningSummary(differences, differences.groups)}</span>
-        {differences.differed > 0 && <button type="button" className="agent-link agent-learning-where" onClick={() => setShowWhere(true)}>See where</button>}
-      </div>
-    </section>}
+    {/* One Body line on how it's matching; the dots and every difference are behind "See where". */}
+    {physician && differences && <p className="qs-body agent-match calm-in">
+      <span>{matchLine(differences, differences.groups)}</span>
+      {differences.differed > 0 && <button type="button" className="qs-link agent-learning-where" onClick={() => setShowWhere(true)}>See where</button>}
+    </p>}
 
-    {/* One quiet line: rules are taught in the ask bar below (it focuses the bar; nothing is sent). */}
-    <button type="button" className="agent-hint" onClick={() => teachDraft('')}>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9.5M4 8.5l4 4 4-4" /></svg>
-      {physician ? 'You can teach your agent a rule any time: just write it in the box below.' : `Suggest a change to ${doctor}’s agent in the box below.`}
-    </button>
-
-    {(waiting > 0 || queued > 0 || (physician && setupPending > 0)) && <section className="agent-waiting calm-in" aria-labelledby="agent-waiting">
-      <h2 id="agent-waiting" className="calm-label agent-waiting-label">{physician ? 'Waiting for you' : `Waiting for ${doctor}`} · {waiting}</h2>
-      {waiting > 0 && <ul className="agent-waiting-rows">
-        {question && <li className="agent-waiting-row">
-          <span className="calm-dot done" aria-hidden="true" />
-          <div className="agent-waiting-text"><p className="agent-waiting-q">{ask || context}</p>
-            <p className="agent-waiting-sub">{physician ? (ask ? context : 'A question from your agent.') : `${doctor} answers it; nothing changes until ${doctor} does.`}</p></div>
-          <button type="button" className="calm-pill primary" onClick={() => setOpen({ kind: 'question' })}>{physician ? 'Answer' : 'View'}</button></li>}
-        {pending.map((proposal) => <li key={proposal.id} id={`proposal-${proposal.id}`} className="agent-waiting-row">
-          <span className="calm-dot done" aria-hidden="true" />
-          <div className="agent-waiting-text"><p className="agent-waiting-q">{proposal.referral_type === 'Unassigned' ? 'A suggested rule' : `A suggested ${lowerFirst(proposal.referral_type)} rule`}</p>
-            <p className="agent-waiting-sub">{proposal.source === 'correction_pattern' ? 'Learned from repeated corrections' : `“${proposal.source_text}”`} · not used until {physician ? 'you confirm' : `${doctor} confirms`}</p></div>
-          <button type="button" className="calm-pill primary" onClick={() => setOpen({ kind: 'proposal', id: proposal.id })}>{physician && proposal.can_confirm !== false ? 'Review' : 'View'}</button></li>)}
+    {(waiting > 0 || queued > 0 || (physician && setupPending > 0)) && <section className="qs-section agent-waiting calm-in" aria-labelledby="agent-waiting">
+      <div className="qs-head"><h2 id="agent-waiting" className="qs-label">{physician ? 'Waiting for you' : `Waiting for ${doctor}`} · {waiting}</h2></div>
+      {waiting > 0 && <ul className="qs-rows">
+        {showQuestion && short && <li className="qs-row qs-opens agent-waiting-row" onClick={() => setOpen({ kind: 'question' })}>
+          <div className="qs-row-text"><p className="qs-row-title qs-clamp">{short.title}</p>
+            <p className="qs-row-sub qs-clamp">{physician ? short.reason : `${doctor} answers it; nothing changes until ${doctor} does`}</p></div>
+          <div className="qs-row-actions">
+            <button type="button" className="qs-button" aria-label={`Later: ${short.title}`} onClick={(event) => { event.stopPropagation(); putOff(`q:${question.proposal_id ?? question.question}`) }}>Later</button>
+            <button type="button" className="qs-button primary" onClick={(event) => { event.stopPropagation(); setOpen({ kind: 'question' }) }}>{physician ? 'Answer' : 'View'}</button>
+          </div></li>}
+        {shownPending.map((proposal) => <li key={proposal.id} id={`proposal-${proposal.id}`} className="qs-row qs-opens agent-waiting-row" onClick={() => setOpen({ kind: 'proposal', id: proposal.id })}>
+          <div className="qs-row-text"><p className="qs-row-title qs-clamp">{proposal.referral_type === 'Unassigned' ? 'A suggested rule' : `A suggested ${lowerFirst(proposal.referral_type)} rule`}</p>
+            <p className="qs-row-sub qs-clamp">{proposal.source === 'correction_pattern' ? 'Learned from repeated corrections' : `“${proposal.source_text}”`} · not used until {physician ? 'you confirm' : `${doctor} confirms`}</p></div>
+          <div className="qs-row-actions">
+            <button type="button" className="qs-button" aria-label="Later: a suggested rule" onClick={(event) => { event.stopPropagation(); putOff(proposal.id) }}>Later</button>
+            <button type="button" className="qs-button primary" onClick={(event) => { event.stopPropagation(); setOpen({ kind: 'proposal', id: proposal.id }) }}>{physician && proposal.can_confirm !== false ? 'Review' : 'View'}</button>
+          </div></li>)}
       </ul>}
+      {waiting > 0 && !showQuestion && shownPending.length === 0 && <p className="qs-small agent-note">Put off until tomorrow.{' '}
+        <button type="button" className="qs-link" onClick={() => { setLater([]); saveLater([]) }}>Show them now</button></p>}
       {/* Only today's question is actionable; the rest wait (one question a day). Counts come from the one summary. */}
-      {queued > 0 && <p className="agent-v2-hint">{physician ? 'Your agent asks' : `The agent asks ${doctor}`} one question a day; {plural(queued, 'more question waits', 'more questions wait')} for the coming days.</p>}
-      {physician && setupPending > 0 && <p className="agent-v2-hint">{plural(setupPending, 'setup answer is', 'setup answers are')} waiting in setup.{' '}
-        <a href={pilotPaths.setup('review')} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup('review')) }}>Review them →</a></p>}
+      {queued > 0 && <p className="qs-small agent-note">{physician ? 'Your agent asks' : `The agent asks ${doctor}`} one question a day; {plural(queued, 'more question waits', 'more questions wait')} for the coming days.</p>}
+      {physician && setupPending > 0 && <p className="qs-small agent-note">{plural(setupPending, 'setup answer is', 'setup answers are')} waiting in setup.{' '}
+        <a className="qs-link" href={pilotPaths.setup('review')} onClick={go(pilotPaths.setup('review'))}>Review them →</a></p>}
     </section>}
 
-    <section className="agent-v2-section" aria-labelledby="agent-types">
-      <div className="agent-types-head">
-        <h2 id="agent-types" className="calm-label">{physician ? 'Referrals you take' : `Referrals ${doctor} takes`}</h2>
-        <button type="button" className="agent-link agent-link-plain" onClick={() => teachDraft('')}>{physician ? '+ Teach it a rule' : `+ Suggest a rule to ${doctor}`}</button>
+    <section className="qs-section agent-types" aria-labelledby="agent-types">
+      <div className="qs-head agent-types-head">
+        <h2 id="agent-types" className="qs-label">{physician ? 'Referrals you take' : `Referrals ${doctor} takes`}</h2>
+        <button type="button" className="qs-link plain" onClick={() => teachDraft('')}>{physician ? '+ Teach a rule' : `+ Suggest a rule to ${doctor}`}</button>
       </div>
       {!rules ? <p className="quiet-state" role="status">Opening your rules…</p>
-        : rules.types.length === 0 ? <p className="agent-v2-empty">Nothing confirmed yet, so {physician ? 'your agent' : `${doctor}’s agent`} records referrals but can’t judge fit or completeness.{physician && <>{' '}
-          <a href={pilotPaths.setup()} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup()) }}>Start setup →</a></>}</p>
+        : rules.types.length === 0 ? <p className="qs-small agent-note">Nothing confirmed yet, so {physician ? 'your agent' : `${doctor}’s agent`} records referrals but can’t judge fit or completeness.{physician && <>{' '}
+          <a className="qs-link" href={pilotPaths.setup()} onClick={go(pilotPaths.setup())}>Start setup →</a></>}</p>
         : <>
-          <ul className="agent-v2-rows">{rules.types.map((type) => <li key={type.referral_type}>
-            <a className="agent-v2-row" href={`${pilotPaths.rules}?type=${encodeURIComponent(type.referral_type)}`}
-              onClick={(event) => { event.preventDefault(); navigate(`${pilotPaths.rules}?type=${encodeURIComponent(type.referral_type)}`) }}>
-              <span className="agent-v2-row-text"><span className="agent-v2-row-name">{type.referral_type}</span><span className="agent-v2-row-sub">{sentenceCase(type.summary)}</span></span>
-              <span className="agent-v2-row-meta">{plural(type.count, 'rule', 'rules')} ›</span>
+          <ul className="qs-rows agent-type-rows">{rules.types.slice(0, typesShown).map((type) => <li key={type.referral_type}>
+            <a className="qs-row" href={rulesFor(type.referral_type)} onClick={go(rulesFor(type.referral_type))}>
+              <span className="qs-row-text"><span className="qs-row-title">{type.referral_type}</span><span className="qs-row-sub qs-clamp">{sentenceCase(type.summary)}</span></span>
+              <span className="qs-row-meta">{plural(type.count, 'rule', 'rules')} ›</span>
             </a></li>)}</ul>
-          <a className="agent-v2-more" href={pilotPaths.rules} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.rules) }}>All {rules.total} rules →</a>
+          {rules.types.length > typesShown && <button type="button" className="qs-more" onClick={() => setTypesShown((count) => count + TYPES_STEP)}>Show next {Math.min(TYPES_STEP, rules.types.length - typesShown)}</button>}
         </>}
     </section>
 
@@ -193,8 +199,17 @@ function OverviewTab({ status, navigate, voice, summary }: { status: PilotStatus
           {physician && <p className="agent-v2-hint">Practice-wide: an admin physician confirms practice-wide statements. You can teach your own version instead.</p>}</>}
     </Dialog>}
     {status.role === null && null}
-  </div>
+  </>
 }
+
+const TYPES_STEP = 5
+/** Later on Your agent: ids put off today, on this device only (the questions themselves don't change). */
+const LATER_KEY = 'lamina.agent.later'
+const todayKey = () => new Date().toISOString().slice(0, 10)
+function laterToday(): string[] {
+  try { const saved = JSON.parse(window.localStorage.getItem(LATER_KEY) ?? 'null'); return saved?.day === todayKey() && Array.isArray(saved.ids) ? saved.ids : [] } catch { return [] }
+}
+function saveLater(ids: string[]) { try { window.localStorage.setItem(LATER_KEY, JSON.stringify({ day: todayKey(), ids })) } catch { /* private mode: Later lasts for this visit */ } }
 
 const lowerFirst = (text: string) => /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text
 /** "You've changed … 2 times. Should I treat …?" -> [context, question] (the question is shown first, in serif). */
@@ -216,6 +231,9 @@ function WhereItDiffered({ view, navigate, onClose, onChanged, onTeach }: {
   const go = (referralId: string) => { onClose(); navigate(pilotPaths.referral(referralId)) }
   return <Dialog label="Where it differed from you" onClose={onClose}>
     <DialogHead title="Where it differed from you" onClose={onClose} />
+    {/* The dot strip lives here now: the last decisions, oldest first; hollow copper where it differed. */}
+    {view.decided > 0 && <div className="agent-dots agent-dots-dialog" role="img" aria-label={dotsLabel(view)}>
+      {[...view.recent].reverse().map((row) => <span key={row.referral_id} className={row.matched ? 'matched' : 'differed'} aria-hidden="true" />)}</div>}
     <p className="ref-dialog-text">Your agent suggested one thing and you chose another. That’s how your agent learns.</p>
     {view.groups.length === 0 && <p className="ref-dialog-text">No differences in your recent decisions.</p>}
     {view.groups.map((group) => <section key={group.signature} className="agent-diff-group" aria-label={groupLabel(group)}>
@@ -255,13 +273,14 @@ function RulesTab({ navigate, voice }: { navigate: Navigate; voice: Voice }) {
   const load = () => {
     getAgentRules().then((next) => {
       setView(next)
-      setOpenTypes((current) => current ?? (wanted ? [wanted] : next.types.slice(0, 1).map((type) => type.referral_type)))
+      // Every group starts collapsed; arriving from an Overview row opens only that group.
+      setOpenTypes((current) => current ?? (wanted ? [wanted] : []))
     }).catch((err) => setError(errorText(err, 'Could not load the rules')))
     getRepresentation().then(setRepresentation).catch(() => setRepresentation(null))
   }
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
   useOnPilotDataChange(load)
-  // Opened for one referral type (Overview's "Referrals you take"): bring its card into view once.
+  // Opened for one referral type (Overview's "Referrals you take"): bring its group into view once.
   const scrolled = useRef(false)
   useEffect(() => {
     if (!view || !wanted || scrolled.current) return
@@ -277,60 +296,59 @@ function RulesTab({ navigate, voice }: { navigate: Navigate; voice: Voice }) {
   const isOpen = (name: string) => Boolean(search) || (openTypes ?? []).includes(name)
   const toggle = (name: string) => setOpenTypes((current) => (current ?? []).includes(name) ? (current ?? []).filter((item) => item !== name) : [...(current ?? []), name])
   const unknown = new Map((representation?.types ?? []).map((type) => [type.referral_type.toLowerCase(), type.unknown_topics]))
-  return <div className="agent-v2-body">
-    <div className="agent-search">
+  const go = (path: string) => (event: { preventDefault: () => void }) => { event.preventDefault(); navigate(path) }
+  const helpText = `A more specific rule sits under the rule it narrows. Every triage cites the version of the rule it used; an edit makes a new version and never rewrites history.${representation?.version ? ` Agent profile version ${representation.version.version} (every rule together; each rule also has its own version).` : ''}`
+  return <>
+    <div className="qs-search agent-search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
       <label htmlFor="agent-rule-search" className="sr-only">Search rules</label>
       <input id="agent-rule-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rules, e.g. a lab name or pregnancy" autoComplete="off" />
     </div>
-    <p className="agent-v2-hint agent-rules-intro">Grouped by referral type. A more specific rule sits under the rule it narrows. Every triage cites the version it used; an edit makes a new version and never rewrites history.</p>
-    {view && view.pending > 0 && physician && <p className="agent-v2-note">{plural(view.pending, 'suggested rule is', 'suggested rules are')} waiting for you to confirm on{' '}
-      <a href={pilotPaths.agent} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.agent) }}>Overview</a>. Nothing is used until you do.</p>}
-    {(representation?.conflicts ?? []).length > 0 && physician && <p className="agent-v2-note">{plural(representation!.conflicts.length, 'referral type has', 'referral types have')} a practice statement and your own statement that disagree. Your agent won’t choose between them: edit one of them.</p>}
+    <p className="qs-small agent-rules-line"><span>Grouped by referral type.{view && view.pending > 0 && physician && <>{' '}{plural(view.pending, 'suggested rule waits', 'suggested rules wait')} on{' '}
+      <a className="qs-link" href={pilotPaths.agent} onClick={go(pilotPaths.agent)}>Overview</a>.</>}</span>
+      <HelpTip text={helpText} label="About rules and versions" /></p>
+    {(representation?.conflicts ?? []).length > 0 && physician && <p className="qs-small agent-note">{plural(representation!.conflicts.length, 'referral type has', 'referral types have')} a practice statement and your own statement that disagree. Your agent won’t choose between them: edit one of them.</p>}
     {error && <p className="quiet-state error" role="alert">{error}</p>}
     {!view && !error && <p className="quiet-state" role="status">Opening the rules…</p>}
-    {view && types.length === 0 && <p className="agent-v2-empty">{search ? `No rule mentions “${query.trim()}”.` : physician ? 'No rules yet. Add one per referral type you receive.' : `${doctor} hasn’t confirmed referral rules yet.`}</p>}
-    {types.map((type) => {
+    {view && types.length === 0 && <p className="qs-small agent-note">{search ? `No rule mentions “${query.trim()}”.` : physician ? 'No rules yet. Add one per referral type you receive.' : `${doctor} hasn’t confirmed referral rules yet.`}</p>}
+    {types.length > 0 && <ul className="qs-rows agent-groups">{types.map((type) => {
       const opened = isOpen(type.referral_type)
       const topics = unknown.get(type.referral_type.toLowerCase()) ?? []
       const editable = type.rules.find((rule) => rule.editable)
-      return <section key={type.referral_type} id={`rules-${type.referral_type.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="agent-rule-card" aria-label={type.referral_type}>
-        <h2 className="agent-rule-card-head"><button type="button" aria-expanded={opened} onClick={() => toggle(type.referral_type)}>
-          <span className="agent-rule-card-name">{type.referral_type}</span>
-          <span className="agent-rule-card-count">{plural(type.count, 'rule', 'rules')}</span>
-          <span className="agent-rule-card-icon" aria-hidden="true">{opened ? '▾' : '▸'}</span>
+      return <li key={type.referral_type}><section id={`rules-${type.referral_type.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} className="agent-group" aria-label={type.referral_type}>
+        <h2 className="agent-group-head"><button type="button" className="qs-row" aria-expanded={opened} onClick={() => toggle(type.referral_type)}>
+          <span className="qs-row-text"><span className="qs-row-title">{type.referral_type}</span></span>
+          <span className="qs-row-meta">{plural(type.count, 'rule', 'rules')}<span className="agent-group-chevron" aria-hidden="true">›</span></span>
         </button></h2>
-        {opened && <div className="calm-in">
-          {type.sections.map((section) => <div key={section.key} className="agent-rule-section">
-            <div className="agent-rule-section-head"><h3>{section.label === 'Always comes to you' && !physician ? `Always goes to ${doctor}` : section.label}</h3><span>{physician ? section.hint : section.key === 'always' ? `Never decided without ${doctor}` : section.key === 'preferences' ? `How ${doctor} likes it handled` : section.hint}</span></div>
-            <ul>{orderByRefines(section.rows).map(({ row, child }) => <li key={`${row.rule_id}-${row.field}-${row.index ?? 'x'}`} className={child ? 'child' : ''}>
-              {child ? <span className="agent-rule-elbow" aria-hidden="true" /> : <span className="calm-dot done" aria-hidden="true" />}
-              <span className="agent-rule-text">{child && <span className="agent-rule-more">More specific</span>}{sentenceCase(row.text)}
+        {opened && <div className="agent-group-body calm-in">
+          {type.sections.map((section) => <div key={section.key} className="agent-sub">
+            <h3 className="agent-sub-label">{section.label === 'Always comes to you' && !physician ? `Always goes to ${doctor}` : section.label}</h3>
+            <ul className="agent-rule-list">{orderByRefines(section.rows).map(({ row, child }) => <li key={`${row.rule_id}-${row.field}-${row.index ?? 'x'}`} className={child ? 'child' : ''}>
+              <span className="qs-body">{child && <span className="agent-rule-more">More specific: </span>}{sentenceCase(row.text)}
                 {row.layer === 'physician' && <span className="agent-rule-tag">{physician ? 'just you' : `just ${doctor}`}</span>}</span>
-              <button type="button" className="agent-rule-edit" aria-label={`${row.editable ? 'Edit' : physician ? 'View' : 'Suggest a change to'}: ${row.text}`}
+              <button type="button" className="qs-link agent-rule-edit qs-reveal" aria-label={`${row.editable ? 'Edit' : physician ? 'View' : 'Suggest a change to'}: ${row.text}`}
                 onClick={() => setEdit({ type, row, sectionLabel: section.label })}>{row.editable ? 'Edit' : physician ? 'View' : 'Suggest'}</button>
             </li>)}</ul>
           </div>)}
-          {topics.length > 0 && <p className="agent-rule-unknown">{physician ? 'Not answered yet' : `${doctor} hasn’t said yet`}: {topics.map((topic) => TOPIC_LABELS[topic].toLowerCase()).join(', ')}.</p>}
-          {editable && physician && <div className="agent-rule-foot"><button type="button" className="calm-text-button" onClick={() => {
+          {topics.length > 0 && <p className="qs-small agent-sub">{physician ? 'Not answered yet' : `${doctor} hasn’t said yet`}: {topics.map((topic) => TOPIC_LABELS[topic].toLowerCase()).join(', ')}.</p>}
+          {editable && physician && <p className="qs-small agent-sub"><button type="button" className="qs-link" onClick={() => {
             const rule = type.rules.find((item) => item.editable)
             if (rule) void getPracticeRules().then((rules) => setWhole(rules.find((item) => item.id === rule.id) ?? null)).catch((err) => setError(errorText(err, 'Could not open the rule')))
-          }}>Edit names, scope and notes</button></div>}
+          }}>Edit names, scope and notes</button></p>}
         </div>}
-      </section>
-    })}
-    {physician && <div className="agent-rules-foot">
-      <button type="button" className="calm-text-button" onClick={() => setWhole('new')}>+ Add a referral type</button>
-      <a href={pilotPaths.setup('review')} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.setup('review')) }}>Review everything in setup →</a>
-      {representation?.version && <span className="agent-v2-hint">Agent profile version {representation.version.version} (every rule together; each rule also has its own version)</span>}
-    </div>}
+      </section></li>
+    })}</ul>}
+    {physician && <p className="qs-small agent-foot">
+      <button type="button" className="qs-link" onClick={() => setWhole('new')}>+ Add a referral type</button>
+      <a className="qs-link" href={pilotPaths.setup('review')} onClick={go(pilotPaths.setup('review'))}>Review everything in setup →</a>
+    </p>}
     {edit && <EditRuleDialog target={edit} voice={voice} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load() }} />}
     {whole && <Dialog label={whole === 'new' ? 'Add a referral type' : `Edit ${whole.referral_type}`} onClose={() => setWhole(null)} wide>
       <DialogHead title={whole === 'new' ? 'Add a referral type' : whole.referral_type} sub={whole === 'new' ? 'Saved and confirmed by you. New triage uses it.' : `Saving makes version ${whole.version + 1}. Referrals already triaged keep the version they used.`} onClose={() => setWhole(null)} />
       <RuleEditor initial={whole === 'new' ? emptyRuleForm() : ruleFormFrom(whole)} onCancel={() => setWhole(null)}
         onSave={async (form) => { if (whole === 'new') await createPracticeRule(ruleInput(form)); else await revisePracticeRule(whole.id, ruleInput(form)); setWhole(null); load() }} />
     </Dialog>}
-  </div>
+  </>
 }
 
 const TEXT_FIELDS = new Set(['good_fit', 'redirect', 'urgent_signals', 'preferences', 'exceptions', 'judgment', 'required', 'helpful'])
@@ -440,6 +458,8 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<string | null>(() => typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('details'))
   const [confirming, setConfirming] = useState<CapabilityView | null>(null)
+  // The locked On whose reason a tap opened (hover and focus show it without state).
+  const [tipFor, setTipFor] = useState<string | null>(null)
   const reviewRead = useNewestAnswer()
   const load = () => reviewRead.read('activation', getActivation, (data) => { setReview(data); setError('') }, (err) => setError(errorText(err, 'Could not load what your agent may do')))
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -452,12 +472,12 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
       return true
     } catch (err) { setActionError(errorText(err, 'That didn’t work.')); return false } finally { setBusy(false) }
   }
-  if (error && !review) return <div className="agent-v2-body"><p className="quiet-state error" role="alert">{error} <button type="button" className="calm-text-button" onClick={load}>Try again</button></p></div>
-  if (!review) return <div className="agent-v2-body"><p className="quiet-state" role="status">Opening what your agent may do…</p></div>
-  if (!review.available) return <div className="agent-v2-body"><p className="agent-v2-empty">This opens once {physician ? 'your agent is' : `${doctor}’s agent is`} set up.</p></div>
+  if (error && !review) return <p className="quiet-state error" role="alert">{error} <button type="button" className="qs-link" onClick={load}>Try again</button></p>
+  if (!review) return <p className="quiet-state" role="status">Opening what your agent may do…</p>
+  if (!review.available) return <p className="qs-small agent-note">This opens once {physician ? 'your agent is' : `${doctor}’s agent is`} set up.</p>
   const metrics = review.metrics
   const fit = metrics?.current_rules.dimensions.fit ?? metrics?.all_time.dimensions.fit
-  const who = hasStaff ? `You always decide; ${staffName ?? 'your staff'} checks.` : 'You always decide.'
+  const who = hasStaff ? `You always decide; ${staffName ? inSentence(staffName) : 'your staff'} checks.` : 'You always decide.'
   const triageCard: CapabilityView = {
     key: TRIAGE_KEY, name: 'Suggest a triage for each referral', state: 'shadow', will: [], never: [],
     description: physician ? `Reads each referral against your rules and suggests accept, redirect or decline, priority and visit type. ${who}`
@@ -472,7 +492,7 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
       const window = metrics && metrics.current_rules.decided > 0 ? metrics.current_rules : metrics?.all_time
       if (!window || window.decided === 0) return 'Nothing to compare yet: no decided referrals.'
       const differing = new Set((metrics?.disagreements ?? []).filter((item) => window === metrics?.all_time || item.current).map((item) => item.referral_id)).size
-      return `Matched you completely on ${window.decided - differing} of ${window.decided} decisions${window === metrics?.current_rules ? ' since your current rules' : ''}.`
+      return `Matched you on ${window.decided - differing} of ${window.decided}${window === metrics?.current_rules ? ' under your current rules' : ''}`
     }
     if (!physician) return `${STATE_WORDS[cap.state]}. ${doctor} sees how it’s doing.`
     if (cap.key === 'auto_draft_requests') {
@@ -486,7 +506,7 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
     return ''
   }
   const unlock = (cap: CapabilityView): string | null => {
-    if (cap.key === TRIAGE_KEY) return 'On isn’t available in the pilot yet: triage always stays a suggestion.'
+    if (cap.key === TRIAGE_KEY) return 'Not available in the pilot yet: triage always stays a suggestion.'
     if (!cap.states?.includes('active') || cap.state === 'active' || !cap.eligibility || cap.eligibility.always_available) return null
     if (cap.practice_limit && cap.practice_limit !== 'active') return `Your practice allows this up to ${STATE_WORDS[cap.practice_limit]}.`
     const coverage = cap.eligibility.coverage
@@ -511,49 +531,59 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
     if (cap.eligibility?.eligible && !(review.notices ?? []).some((notice) => notice.capability === cap.key)) return `Ready to turn on${covered.length ? ` for ${covered.join(' and ').toLowerCase()} referrals` : ''}.`
     return unlock(cap) ?? doing(cap)
   }
-  return <div className="agent-v2-body">
-    {physician ? <p className="agent-caps-explainer"><strong>Off</strong>: does nothing. <strong>Shadow</strong>: works quietly so you can compare. <strong>On</strong>: does the work for real, for a person to check. On is earned per referral type once shadow shows it matches you, and you turn it on yourself. Nothing is ever sent without a person.</p>
-      : <p className="agent-caps-explainer"><strong>Off</strong>: does nothing. <strong>Shadow</strong>: works quietly so {doctor} can compare. <strong>On</strong>: does the work for real, for a person to check. On is earned per referral type once shadow shows it matches {doctor}, and {doctor} turns it on. Nothing is ever sent without a person.</p>}
-    {(review.notices ?? []).filter((notice, index, all) => all.findIndex((other) => other.title === notice.title) === index).map((notice) => <div key={notice.id} className="agent-v2-note agent-notice" role="status">
-      <span><strong>{notice.title}.</strong> {notice.detail} <span className="agent-v2-hint">· {formatDate(notice.created_at)}</span></span>
-      {physician && <button type="button" className="calm-pill" disabled={busy} onClick={() => void act(() => acknowledgeCapabilityNotice(notice.id))}>Got it</button>}
-    </div>)}
-    <p className="agent-v2-hint agent-caps-status">{review.status?.shadow_since ? `In shadow since ${formatDate(review.status.shadow_since)}` : 'Not in shadow mode yet'} · {plural(review.status?.decided ?? 0, 'referral decided', 'referrals decided')}{active ? ` · ${review.status?.line}` : ''}
-      {active && physician && <> · <button type="button" className="calm-text-button" disabled={busy} onClick={() => void act(pauseAllCapabilities)}>Pause everything</button></>}</p>
-    {!physician && <p className="agent-v2-hint">Only {doctor} can change these.</p>}
+  const who3 = physician ? 'you' : doctor
+  const explainer = `Off: does nothing. Shadow: works quietly so ${who3} can compare. On: does the work for real, for a person to check. On is earned per referral type once shadow shows it matches ${physician ? 'you' : doctor}, and ${physician ? 'you turn it on yourself' : `${doctor} turns it on`}. Nothing is ever sent without a person.`
+  return <>
+    <p className="qs-small agent-rules-line"><span>Off does nothing · Shadow works quietly so {who3} can compare · On is earned per referral type.</span>
+      <HelpTip text={explainer} label="About Off, Shadow and On" /></p>
+    {(review.notices ?? []).filter((notice, index, all) => all.findIndex((other) => other.title === notice.title) === index).map((notice) => <p key={notice.id} className="qs-small agent-note agent-notice" role="status">
+      <span><strong>{notice.title}.</strong> {notice.detail} · {formatDate(notice.created_at)}</span>{' '}
+      {physician && <button type="button" className="qs-button" disabled={busy} onClick={() => void act(() => acknowledgeCapabilityNotice(notice.id))}>Got it</button>}
+    </p>)}
+    <p className="qs-small agent-note agent-caps-status">{review.status?.shadow_since ? `In shadow since ${formatDate(review.status.shadow_since)}` : 'Not in shadow mode yet'} · {plural(review.status?.decided ?? 0, 'referral decided', 'referrals decided')}{active ? ` · ${review.status?.line}` : ''}
+      {active && physician && <> · <button type="button" className="qs-link" disabled={busy} onClick={() => void act(pauseAllCapabilities)}>Pause everything</button></>}
+      {!physician && <> · only {doctor} can change these</>}</p>
     {actionError && <p className="quiet-state error" role="alert">{actionError}</p>}
-    {cards.map((cap, index) => {
+    <ul className="qs-rows agent-caps">{cards.map((cap) => {
       const states = cap.key === TRIAGE_KEY ? ['off', 'shadow', 'active'] as CapabilityState[] : (cap.states ?? ['off', 'shadow', 'active'])
       const onLocked = cap.key === TRIAGE_KEY || !(cap.eligibility?.eligible || cap.eligibility?.always_available) || (cap.practice_limit !== undefined && cap.practice_limit !== 'active')
       const note = unlock(cap)
-      return <section key={cap.key} className="agent-cap calm-in" style={{ animationDelay: `${index * 80}ms` }} aria-labelledby={`cap-${cap.key}-title`} id={`cap-${cap.key}`}>
-        <div className="agent-cap-head">
-          <h2 id={`cap-${cap.key}-title`}>{cap.name}</h2>
-          {!physician ? <span className="agent-switch-state"><span className={`calm-dot ${cap.state === 'off' ? 'prepared' : 'done'}`} aria-hidden="true" />{STATE_WORDS[cap.state]}</span> : <div className="agent-switch" role="group" aria-label={`${cap.name}: mode`}>
+      const lockedOn = onLocked && cap.state !== 'active'
+      return <li key={cap.key}><section className="qs-row agent-cap-row" aria-labelledby={`cap-${cap.key}-title`} id={`cap-${cap.key}`}>
+        <div className="qs-row-text">
+          <h2 id={`cap-${cap.key}-title`} className="qs-row-title">{cap.name}</h2>
+          <p className="qs-body">{cap.description}</p>
+          <p className="qs-small">{doing(cap).replace(/\.$/, '')}{!lockedOn && note ? ` · ${note.split('. ')[0].replace(/\.$/, '')}` : ''}{(physician || cap.key !== TRIAGE_KEY) && <>{' · '}
+            <button type="button" className="qs-link" onClick={() => setDetails(cap.key)} aria-label={`Details: ${cap.name}`}>Details</button></>}</p>
+        </div>
+        <div className="qs-row-side">
+          {!physician ? <span className="agent-cap-state"><span className={`calm-dot ${cap.state === 'off' ? 'prepared' : 'done'}`} aria-hidden="true" />{STATE_WORDS[cap.state]}</span>
+            : <div className="qs-seg qs-tip-host" role="group" aria-label={`${cap.name}: mode`} onMouseLeave={() => setTipFor(null)}>
             {states.map((state) => {
-              const disabled = busy || (cap.key === TRIAGE_KEY && state !== 'shadow') || (state === 'active' && onLocked && cap.state !== 'active')
-                || (cap.practice_limit !== undefined && state !== 'off' && ({ off: 0, shadow: 1, active: 2 }[state] > { off: 0, shadow: 1, active: 2 }[cap.practice_limit]))
-              return <button key={state} type="button" aria-pressed={cap.state === state} disabled={disabled} className={cap.state === state ? 'on' : ''}
-                aria-describedby={state === 'active' && note ? `cap-${cap.key}-unlock` : undefined} onClick={() => setState(cap, state)}>
-                {state === 'active' && disabled && cap.state !== 'active' && <svg className="agent-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" /><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" /></svg>}
-                {STATE_WORDS[state]}{state === 'active' && disabled && cap.state !== 'active' ? <span className="sr-only"> (locked)</span> : null}</button>
+              const locked = state === 'active' && lockedOn
+              const disabled = busy || (cap.key === TRIAGE_KEY && state !== 'shadow' && !locked)
+                || (cap.practice_limit !== undefined && state !== 'off' && !locked && ({ off: 0, shadow: 1, active: 2 }[state] > { off: 0, shadow: 1, active: 2 }[cap.practice_limit]))
+              // A locked On stays focusable: hover, focus or a tap shows why (never a permanent line).
+              return <button key={state} type="button" aria-pressed={cap.state === state} disabled={disabled} aria-disabled={locked || undefined}
+                aria-describedby={locked && note ? `cap-${cap.key}-unlock` : undefined}
+                onClick={() => { if (locked) setTipFor((current) => current === cap.key ? null : cap.key); else setState(cap, state) }}>
+                {locked && <svg className="agent-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" /><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" /></svg>}
+                {STATE_WORDS[state]}{locked ? <span className="sr-only"> (locked)</span> : null}</button>
             })}
+            {lockedOn && note && <span id={`cap-${cap.key}-unlock`} role="tooltip" className={`qs-tip ${tipFor === cap.key ? 'open' : ''}`}>{note}</span>}
           </div>}
         </div>
-        <p className="agent-cap-text">{cap.description}</p>
-        <p className="agent-cap-doing">{doing(cap)} {(physician || cap.key !== TRIAGE_KEY) && <button type="button" className="ns-link" onClick={() => setDetails(cap.key)} aria-label={`Details: ${cap.name}`}>Details</button>}</p>
-        {note && <p className="agent-v2-hint" id={`cap-${cap.key}-unlock`}>{note}</p>}
-      </section>
-    })}
-    <details className="agent-v2-fold">
+      </section></li>
+    })}</ul>
+    <details className="agent-fold">
       <summary>{physician ? 'Always yours' : `Always ${doctor}’s`}</summary>
-      <p className="agent-v2-hint">These never become something the agent does.</p>
+      <p className="qs-small">These never become something the agent does.</p>
       <ul>{review.always_yours.map((line) => <li key={line}>{line}</li>)}</ul>
-      {review.coming_later.length > 0 && <p className="agent-v2-hint">Coming later (not available yet): {review.coming_later.join(' · ')}.</p>}
+      {review.coming_later.length > 0 && <p className="qs-small">Coming later (not available yet): {review.coming_later.join(' · ')}.</p>}
     </details>
-    {review.can_set_limits && <details className="agent-v2-fold">
+    {review.can_set_limits && <details className="agent-fold">
       <summary>Practice-wide limits</summary>
-      <p className="agent-v2-hint">As practice admin you can cap what any physician’s agent in this practice may do. Lowering a limit also lowers any physician above it, and that change is recorded.</p>
+      <p className="qs-small">As practice admin you can cap what any physician’s agent in this practice may do. Lowering a limit also lowers any physician above it, and that change is recorded.</p>
       <ul className="agent-limits">{review.capabilities.map((cap) => <li key={cap.key}><span>{cap.name}</span>
         <select aria-label={`Practice limit for ${cap.name}`} value={review.limits?.[cap.key] ?? 'active'} disabled={busy} onChange={(event) => void act(() => setCapabilityLimit(cap.key, event.target.value as CapabilityState))}>
           <option value="active">Allowed (physicians choose)</option><option value="shadow">Shadow at most</option><option value="off">Off for everyone</option></select></li>)}</ul>
@@ -571,7 +601,7 @@ function CapabilitiesTab({ navigate, voice, hasStaff }: { navigate: Navigate; vo
       <div className="ref-dialog-actions"><button type="button" className="calm-pill" onClick={() => setConfirming(null)}>Cancel</button>
         <button type="button" className="calm-pill primary" disabled={busy} onClick={() => void act(() => setCapabilityState(confirming.key, { state: 'active', confirm: true })).then((ok) => { if (ok) setConfirming(null) })}>Turn on</button></div>
     </Dialog>}
-  </div>
+  </>
 }
 
 const DIMENSION_WORDS: Record<AgreementDimension, string> = { fit: 'accept, redirect or decline', priority: 'priority', visit_type: 'visit type', readiness: 'what was missing' }
@@ -683,7 +713,7 @@ function PublicTab({ status, voice }: { status: PilotStatus; voice: Voice }) {
     for (const rule of preview?.rules ?? []) byType.set(rule.referral_type, [...(byType.get(rule.referral_type) ?? []), rule])
     return [...byType.entries()].map(([name, rules]) => ({ name, rules, shared: rules.every((rule) => rule.publishable) }))
   }, [preview])
-  if (!preview || !draft) return <div className="agent-v2-body">{error ? <p className="quiet-state error" role="alert">{error}</p> : <p className="quiet-state" role="status">Opening the public agent…</p>}</div>
+  if (!preview || !draft) return error ? <p className="quiet-state error" role="alert">{error}</p> : <p className="quiet-state" role="status">Opening the public agent…</p>
   const publicUrl = `${window.location.origin}${pilotPaths.publicPage(preview.slug)}`
   const set = (key: keyof typeof draft) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft({ ...draft, [key]: event.target.value })
   const saved = draftFrom(preview)
@@ -705,64 +735,69 @@ function PublicTab({ status, voice }: { status: PilotStatus; voice: Voice }) {
   }
   const firstType = types.find((type) => type.shared)?.name
   const chips = ['What should I include?', ...(firstType ? [`Do you see ${firstType.charAt(0).toLowerCase() + firstType.slice(1)}?`] : []), 'How do I refer?', 'Do you offer eConsults?'].slice(0, 3)
-  return <div className="agent-v2-body agent-public">
-    <p className="agent-v2-lead">The version of {physician ? 'your' : `${doctor}’s`} agent that referring offices can talk to before they send a referral. It only knows what {physician ? 'you choose' : `${doctor} chooses`} to share here, and never anything about patients.</p>
-    <div className="agent-public-layout">
-      <aside className="agent-public-side" aria-label="What it shares">
-        <p className="agent-public-status"><span className={`calm-dot ${published ? 'done' : 'prepared'}`} aria-hidden="true" />{statusLine}</p>
-        <h2 className="calm-label">What it shares</h2>
-        {types.length === 0 ? <p className="agent-v2-hint">Confirm referral rules first.</p>
-          : physician ? <ul className="agent-public-types">{types.map((type) => <li key={type.name}><label>
-            <input type="checkbox" checked={type.shared} disabled={busy}
-              onChange={(event) => void run(async () => { for (const rule of type.rules) await setRulePublishable(rule.id, event.target.checked) }, true)} />{type.name}</label></li>)}</ul>
-          // Staff read what is shared; the choice is the physician's (never shown as disabled controls).
-          : <p className="agent-public-link">{types.filter((type) => type.shared).map((type) => type.name).join(', ') || 'Nothing shared yet.'}</p>}
-        <p className="agent-v2-hint">For each type: what {physician ? 'you see' : `${doctor} sees`} and what to include. Never urgency signals, “always comes to you” rules or anything unconfirmed.</p>
-        {physician ? <><label className="calm-field agent-public-label" htmlFor="public-intro">One-line introduction</label>
-          <textarea id="public-intro" className="agent-public-input" rows={2} value={draft.intro} onChange={set('intro')} disabled={busy} /></>
-          : <><h2 className="calm-label agent-public-label">One-line introduction</h2><p className="agent-public-link">{draft.intro || '—'}</p></>}
-        <h2 className="calm-label agent-public-label">Link</h2>
-        <p className="agent-public-link">{published ? <a href={pilotPaths.publicPage(preview.slug)} target="_blank" rel="noreferrer">{publicUrl.replace(/^https?:\/\//, '')}</a> : publicUrl.replace(/^https?:\/\//, '')}</p>
-        {physician && <details className="agent-v2-fold agent-public-more">
-          <summary>More on the page</summary>
-          <label className="ref-field"><span>Page address</span><input value={draft.slug} onChange={set('slug')} disabled={busy} /></label>
-          <label className="ref-field"><span>Locations, one per line</span><textarea rows={2} value={draft.locations} onChange={set('locations')} disabled={busy} /></label>
-          <label className="ref-field"><span>Hours</span><input value={draft.hours} onChange={set('hours')} disabled={busy} /></label>
-          <label className="ref-field"><span>Insurance information</span><textarea rows={2} value={draft.insurance} onChange={set('insurance')} disabled={busy} /></label>
-          <label className="ref-field"><span>How to refer</span><textarea rows={2} value={draft.how_to_refer} onChange={set('how_to_refer')} disabled={busy} /></label>
-          <button type="button" className="calm-pill" disabled={busy || !unsaved} onClick={() => void run(saveSettings)}>Save draft</button>
-        </details>}
-        {unsaved && <p className="agent-v2-hint" role="status">Unsaved changes. The chat answers from what’s saved; Publish saves them too.</p>}
-        {error && <p className="quiet-state error" role="alert">{error}</p>}
-        {physician ? <div className="agent-public-actions">
-          <button type="button" className="calm-pill primary" disabled={busy} onClick={() => void run(saveThenPublish)}>{published ? 'Publish update' : 'Publish'}</button>
-          {published && <button type="button" className="calm-text-button" disabled={busy} onClick={() => void run(unpublishPublicProfile)}>Unpublish</button>}
-        </div> : <p className="agent-v2-hint">Only {doctor} publishes this page.</p>}
-      </aside>
-      <section className="agent-public-chat" aria-labelledby="public-chat-title">
-        <div className="agent-public-chat-head">
-          <h2 id="public-chat-title">Talk to it as a referring office</h2>
-          <p>Exactly what an office would get from what’s shared{published && !preview.unpublished_changes ? '' : ' once you publish'}. Try the questions they’d ask.</p>
-        </div>
+  const shareHelp = `What referring offices can ask before they refer. For each type it shares what ${physician ? 'you see' : `${doctor} sees`} and what to include. Never urgency signals, “always comes to you” rules, anything unconfirmed, or anything about patients.`
+  return <div className="agent-public">
+    <p className="qs-small agent-rules-line"><span className="agent-public-status"><span className={`calm-dot ${published ? 'done' : 'prepared'}`} aria-hidden="true" /> {statusLine}</span>
+      <HelpTip text={shareHelp} label="About the public agent" /></p>
+    <aside className="qs-section agent-public-side" aria-label="What it shares">
+      <div className="qs-head"><h2 className="qs-label">What it shares</h2></div>
+      {types.length === 0 ? <p className="qs-small agent-note">Confirm referral rules first.</p>
+        : physician ? <ul className="qs-rows agent-public-types">{types.map((type) => <li key={type.name}><label className="qs-row agent-public-check">
+          <input type="checkbox" checked={type.shared} disabled={busy}
+            onChange={(event) => void run(async () => { for (const rule of type.rules) await setRulePublishable(rule.id, event.target.checked) }, true)} />
+          <span className="qs-row-text"><span className="qs-row-title">{type.name}</span></span>
+          <span className="qs-row-meta">{type.shared ? 'Shared' : 'Not shared'}</span></label></li>)}</ul>
+        // Staff read what is shared; the choice is the physician's (never shown as disabled controls).
+        : <p className="qs-body agent-note">{types.filter((type) => type.shared).map((type) => type.name).join(', ') || 'Nothing shared yet.'}</p>}
+    </aside>
+    <section className="qs-section" aria-labelledby="public-page-title">
+      <div className="qs-head"><h2 id="public-page-title" className="qs-label">The page</h2></div>
+      {physician ? <label className="agent-field"><span>One-line introduction</span>
+        <textarea id="public-intro" rows={2} value={draft.intro} onChange={set('intro')} disabled={busy} /></label>
+        : <><p className="qs-small agent-note">One-line introduction</p><p className="qs-body">{draft.intro || '—'}</p></>}
+      <p className="qs-small agent-note">Link:{' '}<span className="agent-public-link">{published ? <a className="qs-link" href={pilotPaths.publicPage(preview.slug)} target="_blank" rel="noreferrer">{publicUrl.replace(/^https?:\/\//, '')}</a> : publicUrl.replace(/^https?:\/\//, '')}</span></p>
+      {physician && <details className="agent-fold agent-public-more">
+        <summary>More on the page</summary>
+        <label className="agent-field"><span>Page address</span><input value={draft.slug} onChange={set('slug')} disabled={busy} /></label>
+        <label className="agent-field"><span>Locations, one per line</span><textarea rows={2} value={draft.locations} onChange={set('locations')} disabled={busy} /></label>
+        <label className="agent-field"><span>Hours</span><input value={draft.hours} onChange={set('hours')} disabled={busy} /></label>
+        <label className="agent-field"><span>Insurance information</span><textarea rows={2} value={draft.insurance} onChange={set('insurance')} disabled={busy} /></label>
+        <label className="agent-field"><span>How to refer</span><textarea rows={2} value={draft.how_to_refer} onChange={set('how_to_refer')} disabled={busy} /></label>
+        <div className="agent-public-actions"><button type="button" className="qs-button" disabled={busy || !unsaved} onClick={() => void run(saveSettings)}>Save draft</button></div>
+      </details>}
+      {unsaved && <p className="qs-small agent-note" role="status">Unsaved changes. The chat answers from what’s saved; Publish saves them too.</p>}
+      {error && <p className="quiet-state error" role="alert">{error}</p>}
+      {physician ? <div className="agent-public-actions">
+        <button type="button" className="qs-button primary" disabled={busy} onClick={() => void run(saveThenPublish)}>{published ? 'Publish update' : 'Publish'}</button>
+        {published && <button type="button" className="qs-link" disabled={busy} onClick={() => void run(unpublishPublicProfile)}>Unpublish</button>}
+      </div> : <p className="qs-small agent-note">Only {doctor} publishes this page.</p>}
+    </section>
+    <section className="qs-section agent-public-chat-section" aria-labelledby="public-chat-title">
+      <div className="qs-head"><h2 id="public-chat-title" className="qs-label">Talk to it as a referring office</h2></div>
+      <p className="qs-small agent-note">Exactly what an office would get from what’s shared{published && !preview.unpublished_changes ? '' : ' once you publish'}.</p>
+      {/* The one quiet panel on the page: the test chat. */}
+      <div className="qs-panel agent-public-chat">
         <div className="agent-public-thread" aria-live="polite" ref={thread}>
-          {turns.length === 0 && <p className="agent-v2-hint">The public agent answers only from the published page. When something isn’t there, it says so and gives the practice’s phone number.</p>}
+          {turns.length === 0 && <p className="qs-small">It answers only from the published page. When something isn’t there, it says so and gives the practice’s phone number.</p>}
           {turns.map((turn, index) => turn.role === 'office'
             ? <p key={index} className="agent-public-q">{turn.text}</p>
             : <p key={index} className="agent-public-a">{sentenceCase(turn.text)}</p>)}
-          {asking && <p className="agent-v2-hint" role="status">Answering…</p>}
+          {asking && <p className="qs-small" role="status">Answering…</p>}
           <div ref={end} />
         </div>
-        <div className="agent-public-chips">{chips.map((chip) => <button key={chip} type="button" className="calm-chip" disabled={asking} onClick={() => void ask(chip)}>{chip}</button>)}</div>
+        <div className="agent-public-questions">{chips.map((chip) => <button key={chip} type="button" className="qs-button" disabled={asking} onClick={() => void ask(chip)}>{chip}</button>)}</div>
         <form className="agent-public-ask" onSubmit={(event) => { event.preventDefault(); void ask(question) }}>
-          <label htmlFor="public-try" className="sr-only">Ask as a referring office</label>
-          <input id="public-try" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask what an office would ask…" autoComplete="off" maxLength={500} />
+          <div className="qs-search">
+            <label htmlFor="public-try" className="sr-only">Ask as a referring office</label>
+            <input id="public-try" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask what an office would ask…" autoComplete="off" maxLength={500} />
+          </div>
           <button type="submit" className="calm-send" aria-label="Send" disabled={asking || question.trim().length < 2}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" /></svg></button>
         </form>
-      </section>
-    </div>
-    <details className="agent-v2-fold agent-public-preview">
+      </div>
+    </section>
+    <details className="agent-fold agent-public-preview">
       <summary>See the page as offices see it</summary>
-      <p className="agent-v2-hint">Preview: exactly what Publish would make public. Internal notes, urgency signals, unpublished rules and all referral data stay private.</p>
+      <p className="qs-small">Exactly what Publish would make public. Internal notes, urgency signals, unpublished rules and all referral data stay private.</p>
       <div className="pilot-public-preview"><PublicProfileView profile={preview.draft_snapshot} slug={preview.slug} preview /></div>
     </details>
     {status.role === null && null}

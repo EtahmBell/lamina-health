@@ -101,11 +101,11 @@ test('staff see an explanation, not the setup flow', () => {
 test('only today\'s question is counted as actionable; the rest show as queued', () => {
   const overview = slice(agent, 'function OverviewTab', '/* ================================================================== Rules */')
   assert.match(overview, /const queued = summary\?\.counts\.queued_questions \?\? 0/)
-  assert.match(overview, /\{queued > 0 && <p className="agent-v2-hint">/)
+  assert.match(overview, /\{queued > 0 && <p className="qs-small agent-note">/)
   assert.match(overview, /one question a day/)
   assert.match(api, /queued_questions: number/)
   // Only today's question is a row to answer; queued ones are a note, not rows.
-  assert.match(overview, /\{question && <li className="agent-waiting-row">/)
+  assert.match(overview, /\{showQuestion && short && <li className="qs-row qs-opens agent-waiting-row"/)
   assert.match(overview, /const waiting = \(question \? 1 : 0\) \+ pending\.length/)
 })
 

@@ -1,8 +1,9 @@
 /* Type system + referral page v3 + Activity (design_references/referral_v3_mockups). Synthetic data only.
  *
- * - Every pilot screen renders text in exactly five styles (Title 38/32, Heading 22, Reading 17,
- *   Interface 15, Small 13): two families (Newsreader, Inter), weights 400/500, no uppercase, no
- *   letter-spacing (the LAMINA wordmark is the logo), no italics. Measured from computed styles.
+ * - Every framed page (Home, Needs you, Patients, Activity, the four Your agent tabs) uses only the quiet
+ *   style's sizes (docs/QUIET_STYLE.md); every other pilot screen the five styles (Title 38/32, Heading 22,
+ *   Reading 17, Interface 15, Small 13). Two families (Newsreader, Inter), weights 400/500, no italics; the
+ *   only uppercase, letter-spaced text is a section Label (and the LAMINA wordmark). Measured from computed styles.
  * - The referral page: "On this page" on the left marks the section being read; a clinical-summary fact
  *   opens the packet pop-up at its page with its line highlighted; documents open the same pop-up.
  * - Activity: earlier rows ten at a time. Home: a patient's name opens their referral page. */
@@ -18,10 +19,12 @@ async function typeOffences(page: Page, label: string): Promise<Offence[]> {
     const sizes = new Set(['38px', '32px', '22px', '17px', '15px', '13px'])
     // Home, quieter (boards 44-45, at the canvas's ~87%): Home's own scale, scoped to .home-quiet (narrative 19,
     // rows 15 and 12.5, Show next 13.5, the away line 13, the label and Urgent tag 11, footnote 11.5). Its "NEEDS YOU" label is the one deliberate uppercase.
-    const homeSizes = new Set(['19px', '15px', '13.5px', '13px', '12.5px', '11.5px', '11px'])
-    // The one page frame (frame.css): the bar (nav 13, avatar 12), the title 36/30, the line under it 12.5,
-    // Patients' and Activity's rows 15 and 12.5, the ask bar's input 14.
-    const frameSizes = new Set(['36px', '30px', '15px', '14px', '13px', '12.5px', '12px'])
+    // The quiet style (docs/QUIET_STYLE.md) on every framed page -- Home, Needs you, Patients, Activity and the four
+    // Your agent tabs -- and nothing else there: Title 36/30, Lead 19, Row title 15, Body 13.5, Tab and search 13,
+    // Small 12.5, footnote 11.5, Label 11, Number 28. The top bar adds nav 13 and the avatar 12; the ask bar's input 14.
+    const quietSizes = new Set(['36px', '30px', '28px', '19px', '15px', '13.5px', '13px', '12.5px', '11.5px', '11px'])
+    const barSizes = new Set(['13px', '12px'])
+    const askSizes = new Set(['14px'])
     const out: Array<{ where: string; text: string; what: string }> = []
     let checked = 0
     const describe = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ''}${Array.from(node.classList).slice(0, 3).map((c) => `.${c}`).join('')}`
@@ -35,11 +38,13 @@ async function typeOffences(page: Page, label: string): Promise<Offence[]> {
       const style = getComputedStyle(node)
       if (style.visibility === 'hidden' || style.display === 'none') continue
       checked += 1
-      const home = node.closest('.home-quiet') !== null
-      const frame = node.closest('.page-frame, .calm-bar, .calm-askbar') !== null
-      const label = home && node.closest('.home-label') !== null
+      // The public-page preview on the Public tab is that other page, held to its own (legacy) sizes.
+      const framed = node.closest('.page-frame') !== null && node.closest('.pilot-public-preview') === null
+      const bar = node.closest('.calm-bar') !== null
+      const ask = node.closest('.calm-askbar') !== null
+      const label = node.closest('.home-quiet .home-label, .qs-label') !== null
       const problems = [
-        !sizes.has(style.fontSize) && !(home && homeSizes.has(style.fontSize)) && !(frame && frameSizes.has(style.fontSize)) && `size ${style.fontSize}`,
+        (framed ? !quietSizes.has(style.fontSize) : !sizes.has(style.fontSize) && !(bar && barSizes.has(style.fontSize)) && !(ask && askSizes.has(style.fontSize))) && `size ${style.fontSize}`,
         !/^"?(Newsreader|Inter)/.test(style.fontFamily) && `family ${style.fontFamily.split(',')[0]}`,
         !['400', '500'].includes(style.fontWeight) && `weight ${style.fontWeight}`,
         style.textTransform !== 'none' && !label && `transform ${style.textTransform}`,
@@ -89,8 +94,9 @@ test('every pilot screen uses only the five type styles', async ({ as, seed }) =
     break
   }
   await visit(physician, '/me/agent', 'Your agent · Overview', () => expect(physician.getByText('Referrals you take').first()).toBeVisible())
-  await visit(physician, '/me/rules?type=Thyroid%20nodule', 'Your agent · Rules', () => expect(physician.getByText('More specific').first()).toBeVisible())
-  await visit(physician, '/me/agent?tab=capabilities', 'Your agent · Capabilities', () => expect(physician.getByText(/^Off: does nothing/).first()).toBeVisible())
+  await visit(physician, '/me/rules?type=Thyroid%20nodule', 'Your agent · Rules', () => expect(physician.getByRole('region', { name: 'Thyroid nodule' }).getByRole('heading', { name: 'Sees', exact: true })).toBeVisible())
+  await visit(physician, '/me/rules', 'Your agent · Rules (collapsed)', () => expect(physician.getByRole('searchbox', { name: 'Search rules' })).toBeVisible())
+  await visit(physician, '/me/agent?tab=capabilities', 'Your agent · Capabilities', () => expect(physician.getByText(/^Off does nothing/).first()).toBeVisible())
   await visit(physician, '/me/agent?tab=public', 'Your agent · Public', () => expect(physician.getByText('Talk to it as a referring office').first()).toBeVisible())
   await visit(physician, '/me/network', 'Network', () => expect(physician.getByText('Colleagues').first()).toBeVisible())
   await visit(physician, '/me/practice', 'Settings', () => expect(physician.getByRole('dialog', { name: 'Settings' })).toBeVisible())
@@ -207,7 +213,7 @@ test('the packet pop-up opens at a fact’s page with its line highlighted; docu
   await expect(physician.getByRole('tooltip')).toHaveCount(0)
 })
 
-test('Activity: earlier rows ten at a time, then “Show 10 more” and “Show all N”; the footnote is behind the “?”', async ({ as }) => {
+test('Activity: ten rows at a time, then “Show next 10”; the four numbers share one top line; the footnote is behind the “?”', async ({ as }) => {
   const physician = await as('physician')
   await physician.goto('/me/activity')
   await expect(physician.getByRole('heading', { name: 'Today' })).toBeVisible()
@@ -215,17 +221,18 @@ test('Activity: earlier rows ten at a time, then “Show 10 more” and “Show 
   await physician.locator('main .calm-title-row').getByRole('button', { name: /true stage/ }).click()
   await expect(physician.getByRole('tooltip')).toContainText('Bookings and orders live in your own systems.')
   await physician.keyboard.press('Escape')
+  // The four numbers: labels under them, the numbers top-aligned on one line (a two-line label never moves its number).
+  const tops = await physician.locator('.activity-numbers dd').evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)))
+  expect(tops).toHaveLength(4)
+  expect(new Set(tops).size, `number tops ${tops.join(', ')}`).toBe(1)
+  for (const label of await physician.locator('.activity-numbers dt').allInnerTexts()) expect(label).toMatch(/^(triaged|requests? sent|repl(y|ies)|to scheduling)$/)
   const earlier = physician.locator('section[aria-labelledby="activity-earlier"]')
   if (await earlier.count() === 0) return // a fresh run can have nothing before today
-  const total = Number((await earlier.locator('.calm-count-note').innerText()).match(/\d+/)![0])
-  await expect(earlier.locator('.calm-log li')).toHaveCount(Math.min(10, total))
+  const total = Number(await earlier.locator('.activity-count').innerText())
+  await expect(earlier.locator('.activity-log li')).toHaveCount(Math.min(10, total))
   if (total > 10) {
-    await expect(earlier.getByRole('button', { name: `Show all ${total}` })).toBeVisible()
-    await earlier.getByRole('button', { name: /^Show \d+ more$/ }).click()
-    await expect(earlier.locator('.calm-log li')).toHaveCount(Math.min(20, total))
-    await earlier.getByRole('button', { name: `Show all ${total}` }).click()
-    await expect(earlier.locator('.calm-log li')).toHaveCount(total)
-    await expect(earlier.getByRole('button', { name: /^Show / })).toHaveCount(0)
+    await earlier.getByRole('button', { name: /^Show next \d+$/ }).click()
+    await expect(earlier.locator('.activity-log li')).toHaveCount(Math.min(20, total))
   }
 })
 

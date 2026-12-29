@@ -100,7 +100,7 @@ function measure(page: Page) {
     const sub = q('.home-watch, .calm-sub, .calm-narrative, .frame-sub')
     const main = q('main')
     const links = Array.from(document.querySelectorAll('.calm-nav .calm-nav-link'))
-    const row = q('.home-row, .calm-patient, .calm-log li')
+    const row = q('.home-row, .patients-row, .activity-log li')
     const later = Array.from(document.querySelectorAll('.home-row .home-button:not(.primary)')).map((element) => box(element)?.x)
     const primary = Array.from(document.querySelectorAll('.home-row .home-button.primary')).map((element) => box(element)?.w)
     return {
@@ -114,8 +114,8 @@ function measure(page: Page) {
       sub: { box: box(sub), gap: sub && title ? Math.round((sub.getBoundingClientRect().top - title.getBoundingClientRect().bottom) * 10) / 10 : null, style: style(sub, 'font-size') },
       narrative: style(q('.home-narrative'), 'font-size', 'line-height', 'margin-top'),
       needs: { label: style(q('.home-label'), 'font-size', 'letter-spacing'), order: style(q('.home-order'), 'font-size'), gapAbove: style(q('.home-needs'), 'margin-top') },
-      row: { box: box(row), padding: style(row, 'padding-top', 'padding-bottom', 'padding-left'), name: style(q('.home-row-link, .calm-patient-name, .calm-log-what'), 'font-size'),
-        reason: style(q('.home-row-reason, .calm-patient-detail, .calm-log-when'), 'font-size', 'color') },
+      row: { box: box(row), padding: style(row, 'padding-top', 'padding-bottom', 'padding-left'), name: style(q('.home-row-link, .patients-name, .activity-what'), 'font-size'),
+        reason: style(q('.home-row-reason, .patients-detail, .activity-when'), 'font-size', 'color') },
       button: { box: box(q('.home-row .home-button')), style: style(q('.home-row .home-button'), 'font-size', 'padding-top', 'padding-left', 'border-radius') },
       laterXs: [...new Set(later)], primaryWidths: [...new Set(primary)],
       away: style(q('.home-away'), 'font-size', 'margin-top'), footnote: style(q('.home-footnote'), 'font-size'),
@@ -155,11 +155,11 @@ test('page frame screens', async ({ browser }, info) => {
   await shot(normal, '01-home-normal', false)
   await shot(normal, '01-home-normal-full')
   await go(normal, 'Patients')
-  await expect(normal.locator('.calm-patient').first()).toBeVisible()
+  await expect(normal.locator('.patients-row').first()).toBeVisible()
   measured.patients = await measure(normal)
   await shot(normal, '03-patients', false)
   await go(normal, 'Activity')
-  await expect(normal.locator('.calm-log li').first()).toBeVisible()
+  await expect(normal.locator('.activity-log li').first()).toBeVisible()
   measured.activity = await measure(normal)
   await shot(normal, '04-activity', false)
 

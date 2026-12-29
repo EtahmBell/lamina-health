@@ -31,15 +31,21 @@ test('turning a capability on needs an explicit confirmation that restates the c
   assert.match(capabilities, /setCapabilityState\(confirming\.key, \{ state: 'active', confirm: true \}\)/)
   // On is locked until the existing eligibility rules allow it (or it is always available) and within the practice limit.
   assert.match(capabilities, /const onLocked = cap\.key === TRIAGE_KEY \|\| !\(cap\.eligibility\?\.eligible \|\| cap\.eligibility\?\.always_available\)/)
-  assert.match(capabilities, /\(state === 'active' && onLocked && cap\.state !== 'active'\)/)
+  assert.match(capabilities, /const lockedOn = onLocked && cap\.state !== 'active'/)
+  assert.match(capabilities, /const locked = state === 'active' && lockedOn/)
+  // A locked On stays focusable (aria-disabled) and shows why on hover, focus or tap; a click never turns it on.
+  assert.match(capabilities, /aria-disabled=\{locked \|\| undefined\}/)
+  assert.match(capabilities, /onClick=\{\(\) => \{ if \(locked\) setTipFor\(/)
   assert.match(capabilities, /if \(state === 'active'\) \{ setConfirming\(cap\); return \}/, 'On never turns on in one click')
-  // The explanation line, as written in the brief.
-  assert.match(capabilities, /<strong>Off<\/strong>: does nothing\. <strong>Shadow<\/strong>: works quietly so you can compare\. <strong>On<\/strong>: does the work for real, for a person to check\. On is earned per referral type once shadow shows it matches you, and you turn it on yourself\. Nothing is ever sent without a person\./)
+  // One Small line on the page; the full explanation behind the "?".
+  assert.match(capabilities, /Off does nothing · Shadow works quietly so \{who3\} can compare · On is earned per referral type\./)
+  assert.match(capabilities, /Off: does nothing\. Shadow: works quietly so \$\{who3\} can compare\. On: does the work for real, for a person to check\./)
+  assert.match(capabilities, /<HelpTip text=\{explainer\} label="About Off, Shadow and On" \/>/)
 })
 
 test('a capability with no On behaviour in the pilot (triage) says so instead of inventing one', () => {
-  assert.match(capabilities, /On isn’t available in the pilot yet: triage always stays a suggestion\./)
-  assert.match(capabilities, /\(cap\.key === TRIAGE_KEY && state !== 'shadow'\)/, 'its Off and On are disabled')
+  assert.match(capabilities, /Not available in the pilot yet: triage always stays a suggestion\./)
+  assert.match(capabilities, /\(cap\.key === TRIAGE_KEY && state !== 'shadow' && !locked\)/, 'its Off is disabled (its On is locked)')
 })
 
 test('what is left before On uses the existing thresholds (never new ones)', () => {
@@ -55,9 +61,9 @@ test('the boundary is shown: always yours, and coming later without controls', (
 })
 
 test('staff get a read-only view with no working controls', () => {
-  assert.match(capabilities, /\{!physician \? <span className="agent-switch-state">/, 'staff read the mode; no switch')
-  assert.match(capabilities, /Only \{doctor\} can change these\./)
-  assert.match(capabilities, /\{physician && <button type="button" className="calm-pill" disabled=\{busy\} onClick=\{\(\) => void act\(\(\) => acknowledgeCapabilityNotice\(notice\.id\)\)\}>Got it<\/button>\}/)
+  assert.match(capabilities, /\{!physician \? <span className="agent-cap-state">/, 'staff read the mode; no switch')
+  assert.match(capabilities, /only \{doctor\} can change these/)
+  assert.match(capabilities, /\{physician && <button type="button" className="qs-button" disabled=\{busy\} onClick=\{\(\) => void act\(\(\) => acknowledgeCapabilityNotice\(notice\.id\)\)\}>Got it<\/button>\}/)
 })
 
 test('only a physician can mark a flag serious; anyone can flag a draft as wrong', () => {

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { arrangeColleagues, differenceText, dotsLabel, groupLabel, learningSentence, learningSummary, orderByRefines, referralWords, reviewTarget, sentenceCase, settingsSectionFrom } from '../src/quiet/agentView.ts'
+import { arrangeColleagues, differenceText, dotsLabel, groupLabel, inSentence, learningSentence, learningSummary, matchLine, orderByRefines, shortQuestion, referralWords, reviewTarget, sentenceCase, settingsSectionFrom } from '../src/quiet/agentView.ts'
 import { matchesFilter } from '../src/quiet/activity.ts'
 import { AGENT_TABS, resolveAgentTab, resolvePilotRoute, shortDoctor, withShortDoctor } from '../src/pilotState.ts'
 
@@ -111,7 +111,7 @@ test('Overview: teaching goes through the ask bar; a rule is proposed, never sav
   assert.match(bar, /subscribeAskDraft\(\(draft\) => \{\n    if \(draft\) setText\(draft\)/)
   assert.equal([...bar.matchAll(/onAsk\(/g)].length, 1, 'onAsk only on submit')
   // The bar's placeholder on Your agent, and the proposed-rule card: Confirm rule / Edit, "Not used until you confirm."
-  assert.match(pages, /useAskScope\('agent', null, physician \? 'Ask your agent, or teach it a rule…'/)
+  assert.match(pages, /useAskScope\('agent', null, physician \? 'Teach your agent a rule, or ask about it…'/)
   const conversation = read('../src/quiet/conversation.tsx')
   assert.match(conversation, /\[physician \? 'New rule' : 'Suggested rule', rule\.referral_type, rule\.section\]\.filter\(Boolean\)\.join\(' · '\)/)
   assert.match(conversation, /onClick=\{\(\) => void decide\(true\)\}>Confirm rule<\/button>/)
@@ -119,7 +119,7 @@ test('Overview: teaching goes through the ask bar; a rule is proposed, never sav
   assert.match(conversation, /Not used until you confirm\./)
 })
 
-test('How it’s learning: one sentence, the dot row with a label, one summary line, "See where"', () => {
+test('How it’s learning: one Body line ("Matched your decisions on 9 of the last 14 referrals. Most differences: …"), then "See where"', () => {
   const view = (decided, matched) => ({ decided, matched, differed: decided - matched, min_to_judge: 5 })
   assert.equal(learningSentence(view(10, 8)), 'Your agent is matching you on most referrals.')
   assert.equal(learningSentence(view(10, 6)), 'Your agent is still learning.')
@@ -133,10 +133,16 @@ test('How it’s learning: one sentence, the dot row with a label, one summary l
   assert.equal(differenceText('priority', 'routine', 'soon'), 'Your agent suggested routine. You chose soon.')
   assert.equal(differenceText('fit', 'strong', 'decline'), 'Your agent suggested accept. You declined.')
   assert.equal(differenceText('readiness', 'nothing missing', 'asked for more: Vitamin D'), 'Your agent said nothing was missing. You asked for Vitamin D.')
-  assert.match(pages, /<div className="agent-dots" role="img" aria-label=\{dotsLabel\(differences\)\}>/)
+  assert.equal(matchLine(view(14, 9), [{ dimension: 'visit_type', referral_type: 'Diabetes management', count: 3 }, { dimension: 'priority', referral_type: 'Osteoporosis', count: 2 }]),
+    'Matched your decisions on 9 of the last 14 referrals. Most differences: diabetes management visit type.')
+  assert.equal(matchLine(view(10, 8), groups), 'Matched your decisions on 8 of the last 10 referrals. Differences: diabetes management priority.')
+  assert.equal(matchLine(view(5, 5), []), 'Matched your decisions on 5 of the last 5 referrals.')
+  assert.match(matchLine(view(0, 0), []), /^Nothing to compare yet/)
+  // The dot strip lives inside "See where", with its label.
+  assert.match(pages, /<div className="agent-dots agent-dots-dialog" role="img" aria-label=\{dotsLabel\(view\)\}>/)
   assert.match(agentCss, /\.agent-dots \.matched \{ background: var\(--q-slate\); \}/)
   assert.match(agentCss, /\.agent-dots \.differed \{ border: 2px solid var\(--q-copper\); \}/)
-  assert.match(agentCss, /\.agent-waiting-row \{[^}]*background: var\(--q-soft-tint\)/)
+  assert.doesNotMatch(agentCss, /\.agent-waiting-row|\.agent-rule-card \{|\.agent-v2 \{/, 'no grey cards for lists: the old card rules are gone')
   assert.match(agentCss, /--q-soft-tint: #eef1f4/)
   // The pop-up's footnote: the window and why replaced rules stop counting.
   assert.match(pages, /Based on your last \{view\.decided\} \{view\.decided === 1 \? 'decision' : 'decisions'\}\. When you change a rule, decisions made under the old rule stop counting, so your agent isn’t judged on rules you’ve replaced\./)
@@ -162,10 +168,22 @@ test('sentence case is display-only: stored rule text is never rewritten', () =>
 })
 
 test('every Your agent tab uses the same container, so the header and tabs never shift', () => {
-  assert.match(agentCss, /\.agent-v2 \{ max-width: 960px;/)
-  assert.doesNotMatch(agentCss, /\.agent-v2:has\(/, 'no tab widens the container')
-  assert.match(agentCss, /\.agent-v2-body \{ max-width: 760px;/)
-  assert.match(agentCss, /\.agent-v2-body\.agent-public \{ max-width: none; \}/)
+  // Every tab is in the shared page frame (the same column and title as Home); no wider container.
+  assert.match(pages, /<PageFrame label=\{physician \? 'Your agent'/)
+  assert.doesNotMatch(pages, /className="agent-v2"|agent-v2-body/)
+})
+
+test('a question from the agent becomes a one-line row title and a Small reason; "Front desk" reads "front desk" in a sentence', () => {
+  assert.deepEqual(shortQuestion('You’ve changed Diabetes management referrals to eConsult 2 times. Should I treat eConsult as your default for this type?'),
+    { title: 'Default visit type for diabetes management?', reason: 'You’ve changed these to eConsult twice' })
+  assert.deepEqual(shortQuestion('You accepted 3 Osteoporosis referrals without “Vitamin D level”. Should it be optional (helpful, not required) for this type?'),
+    { title: 'Make vitamin D level optional for osteoporosis?', reason: 'You accepted 3 without it' })
+  assert.deepEqual(shortQuestion('You’ve asked for “Renal function” on 4 Diabetes management referrals. Should I treat it as required before review?'),
+    { title: 'Require renal function for diabetes management?', reason: 'You’ve asked for it 4 times' })
+  assert.deepEqual(shortQuestion('Some context here. Do you see these?'), { title: 'Do you see these?', reason: 'Some context here' })
+  assert.deepEqual(shortQuestion('Anything else'), { title: 'Anything else', reason: 'A question from your agent' })
+  assert.equal(inSentence('Front desk'), 'front desk')
+  assert.equal(inSentence('Maria Lopez'), 'Maria Lopez')
 })
 
 test('Rules: five sections; a more specific rule sits under the one it narrows, only when the version says so', () => {
@@ -177,7 +195,17 @@ test('Rules: five sections; a more specific rule sits under the one it narrows, 
     [['Unrelated', false], ['Nodules in pregnancy', false], ['Even when everything else is complete', true]])
   const orphan = row('Narrows something gone', { refines: { field: 'judgment', text: 'Gone' } })
   assert.deepEqual(orderByRefines([orphan]).map(({ child: c }) => c), [false], 'no parent here: flat, never guessed')
-  assert.match(pages, /<span className="agent-rule-more">More specific<\/span>/)
+  assert.match(pages, /<span className="agent-rule-more">More specific: <\/span>/)
+  // Groups start collapsed (an Overview row opens only its own); sub-labels are Small sans; Edit shows on hover or focus.
+  const rules = pages.slice(pages.indexOf('function RulesTab'), pages.indexOf('const TEXT_FIELDS'))
+  assert.match(rules, /setOpenTypes\(\(current\) => current \?\? \(wanted \? \[wanted\] : \[\]\)\)/)
+  assert.match(rules, /<h3 className="agent-sub-label">/)
+  assert.match(rules, /className="qs-link agent-rule-edit qs-reveal"/)
+  assert.match(rules, /<li key=\{`\$\{row\.rule_id\}-\$\{row\.field\}-\$\{row\.index \?\? 'x'\}`\} className=\{child \? 'child' : ''\}>/)
+  assert.doesNotMatch(rules, /calm-dot|agent-rule-card/, 'no bullet dots, no cards')
+  const css = read('../src/quiet/quiet.css')
+  assert.match(css, /@media \(hover: none\) \{ \.qs-reveal \{ opacity: 1; \} \}/, 'always visible on touch screens')
+  assert.match(css, /\.agent-quiet \.agent-rule-list li\.child \{ padding-left: var\(--qs-space-4\); \}/)
 })
 
 test('Edit rule: text, where it applies, how often it was used; Save is a new version; Retire; staff suggest instead', () => {
@@ -190,10 +218,12 @@ test('Edit rule: text, where it applies, how often it was used; Save is a new ve
   assert.match(edit, /\{row\.editable && <button type="submit" className="calm-pill primary"/, 'only an editor sees Save')
 })
 
-test('Public agent: what it shares on the left, the office chat on the right, through the public agent itself', () => {
+test('Public agent: what it shares, the page, then the office chat in one quiet panel, through the public agent itself', () => {
   const tab = pages.slice(pages.indexOf('function PublicTab'))
   assert.ok(tab.indexOf('agent-public-side') < tab.indexOf('agent-public-chat'))
-  assert.match(tab, /Never urgency signals, “always comes to you” rules or anything unconfirmed\./)
+  assert.match(tab, /Never urgency signals, “always comes to you” rules, anything unconfirmed, or anything about patients\./)
+  assert.equal([...tab.matchAll(/qs-panel/g)].length, 1, 'one quiet panel at most')
+  assert.doesNotMatch(tab, /calm-chip|calm-pill/, 'no pills')
   assert.match(tab, /askPublicPreview\(value\)/)
   assert.match(read('../src/pilotApi.ts'), /askPublicPreview = \(question: string\) => baseApiRequest<PublicAnswer>\('\/api\/me\/practice\/public-profile\/ask'/)
 })

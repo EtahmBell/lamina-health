@@ -10,7 +10,7 @@ import { PANEL_CLOSED, panelReducer, registerPanelHost, openPanel, shortAnswer, 
 import { groupOf, rowText, waitingItems } from '../src/quiet/needs.ts'
 import { alsoSentence, alsoWaiting, initialState, sortNeeds, visibleRows } from '../src/quiet/homeList.ts'
 import { focusableIn, nextFocus } from '../src/quiet/focus.ts'
-import { byDay, matchesFilter, stageOf, TODAY_ROWS } from '../src/quiet/activity.ts'
+import { ACTIVITY_PAGE, byDay, displayNames, matchesFilter, shortNumberLabel, stageOf } from '../src/quiet/activity.ts'
 import { patientRows, tabOf, tabRows, PAGE_ROWS } from '../src/quiet/patients.ts'
 import { fitQuestions, fitWhy } from '../src/quiet/fit.ts'
 import { motionClasses, SETTLE_MS } from '../src/quiet/motion.ts'
@@ -233,11 +233,22 @@ test('Activity: stage words with a dot (hollow prepared, filled done, copper rec
   assert.deepEqual([days.today.length, days.yesterday.length, days.earlier.length], [1, 1, 1])
   assert.deepEqual(entries.filter((e) => matchesFilter(e, 'people')).map((e) => e.id), ['2'], 'channels aren’t people')
   assert.deepEqual(entries.filter((e) => matchesFilter(e, 'received')).map((e) => e.id), ['3'])
-  assert.equal(TODAY_ROWS, 6)
+  assert.equal(ACTIVITY_PAGE, 10)
+  // Short labels so the four numbers sit on one line at 600px (display only).
+  assert.deepEqual([['triaged', 4], ['requests_sent', 1], ['requests_sent', 2], ['replies_received', 3], ['handed_to_scheduling', 1]].map(([key, value]) => shortNumberLabel({ key, value, label: 'x' })),
+    ['triaged', 'request sent', 'requests sent', 'replies', 'to scheduling'])
+  assert.equal(shortNumberLabel({ key: 'new_kind', value: 2, label: 'things done' }), 'things done')
+  // A name a fax wrote as "WHITFIELD, DANA M" reads "Dana M. Whitfield"; abbreviations stay as written.
+  assert.equal(displayNames('Fax received for WHITFIELD, DANA M'), 'Fax received for Dana M. Whitfield')
+  assert.equal(displayNames('Referral for O’BRIEN, MARY-ANNE'), 'Referral for Mary-Anne O’Brien')
+  assert.equal(displayNames('Asked for CT, MRI and TSH'), 'Asked for CT, MRI and TSH')
+  assert.equal(displayNames('Lamina triaged Dana Whitfield'), 'Lamina triaged Dana Whitfield')
   const page = quiet('ActivityPage.tsx')
   assert.doesNotMatch(page + quiet('activity.ts'), /each at its true stage/i)
   assert.match(page, /summary\.sentence/)
-  assert.match(page, /<dl className="calm-numbers">/)
+  // The quiet style: the numbers (Number) above their short labels (Small), top-aligned.
+  assert.match(page, /<dl className="activity-numbers">/)
+  assert.match(page, /<dt className="qs-small">\{shortNumberLabel\(number\)\}<\/dt><dd className="qs-number">\{number\.value\}<\/dd>/)
   // v3 (mockup 4): yesterday and older are one list, "Earlier this week" (or "Earlier"), ten at a time.
   assert.match(page, /const earlier = \[\.\.\.days\.yesterday, \.\.\.days\.earlier\]/)
   assert.match(page, /\{weekOnly \? 'Earlier this week' : 'Earlier'\}/)

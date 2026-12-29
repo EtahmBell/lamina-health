@@ -9,7 +9,7 @@ test('staff see Your Agent in the third person', async ({ as, seed }) => {
   // ux-agent: the full name once (the title), then "Dr. Testwell"; the mode line and summaries name the physician.
   const short = shortDoctor(doctor)
   await expect(main.getByRole('heading', { level: 1 })).toHaveText(`${doctor}’s agent`)
-  await expect(main).toContainText(`it recommends; ${short} decides, you check.`)
+  await expect(main).toContainText(`Shadow mode · ${short} decides, you check`)
   await expect(main).toContainText(`Referrals ${short} takes`)
   await expect(main).toContainText(`+ Suggest a rule to ${short}`)
   for (const phrase of ['Your physician agent', 'Your judgment', 'Teach your agent', 'You decide these', 'Always comes to you', 'always comes to you', 'your agent recommends', 'you decide']) {

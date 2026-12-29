@@ -16,6 +16,10 @@ const HOME_LABEL = '.home-quiet .home-label'
 const HOME_SIZES = /^var\(--home-(narrative|name|more|button|reason|note|small|label)-size\)$/
 /** The one page frame (Home, Patients, Activity: board 45 at the canvas's ~87%), scoped tokens in frame.css only. */
 const FRAME_SIZES = /^var\(--frame-(wordmark|nav|avatar|title|sub|ask|name|detail)-size\)$/
+/** The quiet style (docs/QUIET_STYLE.md): Lead, Label, Row title, Body, Small, footnote, Number, Tab -- defined in quiet.css, usable everywhere. */
+const QUIET_SIZES = /^var\(--qs-(lead|label|row|body|small|foot|number|tab)-size\)$/
+/** A section Label ("WAITING FOR YOU · 2"): uppercase and letter-spaced, quiet.css only. */
+const QUIET_LABEL = '.qs-label'
 const strip = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 /** Every declaration of `prop` in a stylesheet, with the selector it belongs to. */
@@ -50,6 +54,7 @@ test('every pilot stylesheet uses only the five sizes, the two families and the 
     for (const { selector, value } of declarations(css, 'font-size')) {
       if (name === 'home.css' && HOME_SIZES.test(value)) continue
       if (name === 'frame.css' && FRAME_SIZES.test(value)) continue
+      if (QUIET_SIZES.test(value)) continue
       assert.match(value, /^(var\(--type-(title|heading|reading|interface|small)-size\)|inherit)$/, `${name} ${selector}: font-size ${value}`)
     }
     for (const { selector, value } of declarations(css, 'font-family')) {
@@ -71,19 +76,25 @@ test('no uppercase, no letter-spacing and no italics anywhere in the pilot (the 
   for (const name of sheets) {
     const css = read(`../src/quiet/${name}`)
     for (const { selector, value } of declarations(css, 'text-transform')) {
-      if (name === 'home.css' && selector === HOME_LABEL) continue
+      if ((name === 'home.css' && selector === HOME_LABEL) || (name === 'quiet.css' && selector === QUIET_LABEL)) continue
       assert.equal(value, 'none', `${name} ${selector}: text-transform ${value}`)
     }
     for (const { selector, value } of declarations(css, 'font-style')) assert.equal(value, 'normal', `${name} ${selector}: font-style ${value}`)
     for (const { selector, value } of declarations(css, 'letter-spacing')) {
-      if (WORDMARKS.includes(selector) || (name === 'home.css' && selector === HOME_LABEL)) continue
+      if (WORDMARKS.includes(selector) || (name === 'home.css' && selector === HOME_LABEL) || (name === 'quiet.css' && selector === QUIET_LABEL)) continue
       assert.match(value, /^(normal|0)$/, `${name} ${selector}: letter-spacing ${value}`)
     }
   }
   assert.deepEqual(sheets.flatMap((name) => declarations(read(`../src/quiet/${name}`), 'letter-spacing').filter((item) => !/^(normal|0)$/.test(item.value)).map((item) => item.selector)),
-    [...WORDMARKS, HOME_LABEL], 'the wordmark (and Home’s one "NEEDS YOU" label) is the only letter-spaced text')
+    [...WORDMARKS, HOME_LABEL, QUIET_LABEL], 'the wordmark and the section Labels are the only letter-spaced text')
   assert.deepEqual(sheets.flatMap((name) => declarations(read(`../src/quiet/${name}`), 'text-transform').filter((item) => item.value !== 'none').map((item) => `${name} ${item.selector}`)),
-    [`home.css ${HOME_LABEL}`], 'the only uppercase text in the pilot is Home’s "NEEDS YOU" label')
+    [`home.css ${HOME_LABEL}`, `quiet.css ${QUIET_LABEL}`], 'the only uppercase text in the pilot is a section Label')
+  // The quiet style's sizes are defined once, in quiet.css.
+  const quietTokens = strip(read('../src/quiet/quiet.css'))
+  assert.deepEqual([...quietTokens.matchAll(/--qs-([a-z]+)-size:\s*([^;]+);/g)].map((match) => `${match[1]} ${match[2].trim()}`),
+    ['lead 19px', 'label 11px', 'row 15px', 'body 13.5px', 'small 12.5px', 'foot 11.5px', 'number 28px', 'tab 13px'])
+  for (const name of sheets.filter((sheet) => sheet !== 'quiet.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--qs-[a-z]+-size:/, `${name} defines no quiet sizes`)
+  assert.match(quietTokens, /--qs-space-1: 4px; --qs-space-2: 8px; --qs-space-3: 12px; --qs-space-4: 16px; --qs-space-5: 28px; --qs-space-6: 40px;/, 'Home’s spacing steps')
   // Home's sizes are tokens scoped to .home-quiet, defined only in home.css; tokens.css is untouched.
   for (const name of sheets.filter((sheet) => sheet !== 'home.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--home-[a-z]+-size/, name)
   for (const name of sheets.filter((sheet) => sheet !== 'frame.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--frame-[a-z]+-size/, name)

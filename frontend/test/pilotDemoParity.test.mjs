@@ -75,10 +75,10 @@ test('physician-only destinations and controls are hidden for staff, never shown
   assert.match(settings, /\{member\.can_deactivate && deactivating !== member\.id && <button/, 'deactivation is offered only where the server allows it')
   const publicTab = slice(agentPages, 'function PublicTab', 'export type')
   assert.doesNotMatch(publicTab, /disabled=\{!physician/, 'no disabled physician-only inputs')
-  assert.match(publicTab, /: physician \? <ul className="agent-public-types">/)
-  assert.match(agentPages, /\{!physician \? <span className="agent-switch-state">/, 'staff read the mode; no switch')
+  assert.match(publicTab, /: physician \? <ul className="qs-rows agent-public-types">/)
+  assert.match(agentPages, /\{!physician \? <span className="agent-cap-state">/, 'staff read the mode; no switch')
   const rules = slice(agentPages, 'function RulesTab', 'export function orderByRefines')
-  assert.match(rules, /\{physician && <div className="agent-rules-foot">/)
+  assert.match(rules, /\{physician && <p className="qs-small agent-foot">/)
   // Only physicians answer the agent's questions: the fit-question pop-up is the one place, fed only
   // by items the server gives physicians; Activity has no answer controls.
   assert.doesNotMatch(quiet('ActivityPage.tsx'), /answerLearningQuestion/)
@@ -97,7 +97,7 @@ test('Home reads the projection (and records the visit); Activity and the top ba
 
 test('Patients is patient-oriented with honest filters; the referral page has its two columns and sections', () => {
   const list = quiet('PatientsPage.tsx')
-  for (const text of ['calm-tabs-local', "'Your move'", "'Waiting on others'", "'Closed'", 'Lamina doesn’t show them as booked', 'charts stay in your EHR']) assert.ok(list.includes(text), text)
+  for (const text of ['className="qs-tabs" role="tablist"', "'Your move'", "'Waiting on others'", "'Closed'", 'Lamina doesn’t show them as booked', 'charts stay in your EHR']) assert.ok(list.includes(text), text)
   assert.ok(!list.includes('Previous care'), 'accepted referrals are not presented as previous care')
   assert.ok(!list.includes('Coming up'), 'no bookings exist to show')
   assert.match(list, /lead\.phase\?\.label/, 'the shared status words')
@@ -112,13 +112,14 @@ test('Your agent follows the mockup: header, four tabs, then Overview in order (
   const pages = quiet('AgentPages.tsx')
   const overview = slice(pages, 'function OverviewTab', '/* ================================================================== Rules */')
   // agent_mockups 05: how it's learning (unboxed), waiting for you (the only tinted area), referrals you take. No Teach card.
-  const order = ['className="agent-learning', 'className="agent-waiting', 'id="agent-types"']
+  // The quiet style: one match line, waiting for you, referrals you take.
+  const order = ['className="qs-body agent-match', 'agent-waiting calm-in', 'id="agent-types"']
   const positions = order.map((marker) => overview.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'learning, waiting, referrals you take')
   assert.doesNotMatch(overview, /agent-teach/)
   assert.match(pages, /const TAB_LABELS: Record<AgentTab, string> = \{ overview: 'Overview', rules: 'Rules', capabilities: 'Capabilities', public: 'Public agent' \}/)
-  assert.match(pages, /<h1 id="agent-title" className="agent-v2-title">\{fullName\}’s agent<\/h1>/)
+  assert.match(pages, /<PageFrame label=\{physician \? 'Your agent' : `\$\{fullName\}’s agent`\} className="agent-quiet" title=\{physician \? 'Your agent' : `\$\{fullName\}’s agent`\}/)
   assert.doesNotMatch(pages, /AgentAvatar/)
 })
 
@@ -242,7 +243,7 @@ test('general physician wording: no endocrine-only prompts or specialist-only fa
   for (const [name, text] of [['Pilot.tsx', pilot], ['PilotAgent.tsx', agent], ['quiet/AgentPages.tsx', quiet('AgentPages.tsx')], ['PilotNetwork.tsx', network], ['PublicPages.tsx', source('PublicPages.tsx')]]) {
     assert.doesNotMatch(text, /[Tt]hyroid|\bTSH\b|[Ii]nsulin pump|'Specialty practice'|specialty practices/, name)
   }
-  // Physicians see "Your physician agent"; staff see the physician's agent in the third person.
-  assert.match(quiet('AgentPages.tsx'), /<p className="calm-field">\{physician \? 'Your agent' : 'Your practice’s agent'\}<\/p>/)
+  // Physicians see "Your agent"; staff see the physician's agent in the third person.
+  assert.match(quiet('AgentPages.tsx'), /title=\{physician \? 'Your agent' : `\$\{fullName\}’s agent`\}/)
   assert.match(practicePortrait({ name: 'P', specialty: null }, []), /^Your practice\./)
 })
