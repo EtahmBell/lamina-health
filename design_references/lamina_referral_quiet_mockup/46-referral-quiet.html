@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Referral page, quiet</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EF}
+a{color:#34475B}a:hover{color:#1F2E3D}
+button{font-family:inherit}
+input::placeholder{color:#737A85}
+.lbl{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:1px solid #E4E0D8;margin:0}
+.lbl h2{margin:0;font-size:12.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#5A6270}
+.lbl a,.lbl span{font-size:13.5px}
+.sec{margin-top:46px;scroll-margin-top:24px;border-radius:10px}
+@keyframes lmFlash{0%{background:rgba(52,71,91,0);box-shadow:0 0 0 14px rgba(52,71,91,0)}18%{background:#EDEFF2;box-shadow:0 0 0 14px #EDEFF2}100%{background:rgba(237,239,242,0);box-shadow:0 0 0 14px rgba(237,239,242,0)}}
+.flash{animation:lmFlash 1400ms ease-out}
+@media (prefers-reduced-motion: reduce){.flash{animation:none;outline:2px solid #C9D2DC;outline-offset:10px}}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:12px 0;border-bottom:1px solid #EEEAE2;font-size:15.5px;line-height:1.5}
+.kv dt{color:#5A6270;font-size:14.4px;white-space:nowrap}
+.kv dd{margin:0;color:#1C2430}
+.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid #EEEAE2}
+.row .t{flex:1 1 auto;min-width:0}
+.row .n{font-size:15.5px;color:#1C2430}
+.row .s{margin-top:3px;font-size:14.4px;color:#5A6270}
+.st{flex:none;font-size:14.4px;color:#5A6270;display:flex;align-items:center;gap:7px}
+.dot{width:7px;height:7px;border-radius:50%;background:#34475B;display:inline-block}
+.small{font-size:14.4px;color:#5A6270}
+.toc a{display:block;padding:5px 0 5px 12px;margin-left:-12px;border-left:1px solid transparent;font-size:14.4px;color:#5A6270;text-decoration:none}
+.toc a.on{color:#1C2430;border-left-color:#1C2430}
+.btn{padding:8px 15px;border-radius:8px;border:1px solid #DAD5CB;background:#FFFFFF;color:#1C2430;font-size:14.4px;cursor:pointer}
+.btn.p{background:#34475B;border-color:#34475B;color:#FFFFFF;font-weight:500}
+.tip{position:relative;cursor:help;border-bottom:1px dotted #9AA0A8}
+.tip:hover::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);width:280px;white-space:normal;background:#1C2430;color:#FFFFFF;font-size:13px;line-height:1.45;padding:8px 10px;border-radius:6px;z-index:5}
+@keyframes lmIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.lm-in{animation:lmIn 420ms ease-out both}
+@media (prefers-reduced-motion: reduce){.lm-in{animation:none}}
+</style>
+</helmet>
+
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #F6F4EF; font-family: Inter, system-ui, sans-serif; color: #1C2430">
+  <header>
+    <div style="max-width: 1120px; margin: 0 auto; padding: 22px 40px; display: flex; align-items: center; gap: 44px; flex-wrap: wrap">
+      <a href="#" aria-label="Lamina, home" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #1C2430">
+        <svg width="24" height="24" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 4.5v17M4.5 13h17" stroke="#34475B" stroke-width="1.3"/><circle cx="13" cy="3" r="2" fill="#A5553A"/><circle cx="13" cy="23" r="2" fill="#34475B"/><circle cx="3" cy="13" r="1.7" fill="#34475B"/><circle cx="23" cy="13" r="1.7" fill="#A5553A"/></svg>
+        <span style="font-family: Newsreader, Georgia, serif; font-size: 19px; letter-spacing: 0.2em">LAMINA</span>
+      </a>
+      <nav aria-label="Main" style="display: flex; gap: 28px; flex-grow: 1; font-size: 14px">
+        <a href="#" style="text-decoration: none; color: #5A6270; padding: 6px 0">Home</a>
+        <a href="#" aria-current="page" style="text-decoration: none; color: #1C2430; font-weight: 500; border-bottom: 1px solid #1C2430; padding: 6px 0">Patients</a>
+        <a href="#" style="text-decoration: none; color: #5A6270; padding: 6px 0">Activity</a>
+      </nav>
+      <button aria-label="Profile, your agent and settings" style="width: 34px; height: 34px; border-radius: 50%; border: 1px solid #DAD5CB; background: #FBFAF7; color: #34475B; font-size: 12px; font-weight: 600">LS</button>
+    </div>
+  </header>
+
+  <div style="position: relative; width: 100%; max-width: 1440px; margin: 0 auto; box-sizing: border-box">
+    <nav class="toc" aria-label="On this page" style="position: absolute; left: 212px; top: 72px; width: 160px">
+      <a href="#" style="margin-bottom: 116px; color: #34475B">← Patients</a>
+      <div class="small" style="font-size: 12.5px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; margin-bottom: 8px">On this page</div>
+      <a href="#sec-reason" class="{{toc_reason}}" onClick="{{go_reason}}">Reason</a><a href="#sec-summary" class="{{toc_summary}}" onClick="{{go_summary}}">Clinical summary</a><a href="#sec-checklist" class="{{toc_checklist}}" onClick="{{go_checklist}}">Checklist</a><a href="#sec-requests" class="{{toc_requests}}" onClick="{{go_requests}}">Requests</a><a href="#sec-documents" class="{{toc_documents}}" onClick="{{go_documents}}">Documents</a><a href="#sec-contacts" class="{{toc_contacts}}" onClick="{{go_contacts}}">Contacts</a><a href="#sec-history" class="{{toc_history}}" onClick="{{go_history}}">History</a>
+    </nav>
+
+    <aside aria-label="Decision" class="lm-in" style="position: absolute; left: 1068px; top: 222px; width: 280px; border-left: 1px solid #DAD5CB; padding: 2px 0 2px 20px; box-sizing: border-box; animation-delay: 160ms">
+      <div style="font-size: 12.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #5A6270">Your decision</div>
+      <div style="margin-top: 10px; font-size: 17px; font-weight: 500; line-height: 1.35">See Tonjit for diabetes management?</div>
+      <div class="small" style="margin-top: 12px">Lamina suggests</div>
+      <div style="margin-top: 3px; font-size: 15.5px; line-height: 1.45; color: #1C2430"><span style="font-weight: 500">Accept</span><span style="color: #9AA0A8"> · </span><span style="font-weight: 500">Soon</span><span style="color: #9AA0A8"> · </span><span style="font-weight: 500">In person</span> <a href="#" style="margin-left: 6px; font-size: 14.4px">Why</a></div>
+      <div style="margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap"><button class="btn p">Accept</button><button class="btn">Redirect</button><button class="btn">Decline</button></div>
+      <div style="margin-top: 12px; font-size: 13px; color: #737A85">Front desk checks before anything is sent.</div>
+    </aside>
+
+    <main style="width: 616px; margin: 0 auto; padding: 64px 0 40px; box-sizing: border-box">
+      <h1 class="lm-in" style="margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 41px; line-height: 1.15">Tonjit Askarov</h1>
+      <div class="small lm-in" style="margin-top: 11px; animation-delay: 60ms">52 · Male · Born Mar 18, 1974 · from Dr. Lianne Cha (Fictional)</div>
+      <div class="lm-in" style="margin-top: 14px; display: inline-flex; align-items: center; gap: 9px; padding: 6px 14px 6px 10px; border-radius: 999px; background: #EEF1F4; font-size: 14.4px; color: #3E4652; animation-delay: 100ms"><span class="dot"></span><span>Marked ready by Front desk, today 5:56 AM · <span class="tip" data-tip="“Complete packet; HbA1c and kidney function are recent.”">see note</span></span></div>
+
+      <section class="sec lm-in" id="sec-reason" aria-label="Reason" style="margin-top: 30px; animation-delay: 140ms">
+        <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 22px; line-height: 1.45">Persistent worsening type 2 diabetes despite medication escalation. Please evaluate for treatment intensification.</p>
+        <div style="margin-top: 18px; display: grid; grid-template-columns: auto auto auto; justify-content: start; column-gap: 24px; row-gap: 6px; align-items: center">
+          <div style="font-size: 14.4px; color: #5A6270; padding-left: 12px; line-height: 1.4">Urgency</div>
+          <div style="font-size: 14.4px; color: #5A6270; padding-left: 12px; line-height: 1.4">Type</div>
+          <div style="font-size: 14.4px; color: #5A6270; padding-left: 12px; line-height: 1.4">Received</div>
+          <span class="tip" data-tip="Marked soon by the referring office. Lamina doesn't set urgency." style="display: inline-block; box-sizing: border-box; height: 28px; line-height: 26px; font-size: 13.5px; border-radius: 999px; padding: 0 11px; border: 1px solid #E5CDBB; color: #8A4630; background: transparent; justify-self: start">Soon</span>
+          <span style="display: inline-block; box-sizing: border-box; height: 28px; line-height: 26px; font-size: 13.5px; border-radius: 999px; padding: 0 11px; border: 1px solid #E6EBF1; color: #34475B; background: #E6EBF1; justify-self: start">Diabetes management</span>
+          <span style="display: inline-block; box-sizing: border-box; height: 28px; line-height: 26px; font-size: 13.5px; border-radius: 999px; padding: 0 11px; border: 1px solid #EEF1F4; color: #3E4652; background: #EEF1F4; justify-self: start">Yesterday, 4:01 AM · 4 pages</span>
+        </div>
+      </section>
+
+      <section class="sec" id="sec-summary" aria-label="Clinical summary">
+        <div class="lbl"><h2>Clinical summary</h2><a href="#">View packet</a></div>
+        <dl style="margin: 0">
+          <div class="kv"><dt>HbA1c</dt><dd>7.1% → 9.6% over 18 months <span class="small">· latest Nov 26</span></dd></div>
+          <div class="kv"><dt>Treatment</dt><dd>Metformin, then metformin + sitagliptin</dd></div>
+          <div class="kv"><dt>Weight</dt><dd>84 → 91 kg</dd></div>
+          <div class="kv"><dt>Kidney</dt><dd>eGFR 97, urine albumin normal <span class="small">· Oct 10</span></dd></div>
+          <div class="kv"><dt>Allergies</dt><dd>None known</dd></div>
+        </dl>
+        <sc-if value="{{labs}}" hint-placeholder-val="{{ false }}">
+          <dl class="lm-in" style="margin: 0">
+            <div class="kv"><dt>HbA1c history</dt><dd>Mar 28: 7.8% · May 28: 8.7% · Nov 26: 9.6%</dd></div>
+            <div class="kv"><dt>Fasting glucose</dt><dd>214 mg/dL <span class="small">· Nov 26</span></dd></div>
+            <div class="kv"><dt>Creatinine</dt><dd>0.9 mg/dL <span class="small">· Oct 10</span></dd></div>
+          </dl>
+        </sc-if>
+        <button onClick="{{toggleLabs}}" style="margin-top: 10px; border: none; background: none; padding: 0; color: #34475B; text-decoration: underline; font-size: 14.4px; cursor: pointer">{{labsLabel}}</button>
+      </section>
+
+      <section class="sec" id="sec-checklist" aria-label="Checklist">
+        <div class="lbl"><h2>Checklist · 3 of 3 in</h2><span class="tip small" data-tip="What your rule for diabetes management asks for. Each item shows who sent and verified it.">?</span></div>
+        <div class="row"><div class="t"><div class="n">Recent HbA1c</div><div class="s">From Cha Family Medicine · verified by Front desk · Nov 26</div></div><span class="st"><span class="dot"></span>Received</span></div>
+        <div class="row"><div class="t"><div class="n">Renal function (eGFR)</div><div class="s">From Cha Family Medicine · verified by Front desk · Oct 10</div></div><span class="st"><span class="dot"></span>Received</span></div>
+        <div class="row"><div class="t"><div class="n">Home glucose log</div><div class="s">From Cha Family Medicine · verified by Front desk · Nov 20</div></div><span class="st"><span class="dot"></span>Received</span></div>
+      </section>
+
+      <section class="sec" id="sec-requests" aria-label="Requests">
+        <div class="lbl"><h2>Requests</h2><a href="#">+ Ask the referring office</a></div>
+        <p class="small" style="margin: 12px 0 0">Nothing requested. Everything your rule needs is in.</p>
+      </section>
+
+      <section class="sec" id="sec-documents" aria-label="Documents">
+        <div class="lbl"><h2>Documents · 1</h2><a href="#">+ Attach</a></div>
+        <div class="row"><div class="t"><div class="n">cha-referral-askarov.txt</div><div class="s">4 pages · uploaded Dec 28</div></div><a href="#" class="small">View</a></div>
+      </section>
+
+      <section class="sec" id="sec-contacts" aria-label="Contacts">
+        <div class="lbl"><h2>Contacts</h2><a href="#">Patient record</a></div>
+        <dl style="margin: 0">
+          <div class="kv"><dt>Referred by</dt><dd>Dr. Lianne Cha (Fictional) <span class="small">· Cha Family Medicine · fax (555) 010-3100</span></dd></div>
+          <div class="kv"><dt>Patient</dt><dd>(555) 010-4101 <span class="small">· Lamina Demo PPO</span></dd></div>
+        </dl>
+      </section>
+
+      <section class="sec" id="sec-history" aria-label="History">
+        <div class="lbl"><h2>History · 4</h2><a href="#">Show all</a></div>
+        <dl style="margin: 0">
+          <div class="kv"><dt>Today, 5:56 AM</dt><dd>Marked ready by Front desk</dd></div>
+          <div class="kv"><dt>Yesterday, 4:05 AM</dt><dd>Checked against your rules by Lamina</dd></div>
+          <div class="kv"><dt>Yesterday, 4:01 AM</dt><dd>Referral received by fax</dd></div>
+        </dl>
+      </section>
+    </main>
+  </div>
+
+  <div style="position: sticky; bottom: 0; flex: none; padding: 12px 32px 24px; display: flex; justify-content: center; background: linear-gradient(rgba(246,244,239,0), #F6F4EF 40%)">
+    <div style="width: 100%; max-width: 560px; display: flex; align-items: center; gap: 10px; background: #FFFFFF; border: 1px solid #DAD5CB; border-radius: 999px; padding: 5px 5px 5px 8px; box-shadow: 0 3px 14px rgba(28,36,48,0.06)">
+      <span style="flex: none; font-size: 13px; color: #34475B; background: #E8ECF0; border-radius: 999px; padding: 5px 10px">About Tonjit ×</span>
+      <label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask Lamina</label>
+      <input id="ask" placeholder="Ask about Tonjit…" style="flex: 1 1 auto; min-width: 0; border: none; outline: none; background: transparent; font-family: Newsreader, Georgia, serif; font-size: 16px; color: #1C2430; padding: 8px 0">
+      <button aria-label="Send" style="width: 36px; height: 36px; flex: none; border-radius: 50%; border: none; background: #34475B; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2000}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const labs = Boolean(st.labs);
+const active = st.active || 'reason';
+const keys = ["reason", "summary", "checklist", "requests", "documents", "contacts", "history"];
+const go = k => e => {
+  if (e && e.preventDefault) e.preventDefault();
+  const el = document.getElementById('sec-' + k);
+  if (el) {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1500);
+    el.setAttribute('tabindex', '-1');
+    if (el.focus) el.focus({ preventScroll: true });
+  }
+  this.setState({ active: k });
+};
+const v = {
+labs,
+labsLabel: labs ? 'Show fewer' : 'Show all labs (3 more)',
+toggleLabs: () => this.setState({ labs: !labs })
+};
+keys.forEach(k => { v['toc_' + k] = k === active ? 'on' : ''; v['go_' + k] = go(k); });
+return v;
+}
+}
+</script>
+</body>
+</html>

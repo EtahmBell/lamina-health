@@ -15,7 +15,10 @@
 .calm-in { animation: calmIn 360ms ease-out both; }
 
 /* ---------------------------------------------------------------- the shell */
-.quiet.calm-shell { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); display: flex; height: calc(100dvh - var(--synthetic-banner-h, 0px) - var(--demo-banner-h, 0px)); min-height: 0; overflow: hidden; background: var(--q-ground); color: var(--q-ink); }
+/* The shell and the conversation panel are containing blocks (position: relative) so their overflow clipping also
+ * holds absolutely positioned descendants (an sr-only label in the closed panel used to escape to <body> and
+ * widen the page by ~40px). Nothing inside them may add to the page's scroll width, open or closed. */
+.quiet.calm-shell { position: relative; font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); display: flex; height: calc(100dvh - var(--synthetic-banner-h, 0px) - var(--demo-banner-h, 0px)); min-height: 0; overflow: hidden; background: var(--q-ground); color: var(--q-ink); }
 .calm-column { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .calm-bar { flex: none; background: var(--q-ground); }
 .calm-bar-inner { max-width: 1120px; margin: 0 auto; padding: 18px 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 44px; }
@@ -52,7 +55,7 @@
 .calm-send:focus-visible { box-shadow: 0 0 0 2px var(--q-surface), 0 0 0 4px var(--q-slate); }
 
 /* ---------------------------------------------------------------- the conversation panel */
-.calm-panel { flex: none; width: 0; overflow: hidden; background: var(--q-surface-2); border-left: 0 solid transparent;
+.calm-panel { position: relative; flex: none; width: 0; overflow: hidden; background: var(--q-surface-2); border-left: 0 solid transparent;
   transition: width 380ms cubic-bezier(.2, .7, .2, 1), box-shadow 380ms ease-out; }
 .calm-panel:not(.open) { visibility: hidden; transition: width 380ms cubic-bezier(.2, .7, .2, 1), box-shadow 380ms ease-out, visibility 0s linear 380ms; }
 .calm-panel.open { width: 440px; border-left: 1px solid var(--q-border); box-shadow: -8px 0 30px rgba(28, 36, 48, .06); }

@@ -32,7 +32,7 @@ export function NeedsPage({ status, navigate }: { status: PilotStatus; navigate:
 
   return <div className="calm-page page-frame home-quiet">
     <main className="page-frame-main" aria-label="Needs you">
-      <p className="home-back"><QuietLink to={pilotPaths.home} navigate={navigate}>Home</QuietLink></p>
+      <p className="home-back"><QuietLink to={pilotPaths.home} navigate={navigate} label="Back to Home">← Home</QuietLink></p>
       <h1 className="page-frame-title home-greeting">Needs you</h1>
       <section className="home-needs" aria-labelledby="needs-all-label">
         <div className="home-needs-head">

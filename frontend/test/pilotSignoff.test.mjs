@@ -89,7 +89,7 @@ test('one statement of where a referral stands, from the server', () => {
   // the referral page, Home and Patients (backend/pilot/standing.py, tested in
   // tests/test_pilot_followup.py); the page renders them and never recomputes them.
   // ux-referral: the page renders the server's words (phase label, still open, readiness) and never recomputes them.
-  assert.match(referralSrc, /if \(!closed && detail\.standing\?\.still_open && [^)]*\)\) notes\.push\(<p key="open" className="pilot-still-open ref-note">\{detail\.standing\.still_open\}<\/p>\)/)
+  assert.match(referralSrc, /if \(!closed && detail\.standing\?\.still_open && [^)]*\)\) notes\.push\(<p key="open" className="qs-small pilot-still-open ref-note">\{detail\.standing\.still_open\}<\/p>\)/)
   assert.match(referralSrc, /standing\?\.readiness_text/)
   assert.doesNotMatch(source('pilotState.ts'), /export function referralStanding/)
 })

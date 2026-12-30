@@ -1,7 +1,8 @@
 /* Type system + referral page v3 + Activity (design_references/referral_v3_mockups). Synthetic data only.
  *
- * - Every framed page (Home, Needs you, Patients, Activity, the four Your agent tabs) uses only the quiet
- *   style's sizes (docs/QUIET_STYLE.md); every other pilot screen the five styles (Title 38/32, Heading 22,
+ * - Every framed page (Home, Needs you, Patients, Activity, the referral page, the patient detail, the four
+ *   Your agent tabs) and every quiet-scoped surface (`.qs-scope`: Settings, the public practice page and its
+ *   in-app preview) uses only the quiet style's sizes (docs/QUIET_STYLE.md); every other pilot screen the five styles (Title 38/32, Heading 22,
  *   Reading 17, Interface 15, Small 13). Two families (Newsreader, Inter), weights 400/500, no italics; the
  *   only uppercase, letter-spaced text is a section Label (and the LAMINA wordmark). Measured from computed styles.
  * - The referral page: "On this page" on the left marks the section being read; a clinical-summary fact
@@ -38,8 +39,9 @@ async function typeOffences(page: Page, label: string): Promise<Offence[]> {
       const style = getComputedStyle(node)
       if (style.visibility === 'hidden' || style.display === 'none') continue
       checked += 1
-      // The public-page preview on the Public tab is that other page, held to its own (legacy) sizes.
-      const framed = node.closest('.page-frame') !== null && node.closest('.pilot-public-preview') === null
+      // Framed pages, and the quiet-scoped surfaces outside a frame (Settings, the public practice page and its preview).
+      // (The public page's own header and footer belong to it.)
+      const framed = node.closest('.page-frame, .qs-scope, .public-shell') !== null
       const bar = node.closest('.calm-bar') !== null
       const ask = node.closest('.calm-askbar') !== null
       const label = node.closest('.home-quiet .home-label, .qs-label') !== null
@@ -99,6 +101,11 @@ test('every pilot screen uses only the five type styles', async ({ as, seed }) =
   await visit(physician, '/me/agent?tab=capabilities', 'Your agent · Capabilities', () => expect(physician.getByText(/^Off does nothing/).first()).toBeVisible())
   await visit(physician, '/me/agent?tab=public', 'Your agent · Public', () => expect(physician.getByText('Talk to it as a referring office').first()).toBeVisible())
   await visit(physician, '/me/network', 'Colleagues', () => expect(physician.locator('.colleagues-colleague').first()).toBeVisible())
+  // The patient detail, opened from the referral's Contacts.
+  await openReferral(physician, seedState().referrals.packet!)
+  await physician.locator('#ref-contacts').getByRole('link', { name: 'Patient record' }).click()
+  await expect(physician.locator('.patient-referrals')).toBeVisible()
+  offences.push(...await typeOffences(physician, 'Patient detail'))
   await visit(physician, '/me/practice', 'Settings', () => expect(physician.getByRole('dialog', { name: 'Settings' })).toBeVisible())
   for (const section of ['Practice', 'Team', 'Sign-in and security']) {
     await physician.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: section }).click()
@@ -112,24 +119,24 @@ test('every pilot screen uses only the five type styles', async ({ as, seed }) =
   await staff.waitForTimeout(900)
   offences.push(...await typeOffences(staff, 'Staff · Referral'))
   const office = await as('office')
+  await visit(office, `/p/${seed.public_slug}`, 'Public practice page', () => expect(office.locator('.public-quiet h1')).toBeVisible())
   await visit(office, '/claim/sign-in?return=%2Fme%2Fhome', 'Sign-in', () => expect(office.getByLabel('Email')).toBeVisible())
   await visit(office, '/claim/sign-up?return=%2Fme%2Fhome', 'Request access', () => expect(office.getByRole('heading', { level: 1 })).toBeVisible())
   expect(offences, offences.map((item) => `${item.where} “${item.text}”: ${item.what}`).join('\n')).toEqual([])
 })
 
-test('phones: the title is 32 px and the five styles hold', async ({ as }) => {
+test('phones: the title is 30 px, the quiet sizes hold, and "On this page" is hidden', async ({ as }) => {
   seedStep('referral-page-scenarios')
   const physician = await as('physician')
   await physician.setViewportSize({ width: 390, height: 844 })
   await openReferral(physician, seedState().referrals.packet!)
   await physician.waitForTimeout(900)
-  await expect(physician.locator('h1.calm-h1')).toHaveCSS('font-size', '32px')
+  await expect(physician.locator('h1.page-frame-title')).toHaveCSS('font-size', '30px')
   expect(await typeOffences(physician, 'Referral (phone)')).toEqual([])
-  // The "On this page" row scrolls inside the column; the page never scrolls sideways.
+  // Under 1180 px "On this page" hides; the page never scrolls sideways.
   const overflow = await physician.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth])
   expect(overflow[0], 'no horizontal page overflow').toBeLessThanOrEqual(overflow[1])
-  const nav = await physician.getByRole('navigation', { name: 'On this page' }).boundingBox()
-  expect(nav!.x + nav!.width).toBeLessThanOrEqual(390)
+  await expect(physician.getByRole('navigation', { name: 'On this page' })).toBeHidden()
   await physician.setViewportSize({ width: 1440, height: 900 })
 })
 
@@ -141,33 +148,41 @@ test('On this page: a sticky list on the left marks the section being read as th
   const nav = physician.getByRole('navigation', { name: 'On this page' })
   await expect(nav.getByRole('link')).toHaveText(['Reason', 'Clinical summary', 'Checklist', 'Requests', 'Documents', 'Contacts', 'History'])
   await expect(nav.getByRole('link', { name: 'Reason' })).toHaveAttribute('aria-current', 'true')
-  // Three columns: the list left (about 170), the sections (up to 640), the card right (300).
+  // Board 46: the list in the left margin ending 40 px before the 600 px body; the decision 240 px, 40 px right of it.
   const [list, sections, card] = await Promise.all([nav.boundingBox(), physician.locator('.ref-sections').boundingBox(), physician.locator('aside.ref-next').boundingBox()])
-  expect(Math.round(list!.width)).toBe(170)
-  expect(sections!.width).toBeLessThanOrEqual(640)
-  expect(Math.round(card!.width)).toBe(300)
-  expect(list!.x + list!.width).toBeLessThan(sections!.x)
-  expect(sections!.x + sections!.width).toBeLessThan(card!.x)
+  expect(Math.round(sections!.width)).toBe(600)
+  expect(Math.round(card!.width)).toBe(240)
+  expect(Math.round(sections!.x - (list!.x + list!.width))).toBe(40)
+  expect(Math.round(card!.x - (sections!.x + sections!.width))).toBe(40)
+  // Both start level with the reason sentence.
+  const reason = await physician.locator('.ref-reason').boundingBox()
+  expect(Math.abs(list!.y - reason!.y)).toBeLessThanOrEqual(8)
+  expect(Math.abs(card!.y - reason!.y)).toBeLessThanOrEqual(8)
   // Scrolling moves the dot; the list stays in view.
-  await physician.locator('#ref-documents').evaluate((node) => node.scrollIntoView({ block: 'start' }))
-  await expect(nav.getByRole('link', { name: 'Documents' })).toHaveAttribute('aria-current', 'true')
+  // (A section near the end can't reach the top: at the bottom of the page the last section is marked.)
+  await physician.locator('#ref-clinical').evaluate((node) => node.scrollIntoView({ block: 'start' }))
+  await expect(nav.getByRole('link', { name: 'Clinical summary' })).toHaveAttribute('aria-current', 'true')
   await expect(nav.getByRole('link', { name: 'Reason' })).not.toHaveAttribute('aria-current', 'true')
   await expect(nav).toBeInViewport()
-  // A click jumps there and marks it.
-  await nav.getByRole('link', { name: 'Clinical summary' }).click()
-  await expect(nav.getByRole('link', { name: 'Clinical summary' })).toHaveAttribute('aria-current', 'true')
-  await expect(physician.locator('#ref-clinical h2')).toBeInViewport()
+  // A click jumps there, marks it, tints it and focuses it.
+  await nav.getByRole('link', { name: 'Checklist' }).click()
+  await expect(nav.getByRole('link', { name: 'Checklist' })).toHaveAttribute('aria-current', 'true')
+  await expect(physician.locator('#ref-checklist')).toHaveClass(/ref-flash/)
+  await expect(physician.locator('#ref-checklist')).toBeFocused()
+  await expect(physician.locator('#ref-checklist h2')).toBeInViewport()
   // No old tab row above the sections.
   await expect(physician.locator('.ref-sections > nav')).toHaveCount(0)
-  // Tablet (1024): the list becomes a row above the sections; the card stays on the right; nothing overflows.
-  await physician.setViewportSize({ width: 1024, height: 800 })
+  // Under 1180 px: "On this page" hides and the decision moves into the body, under the header; the body stays 600 px.
+  await physician.setViewportSize({ width: 1100, height: 800 })
   await physician.locator('.calm-scroll').evaluate((node) => node.scrollTo({ top: 0 }))
-  const [row, column, aside] = await Promise.all([nav.boundingBox(), physician.locator('.ref-sections').boundingBox(), physician.locator('aside.ref-next').boundingBox()])
-  expect(row!.y + row!.height).toBeLessThanOrEqual(column!.y + 1)
-  expect(Math.round(aside!.width)).toBe(300)
-  expect(column!.x + column!.width).toBeLessThan(aside!.x)
+  await expect(nav).toBeHidden()
+  const [column, aside, head] = await Promise.all([physician.locator('.ref-sections').boundingBox(), physician.locator('aside.ref-next').boundingBox(), physician.locator('.ref-head').boundingBox()])
+  expect(Math.round(column!.width)).toBe(600)
+  expect(Math.round(aside!.x)).toBe(Math.round(column!.x))
+  expect(aside!.y).toBeGreaterThanOrEqual(head!.y + head!.height - 1)
+  expect(aside!.y + aside!.height).toBeLessThanOrEqual(column!.y + 1)
   // Nothing on the referral page is wider than the window.
-  const wide = await physician.evaluate(() => Array.from(document.querySelectorAll('main.ref-page *'))
+  const wide = await physician.evaluate(() => Array.from(document.querySelectorAll('main.ref-main *'))
     .filter((node) => node.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
     .slice(0, 6).map((node) => `${node.tagName.toLowerCase()}.${Array.from(node.classList).join('.')} → ${Math.round(node.getBoundingClientRect().right)}`))
   expect(wide, 'nothing on the page wider than the window').toEqual([])
@@ -181,15 +196,15 @@ test('the packet pop-up opens at a fact’s page with its line highlighted; docu
   await openReferral(physician, seedState().referrals.packet!)
   const clinical = physician.locator('#ref-clinical')
   await expect(clinical.locator('.ref-page-chip')).toHaveCount(0)
-  await expect(clinical.locator('.ref-packet-line')).toHaveText(/^From the referral packet(, \d+ pages?)?\. View packet$/)
-  // A fact on page 2 opens page 2 with its own line highlighted.
-  await clinical.getByRole('button', { name: /^Lisinopril 10 mg, daily\. Show page 2 of / }).click()
+  await expect(clinical.getByRole('button', { name: 'View packet' })).toBeVisible()
+  // A fact on page 2 (the Treatment row) opens page 2 with its own line highlighted.
+  await clinical.getByRole('button', { name: /^Treatment: .*Lisinopril 10 mg, daily\. Show page 2 of / }).click()
   const dialog = physician.getByRole('dialog')
   await expect(dialog.getByRole('tab', { name: 'Page 2' })).toHaveAttribute('aria-selected', 'true')
   await expect(dialog.locator('.packet-line.on')).toHaveCount(1)
   await expect(dialog.locator('.packet-line.on')).toContainText('Lisinopril 10 mg')
   await expect(dialog.locator('.packet-line.on')).toBeInViewport()
-  await expect(dialog).toContainText('Highlighted: the line behind “Lisinopril 10 mg, daily” in the clinical summary.')
+  await expect(dialog).toContainText(/Highlighted: the line behind “Calcium 600 mg with vitamin D, daily” in the clinical summary\./)
   // Page tabs switch pages; the highlight belongs to its page.
   await dialog.getByRole('tab', { name: 'Page 1' }).click()
   await expect(dialog.getByRole('tab', { name: 'Page 1' })).toHaveAttribute('aria-selected', 'true')
@@ -197,9 +212,9 @@ test('the packet pop-up opens at a fact’s page with its line highlighted; docu
   await expect(dialog).toContainText('is on page 2')
   await physician.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  // Documents: one row each (name, pages · channel · date, View), opening the same pop-up at page 1.
+  // Documents: one row each (name, "4 pages · uploaded Dec 28", View), opening the same pop-up at page 1.
   const row = physician.locator('#ref-documents .ref-doc-row').first()
-  await expect(row.locator('.ref-doc-meta')).toHaveText(/^\d+ pages? · (fax|email|upload) · /)
+  await expect(row.locator('.ref-doc-meta')).toHaveText(/^\d+ pages? · (faxed|emailed|uploaded) [A-Z][a-z]{2} \d+/)
   await expect(row.locator('.ref-doc-view')).toHaveText('View')
   await row.click()
   await expect(physician.getByRole('dialog').locator('.packet-page')).toBeVisible()
@@ -207,10 +222,10 @@ test('the packet pop-up opens at a fact’s page with its line highlighted; docu
   await physician.keyboard.press('Escape')
   // Help text sits behind a "?" with an accessible label; no subtitles under headings.
   await expect(physician.locator('.ref-section-head + .ref-sub')).toHaveCount(0)
-  await physician.locator('#ref-requests').getByRole('button', { name: /What was asked of the referring office/ }).click()
-  await expect(physician.getByRole('tooltip')).toHaveText('What was asked of the referring office, and what came back.')
+  await physician.locator('#ref-checklist').getByRole('button', { name: /^About checklist: What your rule for/ }).click()
+  await expect(physician.locator('#ref-checklist').getByRole('tooltip')).toContainText('Each item shows who sent and verified it.')
   await physician.keyboard.press('Escape')
-  await expect(physician.getByRole('tooltip')).toHaveCount(0)
+  await expect(physician.locator('#ref-checklist').getByRole('tooltip')).toHaveCount(0)
 })
 
 test('Activity: ten rows at a time, then “Show next 10”; the four numbers share one top line; the footnote is behind the “?”', async ({ as }) => {
@@ -246,5 +261,5 @@ test('Home: a patient’s name opens their referral page', async ({ as }) => {
   const name = (await row.locator('a.home-row-link').innerText()).trim()
   await row.getByRole('link', { name }).click()
   await expect(physician).toHaveURL(/\/me\/referrals\//)
-  await expect(physician.locator('h1.calm-h1')).toHaveText(name)
+  await expect(physician.locator('h1.page-frame-title')).toHaveText(name)
 })

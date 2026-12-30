@@ -44,5 +44,5 @@ test('request → sender reply → staff Verify from Home', async ({ as, seed })
   // ux-referral: the Checklist row says Received, with who sent and who verified it.
   const requirement = staff.locator('.ref-check', { hasText: 'Recent TSH' })
   await expect(requirement.locator('.ref-check-word')).toHaveText('Received')
-  await expect(requirement).toContainText(`sent by Placeholder Family Medicine (E2E), verified by ${seed.practice_a.staff_label}`)
+  await expect(requirement).toContainText(`From Placeholder Family Medicine (E2E) · verified by ${seed.practice_a.staff_label}`)
 })

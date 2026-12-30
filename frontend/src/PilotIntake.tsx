@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useNewestAnswer } from './newestAnswer.ts'
 import { ApiError } from './api.ts'
 import {
@@ -15,7 +15,9 @@ import { shortDoctor, withShortDoctor } from './pilotState.ts'
 import { useOnPilotDataChange } from './pilotSync.ts'
 import { PageError, PageLoading } from './pilotUi.tsx'
 import { AskScopeFor } from './quiet/AskLamina.tsx'
-import { birthDateLabel, shortDateTimeLabel, whenLabel } from './quiet/dates.ts'
+import { birthDateLabel, shortDateTimeLabel, timeStamp } from './quiet/dates.ts'
+import { referralChips } from './quiet/chips.ts'
+import { Chips } from './quiet/PatientsPage.tsx'
 import { ageOn, practiceToday } from './quiet/referralView.ts'
 import { patientName } from './quiet/names.ts'
 
@@ -350,68 +352,79 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
     try { const next = await action(); setConfirming(null); if (next.patient.id !== id) navigate(pilotPaths.patient(next.patient.id)); else setDetail(next) }
     catch (err) { setError(errorText(err, 'That didn’t work.')) } finally { setBusy(false) }
   }
-  if (error && !detail) return <main className="ref-page"><PageError title="Patient didn’t load" detail={error} onRetry={load} /></main>
-  if (!detail) return <main className="ref-page"><PageLoading label="Opening patient…" /></main>
+  const back = <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
+  const frame = (title: ReactNode, body: ReactNode) => <div className="ref-quiet patient-quiet">
+    <div className="calm-page page-frame ref-frame">
+      <main className="page-frame-main ref-main" aria-label="Patient record">{back}{title && <div className="page-frame-head"><h1 className="page-frame-title">{title}</h1></div>}{body}</main>
+    </div>
+  </div>
+  if (error && !detail) return frame('', <PageError title="Patient didn’t load" detail={error} onRetry={load} />)
+  if (!detail) return frame('', <PageLoading label="Opening patient…" />)
   const { patient } = detail
-  // Same header as the referral page (ux-referral): serif name, one identity line, one quiet line.
+  // The quiet frame (docs/QUIET_STYLE.md): the name, one Small line, then "REFERRALS · n" as Home-style rows.
   // Lamina keeps context for referrals only: no clinical data here beyond what the record holds.
   const identity = [ageOn(patient.date_of_birth, practiceToday()), patient.date_of_birth && `Born ${birthDateLabel(patient.date_of_birth)}`].filter((part) => part !== null && part !== '' && part !== undefined).join(' · ')
-  return <main className="ref-page pilot-patient-page">
-    <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
-    <header className="ref-head calm-in">
-      <h1 className="calm-h1">{patientName(patient.name)}</h1>
-      <p className="ref-identity">{identity || 'No date of birth recorded'}</p>
-      <p className="ref-referred">Patient record in Lamina{[patient.mrn && ` · MRN ${patient.mrn}`, patient.phone_last4 && ` · phone ending ${patient.phone_last4}`].filter(Boolean).join('')} · the referrals Lamina holds for this patient, not a chart</p>
-    </header>
-    {patient.merged_into_id && <p className="pilot-intake-outcome ref-banner" role="status">This record was merged into another. <button className="calm-text-button" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record →</button></p>}
-    {status && <AskScopeFor page="patient" placeholder={`Ask about ${patient.name.split(/[\s,]+/)[0]}…`}
+  const subtitle = [identity || 'No date of birth recorded', patient.mrn && `MRN ${patient.mrn}`, patient.phone_last4 && `phone ending ${patient.phone_last4}`, 'the referrals Lamina holds, not a chart'].filter(Boolean).join(' · ')
+  // Staff: the physician's full name at its first mention on the record, then "Dr. Testwell" (ux-agent).
+  let named = false
+  const once = (text: string) => {
+    const full = status?.physician_name
+    if (!full || status?.role === 'physician' || !text.includes(full)) return text
+    if (!named) { named = true; const [head, ...rest] = text.split(full); return head + full + rest.map((part) => withShortDoctor(part, full)).join(shortDoctor(full)) }
+    return withShortDoctor(text, full)
+  }
+  const referrals = detail.referrals.map((referral) => ({ ...referral, next_step_now: referral.next_step_now ? once(referral.next_step_now) : referral.next_step_now,
+    phase: referral.phase ? { ...referral.phase, label: once(referral.phase.label) } : referral.phase }))
+  return frame(patientName(patient.name), <>
+    <p className="qs-small page-frame-sub ref-identity">{subtitle}</p>
+    {patient.merged_into_id && <p className="qs-small ref-banner" role="status">This record was merged into another. <button className="qs-link" onClick={() => navigate(pilotPaths.patient(patient.merged_into_id ?? ''))}>Open the current record</button></p>}
+    {status && <AskScopeFor page="patient" placeholder={`Ask about ${patientName(patient.name).split(/[\s,]+/)[0]}…`}
       chips={[`Summarize ${patient.name}’s referrals.`, `What’s still missing for ${patient.name}?`]}
       subject={(() => { const open = detail.referrals.find((item) => !['accepted', 'redirected', 'declined'].includes(item.status)) ?? detail.referrals[0]
-        return open ? { referralId: open.id, patientName: patient.name, referralType: open.referral_type } : null })()} />}
-    <div className="ref-record">
-    <section className="ref-section" aria-labelledby="patient-referrals-h"><h2 id="patient-referrals-h">Referrals</h2>
-      {detail.referrals.length === 0 ? <p className="ref-empty">No referrals on this record.</p>
-        : <ul className="ref-rows pilot-patient-referrals">{(() => {
-          // Staff: the physician's full name at its first mention on the record, then "Dr. Testwell" (ux-agent).
-          let named = false
-          const once = (text: string) => {
-            const full = status?.physician_name
-            if (!full || status?.role === 'physician' || !text.includes(full)) return text
-            if (!named) { named = true; const [head, ...rest] = text.split(full); return head + full + rest.map((part) => withShortDoctor(part, full)).join(shortDoctor(full)) }
-            return withShortDoctor(text, full)
-          }
-          return detail.referrals.map((referral) => ({ ...referral, next_step_now: referral.next_step_now ? once(referral.next_step_now) : referral.next_step_now,
-            phase: referral.phase ? { ...referral.phase, label: once(referral.phase.label) } : referral.phase }))
-        })().map((referral) => <li key={referral.id} className="ref-request-row">
-          <a className="ref-row-button ref-record-row" href={pilotPaths.referral(referral.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(referral.id)) }}>
-            <span className="ref-when">{whenLabel(referral.received_at)}</span>
-            <span className="ref-row-text"><span className="ref-record-type">{referral.referral_type}</span>{referral.next_step_now && <span className="ref-record-next">Next: {referral.next_step_now}</span>}</span>
-            <span className="ref-stage-word quiet-status-word">{referral.phase?.label ?? STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')}</span>
-          </a>
-        </li>)}</ul>}
+        return open ? { referralId: open.id, patientName: patientName(patient.name), referralType: open.referral_type } : null })()} />}
+    <section className="qs-section patient-referrals" aria-labelledby="patient-referrals-h">
+      <div className="qs-head"><h2 id="patient-referrals-h" className="qs-label">Referrals · {referrals.length}</h2></div>
+      {referrals.length === 0 ? <p className="qs-small">No referrals on this record.</p>
+        : <ul className="qs-rows pilot-patient-referrals">{referrals.map((referral) => {
+          const words = referral.phase?.label ?? STATUS_LABELS[referral.status as keyof typeof STATUS_LABELS] ?? referral.status.replace(/_/g, ' ')
+          const { chips, rest } = referralChips(referral.phase ?? null, referral.urgent, referral.urgent_source)
+          return <li key={referral.id}>
+            <a className="qs-row ref-record-row" href={pilotPaths.referral(referral.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(referral.id)) }}>
+              <span className="qs-row-text">
+                <span className="qs-row-title">{referral.referral_type}</span>
+                <span className="qs-row-sub">{referral.next_step_now ? `Next: ${referral.next_step_now}` : `Received ${timeStamp(referral.received_at)}`}</span>
+              </span>
+              <span className="qs-row-meta ref-stage-word quiet-status-word">{chips.length ? <><Chips chips={chips} />{rest && <span className="patients-words"> {rest}</span>}</> : words}</span>
+            </a>
+          </li>
+        })}</ul>}
     </section>
-    {detail.possible_duplicates.length > 0 && <section className="ref-section" aria-labelledby="patient-duplicates-h"><h2 id="patient-duplicates-h">Possible duplicates</h2>
-      <p className="ref-sub">Suggested from name, date of birth, phone and MRN. Records are only merged when a person confirms — and a merge can be undone.</p>
-      {detail.possible_duplicates.map((match) => <div className="pilot-intake-suggestion ref-duplicate" key={match.patient.id}>
-        <p><strong>{match.patient.name}</strong>{match.patient.date_of_birth ? ` · born ${birthDateLabel(match.patient.date_of_birth)}` : ''} — {match.strength === 'strong' ? 'likely the same patient' : 'possibly the same patient'} ({match.reasons.join(', ')})</p>
-        {confirming === match.patient.id ? <div className="ref-dialog-actions">
-          <button className="calm-pill primary" disabled={busy} onClick={() => void act(() => mergePatient(patient.id, match.patient.id, 'Confirmed the same patient'))}>Confirm: merge this record into {match.patient.name}</button>
-          <button className="calm-pill" onClick={() => setConfirming(null)}>Cancel</button>
-        </div> : <div className="ref-dialog-actions">
-          <button className="calm-pill" onClick={() => setConfirming(match.patient.id)}>Same patient — merge…</button>
-          <button className="calm-text-button" onClick={() => navigate(pilotPaths.patient(match.patient.id))}>Open that record</button>
-        </div>}
-      </div>)}
-    </section>}
-    {detail.merges.length > 0 && <section className="ref-section" aria-labelledby="patient-merges-h"><h2 id="patient-merges-h">Merge history</h2>
-      <ul className="ref-history pilot-merge-history">{detail.merges.map((merge) => <li key={merge.id} className="ref-history-row">
-        <span className="ref-when">{when(merge.created_at)}</span>
-        <span className="ref-history-text">{merge.action === 'merge' ? 'Merged' : 'Unmerged'} · {merge.referral_ids.length} referral{merge.referral_ids.length === 1 ? '' : 's'} moved{merge.reason ? ` — “${merge.reason}”` : ''}
-        {merge.action === 'merge' && !merge.undone && <> <button className="calm-text-button" disabled={busy} onClick={() => void act(() => undoPatientMerge(merge.id, 'Not the same patient'))}>Undo merge</button></>}
-        {merge.action === 'merge' && merge.undone && <span className="ref-who"> · undone</span>}</span>
+    {detail.possible_duplicates.length > 0 && <section className="qs-section" aria-labelledby="patient-duplicates-h">
+      <div className="qs-head"><h2 id="patient-duplicates-h" className="qs-label">Possible duplicates</h2></div>
+      <p className="qs-small">Suggested from name, date of birth, phone and MRN. Records are only merged when a person confirms, and a merge can be undone.</p>
+      <ul className="qs-rows">{detail.possible_duplicates.map((match) => <li key={match.patient.id} className="qs-row pilot-intake-suggestion ref-duplicate">
+        <span className="qs-row-text">
+          <span className="qs-row-title">{patientName(match.patient.name)}</span>
+          <span className="qs-row-sub">{[match.patient.date_of_birth && `Born ${birthDateLabel(match.patient.date_of_birth)}`, match.strength === 'strong' ? 'likely the same patient' : 'possibly the same patient', match.reasons.join(', ')].filter(Boolean).join(' · ')}</span>
+        </span>
+        {confirming === match.patient.id ? <span className="qs-row-actions">
+          <button className="qs-button primary" disabled={busy} onClick={() => void act(() => mergePatient(patient.id, match.patient.id, 'Confirmed the same patient'))}>Confirm: merge this record into {match.patient.name}</button>
+          <button className="qs-button" onClick={() => setConfirming(null)}>Cancel</button>
+        </span> : <span className="qs-row-actions">
+          <button className="qs-link plain" onClick={() => navigate(pilotPaths.patient(match.patient.id))}>Open that record</button>
+          <button className="qs-button" onClick={() => setConfirming(match.patient.id)}>Same patient — merge…</button>
+        </span>}
       </li>)}</ul>
     </section>}
-    </div>
-    {error && <p className="error-banner" role="alert">{error}</p>}
-  </main>
+    {detail.merges.length > 0 && <section className="qs-section" aria-labelledby="patient-merges-h">
+      <div className="qs-head"><h2 id="patient-merges-h" className="qs-label">Merge history</h2></div>
+      <dl className="ref-table pilot-merge-history">{detail.merges.map((merge) => <div key={merge.id} className="ref-table-row ref-history-row">
+        <dt className="qs-small">{timeStamp(merge.created_at)}</dt>
+        <dd className="qs-body">{merge.action === 'merge' ? 'Merged' : 'Unmerged'} · {merge.referral_ids.length} referral{merge.referral_ids.length === 1 ? '' : 's'} moved{merge.reason ? ` — “${merge.reason}”` : ''}
+          {merge.action === 'merge' && !merge.undone && <> <button className="qs-link" disabled={busy} onClick={() => void act(() => undoPatientMerge(merge.id, 'Not the same patient'))}>Undo merge</button></>}
+          {merge.action === 'merge' && merge.undone && <span className="qs-small"> · undone</span>}</dd>
+      </div>)}</dl>
+    </section>}
+    {error && <p className="qs-small qs-error" role="alert">{error}</p>}
+  </>)
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import laminaLogo from './assets/lamina-logo-source.png'
 import { ApiError } from './api.ts'
-import { AgentAvatar } from './AgentAvatar.tsx'
 import {
   askPublicAgent, getPublicProfile, getSenderStatus, markReferralStarted, respondAsSender, submitPublicReferral, uploadAsSender,
   type PublicAnswer, type PublicSnapshot, type SenderView,
@@ -35,43 +34,48 @@ function plainDate(value: string): string {
 
 export function PublicProfileView({ profile, slug, navigate, preview = false }: { profile: PublicSnapshot; slug: string; navigate?: Navigate; preview?: boolean }) {
   const startReferral = () => { if (preview || !navigate) return; void markReferralStarted(slug).catch(() => undefined); navigate(pilotPaths.publicRefer(slug)) }
-  return <article className="public-profile">
+  const lines = (type: PublicSnapshot['referral_types'][number]) => [
+    type.good_fit.length > 0 && `Good fit: ${type.good_fit.join('; ')}`,
+    type.not_seen.length > 0 && `Not usually seen: ${type.not_seen.join('; ')}`,
+    type.helpful.length > 0 && `Helpful: ${type.helpful.join('; ')}`,
+    type.modality !== 'unspecified' && `Usually: ${MODALITY_LABELS[type.modality]}`,
+  ].filter((line): line is string => Boolean(line))
+  const details: Array<[string, string]> = [
+    ...(profile.locations.length > 0 ? [['Locations', profile.locations.join('; ')] as [string, string]] : []),
+    ...(profile.hours ? [['Hours', profile.hours] as [string, string]] : []),
+    ...(profile.modalities.length > 0 ? [['Visit types', profile.modalities.map((m) => MODALITY_LABELS[m]).join(', ')] as [string, string]] : []),
+    ...(profile.insurance ? [['Insurance', profile.insurance] as [string, string]] : []),
+    ...(profile.practice.phone ? [['Phone', profile.practice.phone] as [string, string]] : []),
+    ...(profile.practice.contact_email ? [['Referral email', profile.practice.contact_email] as [string, string]] : []),
+    ...(profile.practice.website ? [['Website', profile.practice.website] as [string, string]] : []),
+    ...(profile.how_to_refer ? [['How to refer', profile.how_to_refer] as [string, string]] : []),
+  ]
+  // The quiet style (docs/QUIET_STYLE.md): Label sections with rows, no grey cards; the ask box is the page's one quiet panel.
+  return <article className="public-profile public-quiet qs-scope">
     <header className="public-hero">
       <div>
-        <p className="eyebrow">{profile.practice.specialty ?? 'Physician practice'}</p>
-        <h1>{profile.practice.name}</h1>
-        {profile.physicians.length > 0 && <p>{profile.physicians.map((physician) => physician.name).join(' · ')}</p>}
-        {profile.intro && <p className="public-intro">{profile.intro}</p>}
+        <p className="qs-small public-specialty">{profile.practice.specialty ?? 'Physician practice'}</p>
+        <h1 className="public-title">{profile.practice.name}</h1>
+        {profile.physicians.length > 0 && <p className="qs-small public-physicians">{profile.physicians.map((physician) => physician.name).join(' · ')}</p>}
+        {profile.intro && <p className="qs-body public-intro">{profile.intro}</p>}
       </div>
-      {profile.accepts_public_referrals && <button className="button-primary" onClick={startReferral} disabled={preview}>Start a referral <span>→</span></button>}
+      {profile.accepts_public_referrals && <button type="button" className="qs-button primary public-start" onClick={startReferral} disabled={preview}>Start a referral</button>}
     </header>
-    <div className="public-grid">
-      <section className="pilot-card">
-        <h2>Referrals we see</h2>
-        {profile.referral_types.length === 0 && <p className="muted-note">This practice hasn’t published referral criteria yet. Contact them before referring.</p>}
-        {profile.referral_types.map((type) => <div key={type.name} className="public-type">
-          <h3>{type.name}</h3>
-          {type.good_fit.length > 0 && <p><strong>Good fit:</strong> {type.good_fit.join('; ')}</p>}
-          {type.not_seen.length > 0 && <p><strong>Not usually seen:</strong> {type.not_seen.join('; ')}</p>}
-          {type.required.length > 0 && <p><strong>Please include:</strong> {type.required.map((item) => item.within_days ? `${item.label} (within ${item.within_days} days)` : item.label).join('; ')}</p>}
-          {type.helpful.length > 0 && <p><strong>Helpful:</strong> {type.helpful.join('; ')}</p>}
-          {type.modality !== 'unspecified' && <p><strong>Usually:</strong> {MODALITY_LABELS[type.modality]}</p>}
-        </div>)}
-      </section>
-      <section className="pilot-card">
-        <h2>Practice details</h2>
-        <dl className="pilot-facts">
-          {profile.locations.length > 0 && <div><dt>Locations</dt><dd>{profile.locations.join('; ')}</dd></div>}
-          {profile.hours && <div><dt>Hours</dt><dd>{profile.hours}</dd></div>}
-          {profile.modalities.length > 0 && <div><dt>Visit types</dt><dd>{profile.modalities.map((m) => MODALITY_LABELS[m]).join(', ')}</dd></div>}
-          {profile.insurance && <div><dt>Insurance</dt><dd>{profile.insurance}</dd></div>}
-          {profile.practice.phone && <div><dt>Phone</dt><dd>{profile.practice.phone}</dd></div>}
-          {profile.practice.contact_email && <div><dt>Referral email</dt><dd>{profile.practice.contact_email}</dd></div>}
-          {profile.practice.website && <div><dt>Website</dt><dd>{profile.practice.website}</dd></div>}
-        </dl>
-        {profile.how_to_refer && <><h3>How to refer</h3><p>{profile.how_to_refer}</p></>}
-      </section>
-    </div>
+    <section className="qs-section public-types" aria-labelledby={`public-types-${slug}`}>
+      <div className="qs-head"><h2 id={`public-types-${slug}`} className="qs-label">Referrals we see</h2></div>
+      {profile.referral_types.length === 0 && <p className="qs-small">This practice hasn’t published referral criteria yet. Contact them before referring.</p>}
+      {profile.referral_types.length > 0 && <ul className="qs-rows">{profile.referral_types.map((type) => <li key={type.name} className="qs-row public-type-row">
+        <span className="qs-row-text">
+          <h3 className="qs-row-title">{type.name}</h3>
+          {type.required.length > 0 && <p className="qs-body">Please include: {type.required.map((item) => item.within_days ? `${item.label} (within ${item.within_days} days)` : item.label).join('; ')}</p>}
+          {lines(type).map((line) => <p key={line} className="qs-small">{line}</p>)}
+        </span>
+      </li>)}</ul>}
+    </section>
+    {details.length > 0 && <section className="qs-section public-details" aria-labelledby={`public-details-${slug}`}>
+      <div className="qs-head"><h2 id={`public-details-${slug}`} className="qs-label">Practice details</h2></div>
+      <dl className="public-table">{details.map(([label, value]) => <div key={label} className="public-table-row"><dt className="qs-small">{label}</dt><dd className="qs-body">{value}</dd></div>)}</dl>
+    </section>}
     {!preview && <PublicAsk slug={slug} onStart={startReferral} canRefer={profile.accepts_public_referrals} />}
   </article>
 }
@@ -92,20 +96,23 @@ function PublicAsk({ slug, onStart, canRefer }: { slug: string; onStart: () => v
       setAnswers((current) => [...current, { question: question.trim(), answer }]); setQuestion('')
     } catch (err) { setError(errorMessage(err, 'Could not get an answer right now.')) } finally { setBusy(false) }
   }
-  return <section className="pilot-card public-ask">
-    <div className="pilot-triage-head public-agent-head"><AgentAvatar tone="copper" /><div><p className="eyebrow">Ask about this practice</p><h2>Questions about this practice, answered from what it published</h2></div></div>
-    <ul className="public-answers">{answers.map((item, index) => <li key={index}>
-      <p className="public-q">{item.question}</p><p className="public-a">{sentenceCase(item.answer.answer)}</p>
-      {item.answer.suggest_referral && canRefer && <button className="text-button" onClick={onStart}>Start a referral →</button>}
-    </li>)}</ul>
-    <form className="auth-form pilot-form" onSubmit={(event) => void ask(event)}>
-      <label><span>Your question</span><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="e.g. What labs should I include?" maxLength={500} disabled={busy} /></label>
-      <label className="pilot-check"><input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} /> Check whether a case fits the published scope</label>
-      {showContext && <label><span>Brief case description (no names or identifiers)</span><textarea rows={3} value={context} onChange={(event) => setContext(event.target.value)} maxLength={1500} disabled={busy} /></label>}
-      {error && <p className="error-banner" role="alert">{error}</p>}
-      <button className="button-secondary" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Ask'}</button>
+  return <section className="qs-section qs-panel public-ask" aria-labelledby="public-ask-h">
+    <h2 id="public-ask-h" className="qs-label">Ask about this practice</h2>
+    <p className="qs-small public-ask-sub">Questions are answered from what the practice published.</p>
+    {answers.length > 0 && <ul className="public-answers">{answers.map((item, index) => <li key={index}>
+      <p className="qs-body public-q">{item.question}</p><p className="qs-body public-a">{sentenceCase(item.answer.answer)}</p>
+      {item.answer.suggest_referral && canRefer && <button type="button" className="qs-link" onClick={onStart}>Start a referral</button>}
+    </li>)}</ul>}
+    <form className="public-ask-form" onSubmit={(event) => void ask(event)}>
+      <div className="public-ask-row">
+        <label className="qs-search public-ask-field"><span className="sr-only">Your question</span><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="e.g. What labs should I include?" maxLength={500} disabled={busy} /></label>
+        <button className="qs-button primary" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Ask'}</button>
+      </div>
+      <label className="qs-small public-ask-check"><input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} /> Check whether a case fits the published scope</label>
+      {showContext && <label className="public-ask-context"><span className="qs-small">Brief case description (no names or identifiers)</span><textarea rows={3} value={context} onChange={(event) => setContext(event.target.value)} maxLength={1500} disabled={busy} /></label>}
+      {error && <p className="qs-small qs-error" role="alert">{error}</p>}
     </form>
-    <p className="muted-note">Answers come only from this practice’s published referral information. Not medical advice; no diagnosis or treatment guidance.</p>
+    <p className="qs-foot public-ask-foot">Answers come only from this practice’s published referral information. Not medical advice; no diagnosis or treatment guidance.</p>
   </section>
 }
 

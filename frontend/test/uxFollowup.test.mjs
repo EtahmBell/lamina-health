@@ -33,10 +33,12 @@ test('admins set the practice time zone (audited on the server); everyone sees w
 
 test('the patient record shows each referral in the Patients words, with its next step and a placeable date', () => {
   const intake = read('src/PilotIntake.tsx')
-  // ux-referral: the record's referrals are rows (date · type and next step · the Patients words), each opening its referral.
-  assert.match(intake, /<span className="ref-when">\{whenLabel\(referral\.received_at\)\}<\/span>/)
-  assert.match(intake, /<span className="ref-stage-word quiet-status-word">\{referral\.phase\?\.label \?\?/)
-  assert.match(intake, /\{referral\.next_step_now && <span className="ref-record-next">Next: \{referral\.next_step_now\}<\/span>\}/)
+  // Quiet patient detail: "REFERRALS · n" then Home-style rows (Row title, Small "Next: …", the Patients chips), each opening its referral.
+  assert.match(intake, /<h2 id="patient-referrals-h" className="qs-label">Referrals · \{referrals\.length\}<\/h2>/)
+  assert.match(intake, /<span className="qs-row-title">\{referral\.referral_type\}<\/span>/)
+  assert.match(intake, /\{referral\.next_step_now \? `Next: \$\{referral\.next_step_now\}` : `Received \$\{timeStamp\(referral\.received_at\)\}`\}/)
+  assert.match(intake, /referralChips\(referral\.phase \?\? null, referral\.urgent, referral\.urgent_source\)/, 'the same chips as Patients')
+  assert.match(intake, /<span className="qs-row-meta ref-stage-word quiet-status-word">/)
   assert.match(intake, /`Born \$\{birthDateLabel\(patient\.date_of_birth\)\}`/)
 })
 

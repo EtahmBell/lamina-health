@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   getReferral, markReferralSeen, uploadReferralDocument, type PilotStatus, type ReferralDetail, type TriageChange,
@@ -10,78 +10,96 @@ import { useOnPilotDataChange } from '../pilotSync.ts'
 import { PageError, PageLoading } from '../pilotUi.tsx'
 import { AskScopeFor } from './AskLamina.tsx'
 import { getPanelOpen, subscribePanelOpen } from './askState.ts'
-import { shortDateTimeLabel, whenLabel } from './dates.ts'
+import { timeStamp } from './dates.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
 import { NextStepTray, useNextStep } from './NextStep.tsx'
 import { PacketViewer, type PacketTarget } from './PacketViewer.tsx'
 import { HelpTip } from './parts.tsx'
 import { errorText, InformationRequestPanel, RequirementRow } from './referralParts.tsx'
 import {
-  checklistRows, currentSection, documentLine, firstName, headerLine, HISTORY_VISIBLE, historyRows, packetGroups, packetNote, practiceToday,
-  receivedDetail, REFERRAL_SECTIONS, referrerQuestion, requestRows, urgencyText, type PacketFact, type Reader,
+  checklistCount, checklistLine, checklistRows, currentSection, documentLine, firstName, headerLine, HISTORY_VISIBLE, historyRows, practiceToday,
+  receivedChip, REFERRAL_SECTIONS, referrerNote, requestRows, statusPill, summaryRows, urgencyChip, type PacketFact, type Reader, type SummaryRow,
 } from './referralView.ts'
 import { usePhone, useSlot } from './slots.ts'
 import { patientName } from './names.ts'
 
 type Navigate = (path: string) => void
 
-/** How far below the top of the scroll area a section counts as the one being read. */
-const SPY_OFFSET = 120
-
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-/** Scroll a section into view inside the shell's page column and move focus to its heading. */
-function jumpTo(id: string) {
+/** How long the "you are here" tint stays after a jump (the CSS fade is 1.4 s; reduced motion: an outline for 1.2 s). */
+const FLASH_MS = 1500
+const HOLD_MS = 1200
+/**
+ * Scroll a section to the middle of the page column, briefly tint it so the eye finds it, and move
+ * focus to it (tabindex=-1, without a second scroll). Reduced motion: an instant jump and an outline.
+ */
+export function jumpTo(id: string) {
   const target = document.getElementById(id)
   if (!target) return
-  target.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' })
-  const heading = target.querySelector<HTMLElement>('h2, [data-jump-focus]')
-  heading?.focus({ preventScroll: true })
+  const reduce = reducedMotion()
+  target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+  target.classList.remove('ref-flash')
+  void target.offsetWidth
+  target.classList.add('ref-flash')
+  window.setTimeout(() => target.classList.remove('ref-flash'), FLASH_MS)
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+  target.focus({ preventScroll: true })
 }
 
 /**
- * "On this page" (v3 mockup 1): a sticky list on the left, a dot on the section being read, updated
- * as the page scrolls. Below 1080 px it becomes a row above the sections.
+ * "On this page" (board 46): a sticky list in the left margin. The section being read is dark with a 1px
+ * line on its left, following the scroll (IntersectionObserver on a line 15% from the top); at the
+ * bottom of the page the last section. Hidden under about 1180 px (the decision moves into the body).
  */
 function OnThisPage() {
   const [current, setCurrent] = useState<string>(REFERRAL_SECTIONS[0].id)
   const ref = useRef<HTMLElement>(null)
+  // A click marks its section at once and holds it while the smooth scroll lands (a centred short
+  // section sits below the reading band, so the observer alone would mark the one above it).
+  const held = useRef(0)
   useEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>('.calm-scroll')
-    if (!scroller) return undefined
-    let frame = 0
-    const measure = () => {
-      frame = 0
+    if (!scroller || typeof IntersectionObserver === 'undefined') return undefined
+    const pick = () => {
+      const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
       const top = scroller.getBoundingClientRect().top
       const tops = REFERRAL_SECTIONS.flatMap(({ id }) => {
         const node = document.getElementById(id)
         return node ? [{ id, top: node.getBoundingClientRect().top - top }] : []
       })
-      const next = currentSection(tops, SPY_OFFSET, scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2)
-      if (next) setCurrent(next)
+      // The section being read: the last one whose heading has passed the top 15% of the column.
+      const next = atBottom ? tops[tops.length - 1]?.id : currentSection(tops, scroller.clientHeight * 0.15, false)
+      if (next && Date.now() > held.current) setCurrent(next)
     }
-    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(measure) }
-    measure()
+    // A section crossing the reading line (15% from the top) is the moment to look again.
+    const observer = new IntersectionObserver(() => pick(), { root: scroller, rootMargin: '0px 0px -85% 0px' })
+    for (const { id } of REFERRAL_SECTIONS) { const node = document.getElementById(id); if (node) observer.observe(node) }
+    const onScroll = () => { if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) pick() }
+    // The reader scrolling by hand releases a held click.
+    const release = () => { held.current = 0 }
     scroller.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    return () => { scroller.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (frame) window.cancelAnimationFrame(frame) }
+    scroller.addEventListener('wheel', release, { passive: true })
+    scroller.addEventListener('touchmove', release, { passive: true })
+    return () => { observer.disconnect(); scroller.removeEventListener('scroll', onScroll); scroller.removeEventListener('wheel', release); scroller.removeEventListener('touchmove', release) }
   }, [])
   return <nav className="ref-onpage" aria-label="On this page" ref={ref}>
-    <div className="calm-field ref-onpage-label">On this page</div>
+    <div className="qs-label ref-onpage-label">On this page</div>
     {REFERRAL_SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} aria-current={current === section.id ? 'true' : undefined}
-      className={current === section.id ? 'on' : ''} onClick={(event) => { event.preventDefault(); setCurrent(section.id); jumpTo(section.id) }}>
-      <span className="ref-onpage-dot" aria-hidden="true" />{section.label}</a>)}
+      className={current === section.id ? 'on' : ''} onClick={(event) => { event.preventDefault(); held.current = Date.now() + HOLD_MS; setCurrent(section.id); jumpTo(section.id) }}>{section.label}</a>)}
   </nav>
 }
 
 /**
- * The referral page (v3 mockup 1): the header (name, one line), then three columns -- "On this page"
- * (170 px, sticky), the sections (up to 640 px: Reason, Clinical summary, Checklist, Requests,
- * Documents, Contacts, History; the same order for every role) and ONE compact Next step card on the
- * right (300 px, sticky). Corrections, conflicts and reasoning open as pop-ups. With the conversation
- * open the card leaves the page: the panel shows a "Next step" tray above its input (one line, or the
- * same card), which remembers its state while the panel stays open. Phones: the card sits above the
- * sections; once it scrolls away a "Next step" chip on the left of the ask bar opens it as a bottom
- * sheet. Lamina is not an EHR: this page holds context for this referral only.
+ * The referral page (board 46, docs/QUIET_STYLE.md): the 600 px page-frame column at Home's x and title
+ * height, "← Patients" in the left margin; "On this page" (sticky, left margin) and the light decision
+ * column (240 px, sticky, right) both start level with the reason. The sections: Reason, Clinical
+ * summary, Checklist, Requests, Documents, Contacts, History, the same order for every role. Under about
+ * 1180 px of page (a narrow window, or the conversation panel open) "On this page" hides and the
+ * decision moves into the body under the header. With the conversation open the decision leaves the
+ * page: the panel shows a "Next step" tray above its input, which remembers its state while the panel
+ * stays open. Phones: once the decision scrolls away a "Next step" chip by the ask bar opens it as a
+ * bottom sheet. Corrections, conflicts and reasoning open as pop-ups. Lamina is not an EHR: this page
+ * holds context for this referral only.
  */
 export function ReferralPage({ id, status, navigate }: { id: string; status: PilotStatus; navigate: Navigate }) {
   const [detail, setDetail] = useState<ReferralDetail | null>(null)
@@ -149,9 +167,14 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   }, [detail]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
-  if (loadError && !detail) return <main className="ref-page">{back}<PageError title="Couldn’t open this referral" detail={loadError} onRetry={() => { setLoadError(''); void load() }}>
-    <button className="calm-pill" onClick={() => navigate(pilotPaths.patients)}>Back to patients</button></PageError></main>
-  if (!detail || !kit.model) return <main className="ref-page">{back}<PageLoading label="Opening referral…" /></main>
+  const frame = (body: ReactNode, title: ReactNode = '') => <div className="ref-quiet">
+    <div className="calm-page page-frame ref-frame">
+      <main className="page-frame-main ref-main" aria-label="Referral">{back}{title && <div className="page-frame-head"><h1 className="page-frame-title">{title}</h1></div>}{body}</main>
+    </div>
+  </div>
+  if (loadError && !detail) return frame(<PageError title="Couldn’t open this referral" detail={loadError} onRetry={() => { setLoadError(''); void load() }}>
+    <button className="calm-pill" onClick={() => navigate(pilotPaths.patients)}>Back to patients</button></PageError>)
+  if (!detail || !kit.model) return frame(<PageLoading label="Opening referral…" />)
 
   const { referral } = detail
   const physician = status.role === 'physician'
@@ -162,54 +185,55 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   const closed = isClosed(referral.status)
   const requests = requestsOf(detail)
   const error = kit.error || loadError
+  const pill = statusPill(detail, reader)
 
-  // Quiet context lines under the header (moved out of the card): what changed since you looked, the hand-off, what's still open.
+  // Quiet Small lines under the header: what changed since you looked, and what's still open.
   const notes: ReactNode[] = []
-  if (!closed && visitChanges.length > 0) notes.push(<p key="changes" className="pilot-change-note ref-note" role="status">Changed since you last looked: {visitChanges.map(changeText).join('; ')}</p>)
-  const handoff = referral.handoff
-  if (!closed && handoff) {
-    const event = [...detail.history].reverse().find((item) => item.event_type === 'referral_marked_ready' || item.event_type === 'referral_escalated')
-    notes.push(<p key="handoff" className="ref-note">{handoff.kind === 'ready' ? `Marked ready for ${doctor}` : `Flagged for ${doctor}`} by {event ? actorText(event) : 'a practice member'} · {whenLabel(handoff.at)}{handoff.note ? ` — “${handoff.note}”` : ''}</p>)
-  } else if (!closed && referral.escalated_at) {
-    notes.push(<p key="flag" className="ref-note">Flagged for {doctor}{referral.escalation_note ? ` — “${referral.escalation_note}”` : ''}</p>)
-  }
-  // "Still open" unless the card's own line already names what is missing (said once).
-  if (!closed && detail.standing?.still_open && !/still missing|^Missing:/.test(model.line ?? '')) notes.push(<p key="open" className="pilot-still-open ref-note">{detail.standing.still_open}</p>)
+  if (!closed && visitChanges.length > 0) notes.push(<p key="changes" className="qs-small pilot-change-note ref-note" role="status">Changed since you last looked: {visitChanges.map(changeText).join('; ')}</p>)
+  // "Still open" unless the decision's own line already names what is missing (said once).
+  if (!closed && detail.standing?.still_open && !/still missing|^Missing:/.test(model.line ?? '')) notes.push(<p key="open" className="qs-small pilot-still-open ref-note">{detail.standing.still_open}</p>)
 
   const inTray = panelOpen
   const chip = phone && !panelOpen && !nextInView && chipSlot
     ? createPortal(<button type="button" className="ns-chip" aria-haspopup="dialog" onClick={() => setSheet(true)}>
       <span className={`calm-dot ${model.dot}`} aria-hidden="true" />Next step</button>, chipSlot) : null
 
-  return <main className={`ref-page ${inTray ? 'chat-open' : ''}`}>
-    {back}
-    <header className="ref-head calm-in">
-      <h1 className="calm-h1">{patientName(referral.patient.name)}</h1>
-      <p className="ref-identity">{headerLine(detail, practiceToday())}</p>
-      {notes.length > 0 && <div className="ref-notes">{notes}</div>}
-    </header>
-    <AskScopeFor page="referral" placeholder={`Ask about ${first}…`}
-      subject={{ referralId: referral.id, patientName: patientName(referral.patient.name), referralType: referral.referral_type }}
-      chips={closed ? ['Summarize what happened.', 'Why this recommendation?']
-        : (requests.length === 0 && (detail.recommendation?.missing_items.length ?? 0) > 0) ? ['What’s missing for this referral?', 'Why this recommendation?', 'Prepare a request for the missing information.']
-        : ['Why this recommendation?', 'Summarize what happened.', 'What’s missing for this referral?']} />
-    {error && <p className="quiet-state error ref-banner" role="alert">{error}</p>}
-    {kit.notice && <p className="ref-banner ref-notice" role="status">{kit.notice}</p>}
+  return <div className={`ref-quiet ${inTray ? 'chat-open' : ''}`}>
+    <div className="calm-page page-frame ref-frame">
+      <main className="page-frame-main ref-main" aria-label={`Referral for ${patientName(referral.patient.name)}`}>
+        {back}
+        <header className="ref-head">
+          <div className="page-frame-head"><h1 className="page-frame-title">{patientName(referral.patient.name)}</h1></div>
+          <p className="qs-small page-frame-sub ref-identity">{headerLine(detail, practiceToday())}</p>
+          {pill && <p className="qs-pill ref-pill"><span className="qs-pill-dot" aria-hidden="true" />
+            <span>{pill.text}{pill.note && <> · <NoteTip note={pill.note} /></>}</span></p>}
+          {notes.length > 0 && <div className="ref-notes">{notes}</div>}
+        </header>
+        <AskScopeFor page="referral" placeholder={`Ask about ${first}…`}
+          subject={{ referralId: referral.id, patientName: patientName(referral.patient.name), referralType: referral.referral_type }}
+          chips={closed ? ['Summarize what happened.', 'Why this recommendation?']
+            : (requests.length === 0 && (detail.recommendation?.missing_items.length ?? 0) > 0) ? ['What’s missing for this referral?', 'Why this recommendation?', 'Prepare a request for the missing information.']
+            : ['Why this recommendation?', 'Summarize what happened.', 'What’s missing for this referral?']} />
+        {error && <p className="qs-small qs-error ref-banner" role="alert">{error}</p>}
+        {kit.notice && <p className="qs-small ref-banner ref-notice" role="status">{kit.notice}</p>}
 
-    <div className="ref-layout">
-      {/* First in reading order; on the right on wide screens (CSS order). The card leaves the page
-          while the chat is open (it is in the panel's tray instead). */}
-      {!inTray && <aside className="ref-next" aria-label="Next step" ref={nextRef}>{kit.card('page')}</aside>}
-      <OnThisPage />
-      <div className="ref-sections">
-        <ReasonSection detail={detail} />
-        <ClinicalSection detail={detail} onOpen={setPacket} />
-        <ChecklistSection detail={detail} reader={reader} navigate={navigate} onDetail={setDetail} />
-        <RequestsSection detail={detail} physician={physician} openId={openRequest} onToggle={setOpenRequest} onChanged={() => void load()} />
-        <DocumentsSection detail={detail} busy={kit.busy} onUpload={(file) => void kit.act(() => uploadReferralDocument(referral.id, file), 'Document attached.')} onOpen={setPacket} />
-        <ContactsSection detail={detail} navigate={navigate} />
-        <HistorySection detail={detail} reader={reader} />
-      </div>
+        <div className="ref-layout">
+          {/* First in reading order: the decision. In the right margin on wide screens; under the header below
+              about 1180 px. It leaves the page while the chat is open (it is the panel's tray instead). */}
+          {!inTray && <aside className="ref-next" aria-label="Next step" ref={nextRef}>{kit.card('page')}</aside>}
+          <OnThisPage />
+          <div className="ref-sections">
+            <ReasonSection detail={detail} />
+            <ClinicalSection detail={detail} onOpen={setPacket} />
+            <ChecklistSection detail={detail} reader={reader} navigate={navigate} onDetail={setDetail} />
+            <RequestsSection detail={detail} reader={reader} openId={openRequest} onToggle={setOpenRequest} onChanged={() => void load()}
+              onAsk={canUse(detail.allowed_actions, 'request_information') && !closed ? () => kit.onAction('request') : undefined} />
+            <DocumentsSection detail={detail} busy={kit.busy} onUpload={(file) => void kit.act(() => uploadReferralDocument(referral.id, file), 'Document attached.')} onOpen={setPacket} />
+            <ContactsSection detail={detail} navigate={navigate} />
+            <HistorySection detail={detail} reader={reader} />
+          </div>
+        </div>
+      </main>
     </div>
     {inTray && traySlot && createPortal(<NextStepTray model={model} open={trayOpen} onToggle={() => setTrayOpen((value) => !value)}>
       {kit.card('tray')}</NextStepTray>, traySlot)}
@@ -220,54 +244,94 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
     </Dialog>}
     {kit.dialogs}
     {packet && <PacketViewer detail={detail} target={packet} onClose={() => setPacket(null)} />}
-  </main>
+  </div>
+}
+
+/** "see note": the hand-off note on hover or focus (and a tap), never a permanent line. */
+function NoteTip({ note }: { note: string }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  return <span className="qs-tip-host ref-note-tip">
+    <button type="button" className="ref-note-link" aria-describedby={id} aria-expanded={open} onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}>see note</button>
+    <span role="tooltip" id={id} className={`qs-tip ${open ? 'open' : ''}`}>“{note}”</span>
+  </span>
 }
 
 /* ------------------------------------------------------------------ sections */
 
-/** A section: its heading, the "?" with what the section is (v3: no subtitles), and an optional action on the right. */
+/** A section: its Label, an optional "?" beside it and an action on the right of the label line, then the content. */
 function Section({ id, title, help, action, children }: { id: string; title: string; help?: string; action?: ReactNode; children: ReactNode }) {
-  return <section className="ref-section" id={id} aria-labelledby={`${id}-h`}>
-    <div className="ref-section-head"><h2 id={`${id}-h`} tabIndex={-1}>{title}</h2>{help && <HelpTip text={help} label={`About ${title.toLowerCase()}: ${help}`} />}
-      <span className="ref-section-rule" aria-hidden="true" />{action}</div>
+  return <section className="ref-section" id={id} aria-labelledby={`${id}-h`} tabIndex={-1}>
+    <div className="qs-head ref-section-head">
+      <span className="ref-section-title"><h2 id={`${id}-h`} className="qs-label">{title}</h2>{help && <HelpTip text={help} label={`About ${title.replace(/ ·.*$/, '').toLowerCase()}: ${help}`} />}</span>
+      {action}
+    </div>
     {children}
   </section>
 }
 
+/** One row of the shared two-column table (Clinical summary, Contacts, History): Small grey label, Body value. */
+function TableRow({ label, className = '', children }: { label: ReactNode; className?: string; children: ReactNode }) {
+  return <div className={`ref-table-row ${className}`.trim()}><dt className="qs-small">{label}</dt><dd className="qs-body">{children}</dd></div>
+}
+
+function FactChip({ label, tone, text, tip }: { label: string; tone: string; text: string; tip?: string }) {
+  const id = useId()
+  return <div className="ref-fact-pair">
+    <dt className="qs-small">{label}</dt>
+    <dd>{tip ? <span className="qs-tip-host"><span className={`ref-chip ${tone}`} tabIndex={0} aria-describedby={id}>{text}</span>
+      <span role="tooltip" id={id} className="qs-tip">{tip}</span></span>
+      : <span className={`ref-chip ${tone}`}>{text}</span>}</dd>
+  </div>
+}
+
 function ReasonSection({ detail }: { detail: ReferralDetail }) {
   const { referral } = detail
-  const question = referrerQuestion(detail.packet?.facts ?? [])
-  return <Section id="ref-reason" title="Reason for referral">
-    <p className="ref-reason">{referral.reason}</p>
-    {question && <p className="ref-quote">Referrer’s note: {question.text}</p>}
-    {referral.submitted_referral_type && referral.submitted_referral_type !== referral.referral_type && <p className="ref-sub">Submitted as “{referral.submitted_referral_type}” · {referral.referral_type} in your practice’s types</p>}
-    {referral.clinical_context && <p className="ref-context"><span className="calm-field">Clinical context, as entered</span>{referral.clinical_context}</p>}
-    <dl className="ref-facts ref-panel">
-      <div><dt className="calm-field">Urgency</dt><dd>{urgencyText(referral.sender_priority)}</dd></div>
-      <div><dt className="calm-field">Received</dt><dd>{receivedDetail(detail)}</dd></div>
-      <div><dt className="calm-field">Referral type</dt><dd>{referral.referral_type}</dd></div>
+  const note = referrerNote(detail)
+  const urgency = urgencyChip(detail)
+  return <section className="ref-section ref-reason-section" id="ref-reason" aria-labelledby="ref-reason-h" tabIndex={-1}>
+    <h2 id="ref-reason-h" className="sr-only">Reason for referral</h2>
+    {/* The page's one Lead. */}
+    <p className="qs-lead ref-reason">{referral.reason}</p>
+    {note && <p className="qs-body ref-quote">Referrer’s note: {note}</p>}
+    {referral.submitted_referral_type && referral.submitted_referral_type !== referral.referral_type && <p className="qs-small ref-sub">Submitted as “{referral.submitted_referral_type}” · {referral.referral_type} in your practice’s types</p>}
+    <dl className="ref-facts">
+      <FactChip label="Urgency" tone={urgency.tone} text={urgency.text} tip={urgency.tip} />
+      <FactChip label="Type" tone="type" text={referral.referral_type} />
+      <FactChip label="Received" tone="received" text={receivedChip(detail)} />
     </dl>
-  </Section>
+  </section>
 }
 
 export const CLINICAL_HELP = 'Pulled from the referral packet. Context for this referral, not a chart: check your EHR before acting. Select a line to see it in the packet.'
 
+function SummaryLine({ row, onOpen }: { row: SummaryRow; onOpen: (target: PacketTarget) => void }) {
+  const fact = row.fact
+  return <TableRow label={row.label}>
+    {fact ? <button type="button" className="ref-fact" aria-label={`${row.label}: ${row.value}. Show page ${fact.page} of ${fact.filename}`}
+      onClick={() => onOpen({ documentId: fact.document_id, page: fact.page, line: fact.line, fact: fact.text })}>{row.value}</button> : row.value}
+    {row.date && <span className="qs-small"> · {row.date}</span>}
+  </TableRow>
+}
+
 function ClinicalSection({ detail, onOpen }: { detail: ReferralDetail; onOpen: (target: PacketTarget) => void }) {
+  const [all, setAll] = useState(false)
   const packet = detail.packet ?? { status: 'no_documents' as const, facts: [] }
-  const groups = packetGroups(packet.facts as PacketFact[])
-  const toDocuments = <a href="#ref-documents" onClick={(event) => { event.preventDefault(); jumpTo('ref-documents') }}>Documents</a>
+  const { top, rest } = summaryRows(packet.facts as PacketFact[], detail.recommendation?.requirements ?? [])
+  const context = detail.referral.clinical_context?.trim()
+  const more = rest.length + (context ? 1 : 0)
+  const toDocuments = <a className="qs-link" href="#ref-documents" onClick={(event) => { event.preventDefault(); jumpTo('ref-documents') }}>Documents</a>
   const first = detail.referral.documents[0]
-  return <Section id="ref-clinical" title="Clinical summary" help={CLINICAL_HELP}>
-    {groups.length === 0 ? <p className="ref-empty">Not extracted yet{packet.status === 'not_extracted' ? ': the packet’s text couldn’t be read automatically. Open it under ' : packet.status === 'no_documents' ? ': no referral packet is attached. Attach one under ' : ': nothing under history, medications, results or allergies. See '}{toDocuments}.</p>
-      : <dl className="ref-summary">{groups.map((group) => <div className="ref-group" key={group.label}>
-        <dt className="calm-field">{group.label}</dt>
-        <dd><ul className="ref-lines">{group.facts.map((fact, index) => <li key={`${fact.document_id}-${fact.page}-${index}`}>
-          <button type="button" className="ref-fact" aria-label={`${fact.text}. Show page ${fact.page} of ${fact.filename}`}
-            onClick={() => onOpen({ documentId: fact.document_id, page: fact.page, line: fact.line, fact: fact.text })}>{fact.text}</button>
-        </li>)}</ul></dd>
-      </div>)}</dl>}
-    {first && <p className="ref-packet-line">{packetNote(detail)}{' '}
-      <button type="button" className="calm-inline-link" onClick={() => onOpen({ documentId: first.id })}>View packet</button></p>}
+  return <Section id="ref-clinical" title="Clinical summary" help={CLINICAL_HELP}
+    action={first ? <button type="button" className="qs-link plain" onClick={() => onOpen({ documentId: first.id })}>View packet</button> : undefined}>
+    {top.length === 0 && <p className="qs-small ref-empty">Not extracted yet{packet.status === 'not_extracted' ? ': the packet’s text couldn’t be read automatically. Open it under ' : packet.status === 'no_documents' ? ': no referral packet is attached. Attach one under ' : ': nothing under history, medications, results or allergies. See '}{toDocuments}.</p>}
+    {(top.length > 0 || (context && top.length === 0)) && <dl className="ref-table">
+      {top.map((row) => <SummaryLine key={row.key} row={row} onOpen={onOpen} />)}
+      {top.length === 0 && context && <TableRow label="As entered"><span className="ref-context">{context}</span></TableRow>}
+      {all && rest.map((row) => <SummaryLine key={row.key} row={row} onOpen={onOpen} />)}
+      {all && context && top.length > 0 && <TableRow label="As entered"><span className="ref-context">{context}</span></TableRow>}
+    </dl>}
+    {top.length > 0 && more > 0 && <button type="button" className="qs-link ref-more-link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all labs (${more} more)`}</button>}
   </Section>
 }
 
@@ -279,38 +343,41 @@ function ChecklistSection({ detail, reader, navigate, onDetail }: { detail: Refe
   const actions = detail.allowed_actions
   const rule = detail.recommendation?.requirements[0]
   const whose = reader.physician ? 'Your' : `${reader.doctor}’s`
-  return <Section id="ref-checklist" title="Checklist" help={`What ${reader.physician ? 'you need' : `${reader.doctor} needs`} in the packet before deciding, from the ${lower} rule.`}>
-    {!detail.recommendation ? <p className="ref-empty">Not triaged yet, so nothing has been checked.</p>
-      : rows.length === 0 ? <p className="ref-empty">{whose} {lower} rule doesn’t list any required items yet, so Lamina hasn’t checked completeness.{' '}
-        {reader.physician ? <a href={pilotPaths.rules} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.rules) }}>Add what you need for {lower} referrals</a>
+  const count = checklistCount(rows)
+  const today = practiceToday()
+  const title = rows.length && count.total ? `Checklist · ${count.done} of ${count.total} in` : 'Checklist'
+  const help = `What ${reader.physician ? 'your' : `${reader.doctor}’s`} rule for ${lower} asks for in the packet before deciding${rule ? ` (version ${rule.rule_version})` : ''}. Each item shows who sent and verified it.`
+  return <Section id="ref-checklist" title={title} help={help}>
+    {!detail.recommendation ? <p className="qs-small ref-empty">Not triaged yet, so nothing has been checked.</p>
+      : rows.length === 0 ? <p className="qs-small ref-empty">{whose} {lower} rule doesn’t list any required items yet, so Lamina hasn’t checked completeness.{' '}
+        {reader.physician ? <a className="qs-link" href={pilotPaths.rules} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.rules) }}>Add what you need for {lower} referrals</a>
           : <>{reader.doctor} can add them in their rules.</>}</p>
-      : <>
-        <ul className="ref-checklist">{rows.map((row) => {
-          const canAct = row.requirement.state !== 'satisfied' && (canUse(actions, 'record_item') || (row.requirement.state === 'sender_reported' && canUse(actions, 'verify_item')))
-          const detailText = row.requirement.state === 'missing' || row.requirement.state === 'optional_missing' || row.requirement.state === 'proposed_from_document' ? row.detail
-            : (row.requirement.detail ? row.requirement.detail.charAt(0).toUpperCase() + row.requirement.detail.slice(1) : row.detail)
-          return <li key={row.key} className={`ref-check tone-${row.tone}`}>
-            <div className="ref-check-line">
-              <span className="ref-check-label">{row.label}</span>
-              <span className={`ref-check-word tone-${row.tone}`}><span className={`calm-dot ${row.tone === 'done' ? 'done' : row.tone === 'received' ? 'received' : 'prepared'}`} aria-hidden="true" />{row.word}</span>
+      : <ul className="ref-rowlist ref-checklist">{rows.map((row) => {
+        const canAct = row.requirement.state !== 'satisfied' && (canUse(actions, 'record_item') || (row.requirement.state === 'sender_reported' && canUse(actions, 'verify_item')))
+        const detailText = row.word === 'Received' ? checklistLine(row, today)
+          : row.requirement.state === 'missing' || row.requirement.state === 'optional_missing' || row.requirement.state === 'proposed_from_document' ? row.detail
+          : (row.requirement.detail ? row.requirement.detail.charAt(0).toUpperCase() + row.requirement.detail.slice(1) : row.detail)
+        return <li key={row.key} className={`ref-check tone-${row.tone}`}>
+          <div className="ref-check-line">
+            <div className="ref-check-text">
+              <span className="qs-body ref-check-label">{row.label}</span>
+              <span className="qs-small ref-check-detail">{detailText}{canAct && <> · <button type="button" className="qs-link ref-link" aria-expanded={open === row.key} onClick={() => setOpen(open === row.key ? null : row.key)}>
+                {row.requirement.state === 'sender_reported' ? 'Verify…' : row.requirement.state === 'proposed_from_document' ? 'Confirm…' : 'Record…'}</button></>}</span>
             </div>
-            <div className="ref-check-detail">{detailText}{canAct && <> · <button type="button" className="ref-link" aria-expanded={open === row.key} onClick={() => setOpen(open === row.key ? null : row.key)}>
-              {row.requirement.state === 'sender_reported' ? 'Verify…' : row.requirement.state === 'proposed_from_document' ? 'Confirm…' : 'Record…'}</button></>}</div>
-            {open === row.key && <ul className="ref-check-form"><RequirementRow requirement={row.requirement} referralId={detail.referral.id}
-              canRecord={canUse(actions, 'record_item')} canVerify={canUse(actions, 'verify_item')} onDetail={(next) => { onDetail(next); setOpen(null) }} /></ul>}
-          </li>
-        })}</ul>
-        {rule && <p className="ref-sub ref-rule-note">From {reader.physician ? 'your' : `${reader.doctor}’s`} {lower} rule, version {rule.rule_version}.</p>}
-      </>}
+            <span className={`qs-small ref-check-word tone-${row.tone} ${row.word === 'Missing' ? 'missing' : ''}`}><span className={`calm-dot ${row.tone === 'done' ? 'done' : row.tone === 'received' ? 'received' : 'prepared'}`} aria-hidden="true" />{row.word}</span>
+          </div>
+          {open === row.key && <ul className="ref-check-form"><RequirementRow requirement={row.requirement} referralId={detail.referral.id}
+            canRecord={canUse(actions, 'record_item')} canVerify={canUse(actions, 'verify_item')} onDetail={(next) => { onDetail(next); setOpen(null) }} /></ul>}
+        </li>
+      })}</ul>}
   </Section>
 }
 
-function RequestsSection({ detail, physician, openId, onToggle, onChanged }: { detail: ReferralDetail; physician: boolean; openId: string | null; onToggle: (id: string | null) => void; onChanged: () => void }) {
+function RequestsSection({ detail, reader, openId, onToggle, onChanged, onAsk }: { detail: ReferralDetail; reader: Reader; openId: string | null; onToggle: (id: string | null) => void; onChanged: () => void; onAsk?: () => void }) {
   const rows = requestRows(detail, (key, label) => itemLabel(key, detail, label ?? undefined))
   const drafts = new Set((detail.information_requests ?? []).filter((request) => request.status === 'draft').map((request) => request.id))
   // Rows start folded (one line each, true stage); a request prepared on this visit opens so it can be checked and sent.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
-  // A request prepared while the page is open (e.g. "Prepare a request") opens so it can be checked and sent.
   const known = useRef(new Set(drafts))
   const draftKey = [...drafts].join(',')
   useEffect(() => {
@@ -321,23 +388,26 @@ function RequestsSection({ detail, physician, openId, onToggle, onChanged }: { d
   useEffect(() => { if (openId) setExpanded((current) => new Set([...current, openId])) }, [openId])
   const toggle = (id: string) => setExpanded((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); onToggle(null); return next })
   const responses = new Map((detail.sender_responses ?? []).map((response) => [response.id, response]))
-  return <Section id="ref-requests" title="Requests" help="What was asked of the referring office, and what came back.">
-    {rows.length === 0 ? <p className="ref-empty">No requests sent for {firstName(detail.referral.patient.name)}.</p>
-      : <ul className="ref-rows">{rows.map((row) => {
+  const missing = detail.recommendation?.missing_items ?? []
+  const complete = Boolean(detail.recommendation) && missing.length === 0 && (detail.recommendation?.requirements.length ?? 0) > 0
+  return <Section id="ref-requests" title="Requests"
+    action={onAsk ? <button type="button" className="qs-link plain" onClick={onAsk}>+ Ask the referring office</button> : undefined}>
+    {rows.length === 0 ? <p className="qs-small ref-empty">{complete ? `Nothing requested. Everything ${reader.physician ? 'your' : `${reader.doctor}’s`} rule needs is in.` : 'Nothing requested yet.'}</p>
+      : <ul className="ref-rowlist ref-rows">{rows.map((row) => {
         const isOpen = expanded.has(row.id)
         const response = responses.get(row.id)
         return <li key={row.id} className="ref-request-row">
-          <button type="button" className="ref-row-button" aria-expanded={isOpen} onClick={() => toggle(row.id)}>
-            <span className="ref-when">{row.when.charAt(0).toUpperCase() + row.when.slice(1)}</span>
-            <span className="ref-row-text">{row.text}</span>
-            <span className="ref-stage-word"><span className={`calm-dot ${row.dot}`} aria-hidden="true" />{row.stage}</span>
+          <button type="button" className="ref-row-button ref-table-row" aria-expanded={isOpen} onClick={() => toggle(row.id)}>
+            <span className="qs-small ref-when">{row.when}</span>
+            <span className="qs-body ref-row-text">{row.text}</span>
+            <span className="qs-small ref-stage-word"><span className={`calm-dot ${row.dot}`} aria-hidden="true" />{row.stage}</span>
           </button>
           {isOpen && row.request && <InformationRequestPanel request={row.request} senderName={detail.referral.sender.name} onChanged={onChanged}
-            agentItem={detail.agent_items?.[row.request.id]} physician={physician} />}
+            agentItem={detail.agent_items?.[row.request.id]} physician={reader.physician} />}
           {isOpen && response && <div className="ref-reply">
-            {response.message && <p>{response.message}</p>}
-            <ul>{response.items.map((item) => <li key={item.key}>{itemLabel(item.key, detail, item.label ?? undefined)}: {item.value}{item.observed_date ? ` (${item.observed_date})` : ''}</li>)}</ul>
-            <p className="ref-sub">Received {shortDateTimeLabel(response.created_at)} · as sent by the referring office, not verified until someone checks it</p>
+            {response.message && <p className="qs-body">{response.message}</p>}
+            <ul className="qs-body">{response.items.map((item) => <li key={item.key}>{itemLabel(item.key, detail, item.label ?? undefined)}: {item.value}{item.observed_date ? ` (${item.observed_date})` : ''}</li>)}</ul>
+            <p className="qs-small ref-sub">Received {timeStamp(response.created_at)} · as sent by the referring office, not verified until someone checks it</p>
           </div>}
         </li>
       })}</ul>}
@@ -347,15 +417,13 @@ function RequestsSection({ detail, physician, openId, onToggle, onChanged }: { d
 function DocumentsSection({ detail, busy, onUpload, onOpen }: { detail: ReferralDetail; busy: boolean; onUpload: (file: File) => void; onOpen: (target: PacketTarget) => void }) {
   const { referral } = detail
   const canAttach = canUse(detail.allowed_actions, 'upload_document')
-  return <Section id="ref-documents" title="Documents" action={canAttach ? <label className="ref-attach">+ Attach<input type="file" className="sr-only" disabled={busy}
+  return <Section id="ref-documents" title={`Documents · ${referral.documents.length}`} action={canAttach ? <label className="qs-link plain ref-attach">+ Attach<input type="file" className="sr-only" disabled={busy}
     accept="application/pdf,image/png,image/jpeg,image/tiff,text/plain" onChange={(event) => { const file = event.target.files?.[0]; if (file) onUpload(file); event.target.value = '' }} /></label> : undefined}>
-    {referral.documents.length === 0 ? <p className="ref-empty">No documents attached.</p>
-      : <ul className="ref-docs">{referral.documents.map((document) => <li key={document.id}>
-        {/* v3: one row per document -- icon, name, pages · channel · date, View -- opening the packet pop-up. */}
+    {referral.documents.length === 0 ? <p className="qs-small ref-empty">No documents attached.</p>
+      : <ul className="ref-rowlist ref-docs">{referral.documents.map((document) => <li key={document.id}>
         <button type="button" className="ref-doc-row" onClick={() => onOpen({ documentId: document.id })} aria-label={`View ${document.filename}`}>
-          <span className="ref-doc-icon" aria-hidden="true" />
-          <span className="ref-doc-text"><span className="ref-doc-name">{document.filename}</span><span className="ref-doc-meta">{documentLine(document, detail)}</span></span>
-          <span className="ref-doc-view">View</span>
+          <span className="ref-doc-text"><span className="qs-body ref-doc-name">{document.filename}</span><span className="qs-small ref-doc-meta">{documentLine(document, detail)}</span></span>
+          <span className="qs-small ref-doc-view">View</span>
         </button>
       </li>)}</ul>}
   </Section>
@@ -363,18 +431,19 @@ function DocumentsSection({ detail, busy, onUpload, onOpen }: { detail: Referral
 
 function ContactsSection({ detail, navigate }: { detail: ReferralDetail; navigate: Navigate }) {
   const { referral } = detail
-  type Item = { label: string; value: ReactNode }
-  const items = ([
-    { label: 'Referring clinician', value: <>{referral.sender.name}{referral.sender.practice && <><br />{referral.sender.practice}</>}</> },
-    referral.sender.contact && { label: 'Contact', value: referral.sender.contact },
-    referral.sender.npi && { label: 'Referring NPI', value: referral.sender.npi },
-    referral.patient.phone && { label: 'Patient phone', value: referral.patient.phone },
-    referral.patient.insurance && { label: 'Insurance', value: referral.patient.insurance },
-    referral.patient.external_id && { label: 'Chart / MRN', value: referral.patient.external_id },
-  ] as Array<Item | null | '' | undefined>).filter((item): item is Item => Boolean(item))
-  return <Section id="ref-contacts" title="Contacts" help="As written on the referral.">
-    <dl className="ref-facts">{items.map((item) => <div key={item.label}><dt className="calm-field">{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
-    <p className="ref-sub ref-entered">{referral.patient_id && <><a href={pilotPaths.patient(referral.patient_id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patient(referral.patient_id ?? '')) }}>Patient record</a></>}</p>
+  const small = (parts: Array<string | null | undefined>) => {
+    const text = parts.filter(Boolean).join(' · ')
+    return text ? <span className="qs-small"> · {text}</span> : null
+  }
+  const patientMain = referral.patient.phone || referral.patient.insurance || referral.patient.external_id
+  return <Section id="ref-contacts" title="Contacts"
+    action={referral.patient_id ? <a className="qs-link plain" href={pilotPaths.patient(referral.patient_id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patient(referral.patient_id ?? '')) }}>Patient record</a> : undefined}>
+    <dl className="ref-table">
+      <TableRow label="Referred by">{referral.sender.name}{small([referral.sender.practice, referral.sender.contact, referral.sender.npi && `NPI ${referral.sender.npi}`])}</TableRow>
+      <TableRow label="Patient">{patientMain ? <>{patientMain}{small([
+        referral.patient.phone ? referral.patient.insurance : null,
+        referral.patient.external_id && patientMain !== referral.patient.external_id ? `MRN ${referral.patient.external_id}` : null])}</> : <span className="qs-small">Nothing recorded</span>}</TableRow>
+    </dl>
   </Section>
 }
 
@@ -385,12 +454,13 @@ function HistorySection({ detail, reader }: { detail: ReferralDetail; reader: Re
   const shown = all ? rows : rows.slice(0, HISTORY_VISIBLE)
   // "Show all" whenever there is more than the three rows: more history, or the full audit log behind it.
   const more = rows.length > HISTORY_VISIBLE || detail.history.length > rows.length
-  return <Section id="ref-history" title="History" action={more ? <button type="button" className="calm-text-button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : rows.length > HISTORY_VISIBLE ? `Show all ${rows.length}` : 'Show all'}</button> : undefined}>
-    {rows.length === 0 ? <p className="ref-empty">Received from {detail.referral.sender.name} · {shortDateTimeLabel(detail.referral.received_at)}</p>
-      : <ul className="ref-history">{shown.map((row) => <li key={row.key} className="ref-history-row"><span className="ref-when">{row.when}</span>
-        <span className="ref-history-text">{row.sentence} <span className="ref-who">· {row.event.event_type === 'recommendation_changed' ? 'Lamina' : row.who}</span></span></li>)}</ul>}
+  return <Section id="ref-history" title={rows.length ? `History · ${rows.length}` : 'History'}
+    action={more ? <button type="button" className="qs-link plain" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show all'}</button> : undefined}>
+    {rows.length === 0 ? <p className="qs-small ref-empty">Received from {detail.referral.sender.name} · {timeStamp(detail.referral.received_at)}</p>
+      : <dl className="ref-table ref-history">{shown.map((row) => <TableRow key={row.key} className="ref-history-row" label={row.when}>
+        {row.sentence} <span className="qs-small ref-who">· {row.event.event_type === 'recommendation_changed' ? 'Lamina' : row.who}</span></TableRow>)}</dl>}
     {all && <details className="source-record ref-audit"><summary>Full audit log <span>Every recorded event for this referral, newest first</span></summary>
-      <ul className="record-rows">{[...detail.history].reverse().map((event, index) => <li key={index}>{shortDateTimeLabel(event.created_at)} · {eventLabel(event)} · by {actorText(event)}</li>)}</ul>
+      <ul className="record-rows">{[...detail.history].reverse().map((event, index) => <li key={index}>{timeStamp(event.created_at)} · {eventLabel(event)} · by {actorText(event)}</li>)}</ul>
     </details>}
   </Section>
 }

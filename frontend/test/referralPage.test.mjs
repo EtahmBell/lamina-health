@@ -178,8 +178,9 @@ test('Clinical summary: every fact has its page; the referrer’s question is qu
   // v3: no per-line page pills; each line opens the packet pop-up at its page and line; one "View packet" line under the list.
   assert.doesNotMatch(page, /ref-page-chip|PageChip|openReferralDocument/, 'no page pills, no raw blob URL')
   assert.match(page, /onOpen\(\{ documentId: fact\.document_id, page: fact\.page, line: fact\.line, fact: fact\.text \}\)/, 'each line opens its page')
-  assert.match(page, /\{packetNote\(detail\)\}\{' '\}\s*<button type="button" className="calm-inline-link" onClick=\{\(\) => onOpen\(\{ documentId: first\.id \}\)\}>View packet<\/button>/)
-  assert.match(page, /<Section id="ref-clinical" title="Clinical summary" help=\{CLINICAL_HELP\}>/, 'the help is behind the "?"')
+  // Board 46: "View packet" is the section's action, on the right of its Label.
+  assert.match(page, /action=\{first \? <button type="button" className="qs-link plain" onClick=\{\(\) => onOpen\(\{ documentId: first\.id \}\)\}>View packet<\/button>/)
+  assert.match(page, /<Section id="ref-clinical" title="Clinical summary" help=\{CLINICAL_HELP\}/, 'the help is behind the "?"')
 })
 
 test('Checklist and Requests use true stages: prepared is never shown as sent', () => {
@@ -214,14 +215,14 @@ test('History: plain sentences with who did it, newest first, exact duplicates o
 
 // ------------------------------------------------------------------ layout, slim mode, phones
 
-test('layout (ux-agent): a compact card on the right, 300 px and sticky; no slim mode; chat open moves it to the tray; phones get a chip', () => {
-  assert.match(css, /\.ref-next \{ order: 2; position: sticky; top: 24px;/)
-  // v3: three columns -- On this page 170, sections up to 640, the card 300.
-  assert.match(css, /\.ref-layout \{ display: grid; grid-template-columns: 170px minmax\(0, 640px\) 300px;/)
-  assert.match(css, /\.ref-page\.chat-open \.ref-layout \{ grid-template-columns: 170px minmax\(0, 640px\);/)
+test('layout (board 46): the decision column on the right, 240 px and sticky; chat open moves it to the tray; phones get a chip', () => {
+  // Wide (>= 1180 px of page): On this page 160, the 600 px body at Home's x, the decision 240, 40 px apart.
+  assert.match(css, /@container refpage \(min-width: 1180px\) \{\s*\.ref-quiet \.ref-layout \{ display: grid; grid-template-columns: 160px 600px 240px; column-gap: 40px;/)
+  assert.match(css, /\.ref-quiet \.ref-next \{ grid-column: 3; grid-row: 1; position: sticky; top: 24px;/)
+  assert.match(css, /\.ref-quiet \{[^}]*container: refpage \/ inline-size/, 'the layout follows the page width, so the open chat panel narrows it')
   assert.doesNotMatch(css, /ref-layout\.slim|ref-pinned|ref-show/, 'the slim mode, "Show details" and the pinned button are gone')
   assert.doesNotMatch(page, /Show details|ref-pinned/)
-  // The card is first in reading order and shown on the right; it leaves the page while the chat is open.
+  // The decision is first in reading order; it leaves the page while the chat is open.
   assert.match(page, /\{!inTray && <aside className="ref-next" aria-label="Next step" ref=\{nextRef\}>\{kit\.card\('page'\)\}<\/aside>\}/)
   assert.match(page, /\{inTray && traySlot && createPortal\(<NextStepTray model=\{model\} open=\{trayOpen\}/)
   assert.match(page, /useEffect\(\(\) => \{ if \(!panelOpen\) setTrayOpen\(false\) \}, \[panelOpen\]\)/, 'the tray remembers its state while the panel stays open')
@@ -229,20 +230,20 @@ test('layout (ux-agent): a compact card on the right, 300 px and sticky; no slim
   assert.match(page, /phone && !panelOpen && !nextInView && chipSlot/)
   assert.match(read('../src/quiet/AskLamina.tsx'), /<div className="calm-askbar-lead" ref=\{slotRef\('askbar-lead'\)\} \/>/)
   assert.match(read('../src/quiet/ConversationPanel.tsx'), /<div className="calm-panel-tray" ref=\{slotRef\('panel-tray'\)\} \/>\s*<div className="calm-panel-foot">/)
-  assert.match(css, /@media \(max-width: 760px\) \{[\s\S]*\.ref-layout, \.ref-page\.chat-open \.ref-layout \{ display: flex; flex-direction: column; align-items: stretch; \}/, 'phones: one column, full width')
-  assert.match(page, /<aside className="ref-next"[\s\S]*<OnThisPage \/>\s*<div className="ref-sections">/, 'the card first in reading order (above the sections on phones)')
+  assert.match(page, /<aside className="ref-next"[\s\S]*<OnThisPage \/>\s*<div className="ref-sections">/, 'the decision first in reading order (under the header when narrow)')
   for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(view.includes(`'${id}'`), id)
 })
 
-test('the card, in order: stage + dot, one serif question, one Lamina line with Why, the one-line conflict, the main button, two secondary', () => {
-  const card = kit.slice(kit.indexOf('export function NextStepCard'), kit.indexOf('/** The conversation panel'))
-  const order = ['className="ref-stage"', 'className="ref-question"', 'className="ns-line"', '>Why</button>', 'className="ns-conflict"', 'ns-main', 'className="ns-secondary"']
+test('the decision column, in order: Label, Row-title question, "Lamina suggests" with Why, the one-line conflict, the buttons in one row, a footnote', () => {
+  const column = kit.slice(kit.indexOf('function DecisionColumn'), kit.indexOf('/** The conversation panel'))
+  const order = ['ref-stage', 'ref-question', 'ns-suggests', '{why && <> {why}</>}', 'ns-conflict', 'ns-actions ns-row', 'ns-foot']
   let last = -1
-  for (const marker of order) { const at = card.indexOf(marker); assert.ok(at > last, marker); last = at }
-  assert.doesNotMatch(card, /footnote|model\.then|Then:/, 'no footnote and no "Then:" on the card')
-  assert.match(css, /\.ns-secondary \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+  for (const marker of order) { const at = column.indexOf(marker); assert.ok(at > last, marker); last = at }
+  assert.match(kit, /if \(variant === 'page'\) return <DecisionColumn /, 'the page variant is the light column')
+  assert.match(css, /\.ref-quiet \.ref-next-card\.ns-column \{ border: 0; border-left: 1px solid var\(--qs-border\);/, 'a 1px line on the left, no card')
   const model = nextStepModel(detail(), physician)
   assert.equal(model.line, 'Lamina: accept · routine · in-person.')
+  assert.deepEqual(model.choices, ['Accept', 'Routine', 'In person'])
   assert.deepEqual(model.actions.map((action) => action.label), ['Accept', 'Redirect', 'Decline'])
 })
 

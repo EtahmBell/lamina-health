@@ -8,7 +8,7 @@ export function QuietLink({ to, navigate, children, label }: { to: string; navig
 
 export const initialsOf = (name: string) => name.replace(/^dr\.?\s+/i, '').split(/[\s,]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('')
 
-export { birthDateLabel, clockLabel, dateLabel, dateTimeLabel, dayIn, fullDateLabel, setPracticeTimeZone, timeLabel, whenLabel } from './dates.ts'
+export { birthDateLabel, clockLabel, dateLabel, dateTimeLabel, dayIn, fullDateLabel, setPracticeTimeZone, timeLabel, timeStamp, whenLabel } from './dates.ts'
 
 /** A section that's still loading, failed, or has nothing: each says what is true and what to do. */
 export function SectionState({ loading, error, empty, onRetry }: { loading?: string | false; error?: string; empty?: ReactNode | false; onRetry?: () => void }) {

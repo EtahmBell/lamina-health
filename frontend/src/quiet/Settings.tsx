@@ -37,7 +37,7 @@ export function SettingsDialog({ status, navigate, section: initial, onClose, on
   status: PilotStatus; navigate: Navigate; section: SettingsSection; onClose: () => void; onChanged: () => void
 }) {
   const [section, setSection] = useState<SettingsSection>(initial)
-  return <Dialog label="Settings" onClose={onClose} wide>
+  return <Dialog label="Settings" onClose={onClose} wide className="qs-scope settings-quiet">
     <DialogHead title="Settings" onClose={onClose} />
     <div className="settings-layout">
       <nav className="settings-nav" aria-label="Settings sections">
@@ -55,7 +55,7 @@ export function SettingsDialog({ status, navigate, section: initial, onClose, on
 }
 
 function Heading({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
-  return <><h3 className="settings-h">{children}</h3>{sub && <p className="settings-sub">{sub}</p>}</>
+  return <><h3 className="qs-label settings-h">{children}</h3>{sub && <p className="settings-sub">{sub}</p>}</>
 }
 
 function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {
@@ -194,7 +194,7 @@ function TeamSection({ status, onChanged }: { status: PilotStatus; onChanged: ()
     </li>)}</ul>}
     {members && admin && pending.length === 0 && members.length === 1 && <p className="settings-sub">It’s just you so far. Invite your staff or another physician below.</p>}
     {admin && <form className="settings-form settings-invite" onSubmit={invite} aria-busy={busy} aria-label="Invite someone">
-      <h4 className="calm-label">Invite someone</h4>
+      <h4 className="qs-label">Invite someone</h4>
       <fieldset className="settings-roles"><legend className="sr-only">Invite as</legend>
         <label><input type="radio" name="invite-role" checked={role === 'staff'} onChange={() => setRole('staff')} disabled={busy} /> Staff</label>
         <label><input type="radio" name="invite-role" checked={role === 'physician'} onChange={() => setRole('physician')} disabled={busy} /> Physician</label>

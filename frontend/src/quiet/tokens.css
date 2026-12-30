@@ -20,7 +20,7 @@
  * The one exception to the five is the LAMINA wordmark in the top bar: it is the logo, drawn in the
  * serif at the Heading size, letter-spaced like the mark it is (not a label).
  * ====================================================================================== */
-.quiet, .calm-backdrop, .claim-shell {
+.quiet, .calm-backdrop, .claim-shell, .public-quiet {
   --type-serif: "Newsreader", Georgia, serif;
   --type-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 

@@ -8,7 +8,7 @@ import type {
   CorrectionConflict, InformationRequest, Modality, Priority, ReferralAction, ReferralDetail, RequirementAssessment,
   TriageCorrection,
 } from '../pilotApi.ts'
-import { birthDateLabel, dateLabel, dayIn, whenLabel } from './dates.ts'
+import { birthDateLabel, dateLabel, dayIn, timeStamp, whenLabel } from './dates.ts'
 import { displayNames } from './names.ts'
 
 export type Reader = { physician: boolean; doctor: string }
@@ -101,6 +101,8 @@ export type NextStepModel = {
   why: boolean; settle: SettleLine | null; actions: NextAction[]
   /** Not shown on the card (ux-agent): what happens and what doesn't, said in the pop-ups and confirmations. */
   footnote: string | null; then: string | null
+  /** The decision column (board 46): Lamina's suggestion as separate choices ("Accept", "Soon", "In person"). */
+  choices?: string[] | null
 }
 
 const MODALITY_WORDS: Record<Modality, string> = { in_person: 'in-person visit', econsult: 'eConsult', either: 'in-person or eConsult', unspecified: 'visit type not set' }
@@ -261,7 +263,7 @@ export function paperworkTask(detail: ReferralDetail, reader: Reader): Task | nu
 /** The one Next step for this reader, with the card's one line (ux-agent). */
 export function nextStepModel(detail: ReferralDetail, reader: Reader): NextStepModel {
   const model = nextStepBase(detail, reader)
-  return { ...model, line: cardLine(detail, model), note: correctionNote(detail, model) }
+  return { ...model, line: cardLine(detail, model), note: correctionNote(detail, model), choices: suggestionChoices(detail, model) }
 }
 
 const LINE_VERB: Record<string, string> = { strong: 'accept', possible: 'possible fit · your call', outside_scope: 'redirect' }
@@ -576,11 +578,11 @@ export function requestRows(detail: ReferralDetail, labelOf: (key: string, label
   for (const request of detail.information_requests ?? []) {
     const at = request.sent_at ?? request.created_at
     const [stage, dot] = REQUEST_STAGE[request.status]
-    rows.push({ id: request.id, at, when: whenLabel(at), text: `Request for ${listText(request.items.map((item) => item.label))}, to ${office}`, stage, dot, request })
+    rows.push({ id: request.id, at, when: timeStamp(at), text: `Request for ${listText(request.items.map((item) => item.label))}, to ${office}`, stage, dot, request })
   }
   for (const response of detail.sender_responses ?? []) {
     const items = response.items.map((item) => labelOf(item.key, item.label))
-    rows.push({ id: response.id, at: response.created_at, when: whenLabel(response.created_at), text: items.length ? `Reply: ${listText(items)}` : `Reply: ${response.message ?? 'a message'}`, stage: partly ? 'Received · partial' : 'Received', dot: 'received' })
+    rows.push({ id: response.id, at: response.created_at, when: timeStamp(response.created_at), text: items.length ? `Reply: ${listText(items)}` : `Reply: ${response.message ?? 'a message'}`, stage: partly ? 'Received · partial' : 'Received', dot: 'received' })
   }
   return rows.sort((a, b) => b.at.localeCompare(a.at)).map(({ at: _at, ...row }) => row)
 }
@@ -689,12 +691,9 @@ export function historyRows(history: History[], reader: Reader, now: Date = new 
 }
 
 const minute = (iso: string) => iso.slice(0, 16)
-/** "Today, 5:09 PM" / "Yesterday, 9:12 AM" / "Nov 27, 9:12 AM". */
+/** "Today, 5:09 PM" / "Yesterday, 9:12 AM" / "Nov 27, 9:12 AM" / "Nov 27, 2025": the shared timestamp (dates.timeStamp). */
 export function historyWhen(iso: string, now: Date = new Date()): string {
-  const when = whenLabel(iso, now)
-  if (when.startsWith('today') || when.startsWith('yesterday')) return when[0].toUpperCase() + when.slice(1)
-  const time = new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-  return `${when}, ${time}`
+  return timeStamp(iso, now)
 }
 
 export const HISTORY_VISIBLE = 3
@@ -720,11 +719,11 @@ export const practiceToday = (now: Date = new Date()) => dayIn(now)
 
 /* ------------------------------------------------------------------ v3 referral page */
 
-/** The one line under the patient's name (v3 mockup 1): "74 · Female · Born Sep 9, 1952 · referred by Dr. Casey Placeholder". */
+/** The one Small line under the patient's name (board 46): "52 · Male · Born Mar 18, 1974 · from Dr. Lianne Cha (Fictional)". */
 export function headerLine(detail: Pick<ReferralDetail, 'referral'>, today: string): string {
   const identity = identityLine(detail.referral.patient, today)
   const sender = detail.referral.sender.name.trim()
-  return [identity, sender ? `referred by ${sender}` : ''].filter(Boolean).join(' · ')
+  return [identity, sender ? `from ${sender}` : ''].filter(Boolean).join(' · ')
 }
 
 /** Pages across the referral's documents (0 when no document reports a page count). */
@@ -736,14 +735,14 @@ export function packetNote(detail: Pick<ReferralDetail, 'referral'>): string {
   return count ? `From the referral packet, ${count} page${count === 1 ? '' : 's'}.` : 'From the referral packet.'
 }
 
-/** A document row's second line: "4 pages · fax · Nov 29" (size when the page count is unknown). */
+/** A document row's second line: "4 pages · uploaded Dec 28" ("faxed", "emailed"; the size when the page count is unknown). */
 export function documentLine(document: ReferralDetail['referral']['documents'][number], detail: Pick<ReferralDetail, 'referral' | 'history'>): string {
   const count = document.page_count ?? 0
   const size = count ? `${count} page${count === 1 ? '' : 's'}` : `${Math.max(1, Math.round(document.size_bytes / 1024))} KB`
   const { how } = arrival(detail)
-  const channel = how === 'fax' || how === 'email' ? how : 'upload'
+  const verb = how === 'fax' ? 'faxed' : how === 'email' ? 'emailed' : 'uploaded'
   const read = document.extraction_status === 'extracted' ? '' : 'not read automatically'
-  return [size, channel, dateLabel(document.uploaded_at), read].filter(Boolean).join(' · ')
+  return [size, `${verb} ${dateLabel(document.uploaded_at)}`, read].filter(Boolean).join(' · ')
 }
 
 /** The sections of the referral page, in reading order (the "On this page" list). */
@@ -764,4 +763,160 @@ export function currentSection(tops: Array<{ id: string; top: number }>, offset:
   let current = tops[0].id
   for (const { id, top } of tops) if (top <= offset) current = id
   return current
+}
+
+/* ------------------------------------------------------------------ the quiet referral page (board 46) */
+
+/** The Received chip: "Yesterday, 4:01 AM · 4 pages". */
+export function receivedChip(detail: Pick<ReferralDetail, 'referral'>, now: Date = new Date()): string {
+  const count = pages(detail)
+  return [timeStamp(detail.referral.received_at, now), count ? `${count} page${count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')
+}
+
+export type UrgencyChip = { tone: 'urgent' | 'soon' | 'routine'; text: string; tip: string }
+const NO_URGENCY_BY_LAMINA = 'Lamina doesn’t set urgency.'
+/**
+ * The Urgency chip. "Urgent" ONLY from the two explicit sources Home uses (a physician's confirmed
+ * rule, or the referring office: backend/pilot/urgency.py); "Soon" and "Routine" are what the referring
+ * office marked; nothing marked reads "Not marked". Lamina never sets urgency, and the tip says who did.
+ */
+export function urgencyChip(detail: Pick<ReferralDetail, 'referral' | 'urgent' | 'urgent_source'>): UrgencyChip {
+  const source = detail.urgent_source
+  if (detail.urgent === true && source && (source.kind === 'physician_rule' || source.kind === 'referring_office') && source.text.trim()) {
+    return { tone: 'urgent', text: 'Urgent', tip: `${source.text.trim().replace(/[.\s]+$/, '')}. ${NO_URGENCY_BY_LAMINA}` }
+  }
+  const marked = detail.referral.sender_priority
+  if (marked === 'soon') return { tone: 'soon', text: 'Soon', tip: `Marked soon by the referring office. ${NO_URGENCY_BY_LAMINA}` }
+  if (marked === 'routine' || marked === 'urgent') return { tone: 'routine', text: 'Routine', tip: `Marked routine by the referring office. ${NO_URGENCY_BY_LAMINA}` }
+  return { tone: 'routine', text: 'Not marked', tip: `The referring office didn’t mark urgency. ${NO_URGENCY_BY_LAMINA}` }
+}
+
+export type StatusPill = { text: string; note: string | null }
+/**
+ * The pill under the title: the hand-off event in its own words ("Marked ready by Front desk · Today,
+ * 5:56 AM"), with the note behind "see note". Only when there is such an event, and never once decided.
+ */
+export function statusPill(detail: Pick<ReferralDetail, 'referral' | 'history'>, reader: Reader, now: Date = new Date()): StatusPill | null {
+  const { referral } = detail
+  if (CLOSED.has(referral.status)) return null
+  const handoff = referral.handoff
+  const types = handoff?.kind === 'ready' ? ['referral_marked_ready'] : ['referral_escalated']
+  const event = [...detail.history].reverse().find((item) => types.includes(item.event_type))
+  const who = event ? (event.actor_is_you ? 'you' : event.actor_name || 'a practice member') : null
+  if (handoff) {
+    const what = handoff.kind === 'ready' ? 'Marked ready' : `Flagged for ${reader.physician ? 'you' : reader.doctor}`
+    return { text: [`${what}${who ? ` by ${who}` : ''}`, timeStamp(handoff.at, now)].filter(Boolean).join(' · '), note: handoff.note?.trim() || null }
+  }
+  if (referral.escalated_at) {
+    return { text: [`Flagged for ${reader.physician ? 'you' : reader.doctor}${who ? ` by ${who}` : ''}`, timeStamp(referral.escalated_at, now)].filter(Boolean).join(' · '), note: referral.escalation_note?.trim() || null }
+  }
+  return null
+}
+
+/** The referrer's note, only when it says something the reason doesn't. */
+export function referrerNote(detail: Pick<ReferralDetail, 'referral' | 'packet'>): string | null {
+  const question = referrerQuestion(detail.packet?.facts ?? [])
+  if (!question) return null
+  const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const note = squash(question.text)
+  const reason = squash(detail.referral.reason ?? '')
+  return note && !reason.includes(note) && !note.includes(reason) ? question.text : null
+}
+
+export type SummaryRow = { key: string; label: string; value: string; date?: string; fact?: PacketFact }
+export const SUMMARY_ROWS = 5
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const RESULT_LINE = /^(.+?)\s+(\d{1,2})\/(\d{1,2})\/(\d{4}):\s*(.+)$/
+const RESULT_LINE_ISO = /^(.+?)\s+(\d{4})-(\d{2})-(\d{2}):\s*(.+)$/
+const STOP_WORDS = new Set(['recent', 'function', 'home', 'log', 'the', 'and', 'for', 'level', 'test', 'results', 'result', 'value', 'within', 'months', 'days'])
+const tokensOf = (label: string) => label.toLowerCase().replace(/[()]/g, ' ').split(/[^a-z0-9]+/).filter((word) => word.length >= 3 && !STOP_WORDS.has(word))
+
+/**
+ * The Clinical summary (board 46): at most five rows, from the facts already extracted from the packet,
+ * nothing inferred. Results the referral type's rule asks for first, then current treatment, other notable
+ * findings, and allergies (always). A result written "HbA1c 11/26/2026: 9.6 %" reads "9.6 %" with its date
+ * in Small; the same result at several dates reads "7.1 % → 9.6 %", latest date. The rest: "Show all".
+ */
+export function summaryRows(facts: PacketFact[], requirements: Array<{ label: string }> = [], max = SUMMARY_ROWS): { top: SummaryRow[]; rest: SummaryRow[] } {
+  const paged = facts.filter((fact) => Number.isInteger(fact.page) && fact.page >= 1)
+  const results = new Map<string, { label: string; values: Array<{ value: string; date: string; fact: PacketFact }>; facts: PacketFact[] }>()
+  const loose: SummaryRow[] = []
+  for (const fact of paged.filter((item) => item.category === 'results')) {
+    // "HbA1c 11/26/2026: 9.6 %" or "Vitamin D 2026-09-14: 22 ng/mL"
+    const us = RESULT_LINE.exec(fact.text.trim())
+    const iso = us ? null : RESULT_LINE_ISO.exec(fact.text.trim())
+    if (!us && !iso) { loose.push({ key: `r-${loose.length}`, label: 'Result', value: fact.text, fact }); continue }
+    const [label, month, day, year, value] = us ? [us[1], us[2], us[3], us[4], us[5]] : [iso![1], iso![3], iso![4], iso![2], iso![5]]
+    const key = label.trim().toLowerCase()
+    const group = results.get(key) ?? { label: label.trim(), values: [], facts: [] }
+    group.values.push({ value: value.trim(), date: `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`, fact })
+    group.facts.push(fact)
+    results.set(key, group)
+  }
+  const resultRow = (group: { label: string; values: Array<{ value: string; date: string; fact: PacketFact }> }, key: string): SummaryRow => {
+    const sorted = [...group.values].sort((a, b) => a.date.localeCompare(b.date))
+    const first = sorted[0]; const last = sorted[sorted.length - 1]
+    const [, m, d] = last.date.split('-').map(Number)
+    return { key: `res-${key}`, label: group.label, value: sorted.length > 1 && first.value !== last.value ? `${first.value} → ${last.value}` : last.value,
+      date: `${sorted.length > 1 ? 'latest ' : ''}${MONTHS[m - 1]} ${d}`, fact: last.fact }
+  }
+  const wanted = requirements.map((item) => tokensOf(item.label)).filter((tokens) => tokens.length)
+  const asked: SummaryRow[] = []
+  const otherResults: SummaryRow[] = []
+  for (const [key, group] of results) {
+    const words = tokensOf(group.label)
+    const rank = wanted.findIndex((tokens) => tokens.some((token) => words.includes(token)))
+    const row = resultRow(group, key)
+    if (rank >= 0) asked.push({ ...row, key: `${String(rank).padStart(2, '0')}|${row.key}` })
+    else otherResults.push(row)
+  }
+  asked.sort((a, b) => a.key.localeCompare(b.key))
+  const meds = paged.filter((fact) => fact.category === 'medications')
+  const treatment: SummaryRow[] = meds.length ? [{ key: 'treatment', label: 'Treatment', value: meds.map((fact) => fact.text).join(', '), fact: meds[0] }] : []
+  const history = paged.filter((fact) => fact.category === 'history').map((fact, index): SummaryRow => ({ key: `h-${index}`, label: 'History', value: fact.text, fact }))
+  const allergyFacts = paged.filter((fact) => fact.category === 'allergies')
+  const allergies: SummaryRow[] = allergyFacts.length ? [{ key: 'allergies', label: 'Allergies', value: allergyFacts.map((fact) => fact.text).join(', '), fact: allergyFacts[0] }] : []
+  if (!paged.length) return { top: [], rest: [] }
+  // Fill the five: what the rule asks for, then treatment, then other findings; allergies always last.
+  const room = Math.max(0, max - allergies.length)
+  const order = [...asked, ...treatment, ...history, ...otherResults, ...loose]
+  const top = [...order.slice(0, room), ...allergies].map((row) => ({ ...row, key: row.key.replace(/^\d+\|/, '') }))
+  const rest = order.slice(room).map((row) => ({ ...row, key: row.key.replace(/^\d+\|/, '') }))
+  return { top, rest }
+}
+
+/** "Checklist · 3 of 3 in": items received, of the items the rule lists. */
+export function checklistCount(rows: ChecklistRow[]): { done: number; total: number } {
+  // Every item the rule lists, except a helpful one that simply wasn't sent.
+  const counted = rows.filter((row) => row.word !== 'Not provided')
+  return { done: counted.filter((row) => row.word === 'Received').length, total: counted.length }
+}
+
+/** A calendar date ("2026-11-26") as "Nov 26" (the year only when it isn't this practice-year). */
+export function calendarDay(value: string | null | undefined, today: string = practiceToday()): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '')
+  if (!match) return ''
+  return `${MONTHS[Number(match[2]) - 1]} ${Number(match[3])}${match[1] !== today.slice(0, 4) ? `, ${match[1]}` : ''}`
+}
+
+/**
+ * A received checklist item's one Small line: "From Cha Family Medicine · verified by Front desk · Nov 26".
+ * The words are the server's own provenance ("Verified — sent by …, verified by …, dated …", with the people
+ * and the office already named), only re-punctuated; nothing is added.
+ */
+export function checklistLine(row: ChecklistRow, today: string = practiceToday()): string {
+  const text = (row.requirement.detail || '').trim()
+  if (row.word !== 'Received' || !/^Verified\s*[—-]\s*/.test(text)) return row.detail
+  const parts = text.replace(/^Verified\s*[—-]\s*/, '').split(/,\s+(?=(?:verified by|dated|entered by|recorded by|sent by|confirmed)\b)/)
+    .map((part) => part.replace(/^sent by /, 'from ').replace(/^dated (\d{4}-\d{2}-\d{2})$/, (_m, day: string) => calendarDay(day, today)))
+  return capital(parts.filter(Boolean).join(' · '))
+}
+
+const CHOICE_MODALITY: Record<Modality, string> = { in_person: 'In person', econsult: 'eConsult', either: 'In person or eConsult', unspecified: 'Visit type not set' }
+/** The decision's suggestion as its separate choices ("Accept", "Soon", "In person"), from Lamina's own recommendation. */
+export function suggestionChoices(detail: ReferralDetail, model: Pick<NextStepModel, 'actions'>): string[] | null {
+  const own = detail.recommendation
+  const triage = detail.effective_triage
+  if (model.actions[0]?.id !== 'accept' || !triage || !own || !LINE_VERB[own.fit] || triage.next_step === 'confirm_referral_type') return null
+  return [capital(LINE_VERB[own.fit]), capital(own.suggested_priority), CHOICE_MODALITY[own.suggested_modality]]
 }

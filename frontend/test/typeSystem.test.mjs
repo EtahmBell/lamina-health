@@ -100,7 +100,7 @@ test('no uppercase, no letter-spacing and no italics anywhere in the pilot (the 
   for (const name of sheets.filter((sheet) => sheet !== 'frame.css')) assert.doesNotMatch(read(`../src/quiet/${name}`), /--frame-[a-z]+-size/, name)
   const frame = strip(read('../src/quiet/frame.css'))
   assert.deepEqual([...frame.matchAll(/--frame-([a-z]+)-size:\s*([^;]+);/g)].map((match) => `${match[1]} ${match[2].trim()}`),
-    ['wordmark 17px', 'nav 13px', 'avatar 12px', 'title 36px', 'sub 12.5px', 'ask 14px', 'name 15px', 'detail 12.5px', 'title 30px'], 'the frame’s sizes (the title is 30 on phones)')
+    ['wordmark 17px', 'nav 13px', 'avatar 12px', 'title 36px', 'sub 12.5px', 'ask 14px', 'name 15px', 'detail 12.5px', 'title 30px', 'title 30px'], 'the frame’s sizes (the title is 30 on phones, on the public page too)')
   // The floor resets the shared stylesheet's uppercase labels, letter-spacing and italics on every pilot surface.
   const floor = strip(read('../src/quiet/type.css'))
   assert.match(floor, /:where\(\.quiet, \.calm-backdrop, \.claim-shell\) :where\(\*\) \{[^}]*letter-spacing: normal; text-transform: none; font-style: normal;/)
