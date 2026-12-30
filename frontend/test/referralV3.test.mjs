@@ -26,7 +26,9 @@ test('On this page: a dot on the section being read, moving as the page scrolls'
   assert.match(page, /scroller\.addEventListener\('scroll', onScroll, \{ passive: true \}\)/, 'updated as you scroll')
   assert.doesNotMatch(page, /<nav className="ref-onpage"[^>]*>\s*\{SECTIONS/, 'no top tab row')
   const css = quiet('referral.css')
-  assert.match(css, /\.ref-quiet \.ref-onpage \{ display: block; grid-column: 1; grid-row: 1; position: sticky; top: 24px;/)
+  // Referral follow-ups: "On this page" sits in the left column's ONE sticky block (top 24 px), under "← Patients" and the name.
+  assert.match(css, /\.ref-quiet \.ref-rail-block \{ position: sticky; top: 24px; \}/)
+  assert.match(page, /<div className="ref-rail-block">\s*\{back\}\s*<p className=\{`ref-rail-name[^]*?<OnThisPage \/>/)
   assert.match(css, /\.ref-quiet \.ref-onpage a\.on \{ color: var\(--qs-ink\) !important; border-left-color: var\(--qs-ink\); \}/, 'the active item dark, with a 1px line on its left')
   assert.match(page, /new IntersectionObserver\(/, 'scrollspy')
   assert.match(page, /scrollIntoView\(\{ behavior: reduce \? 'auto' : 'smooth', block: 'center' \}\)/, 'a click centres the section')
@@ -47,13 +49,13 @@ const detail = (extra = {}) => ({
 test('header: the name, then one Small line -- age · sex · born · from the referrer', () => {
   assert.equal(headerLine(detail(), '2026-12-08'), '74 · Female · Born Sep 9, 1952 · from Dr. Casey Placeholder')
   const page = quiet('ReferralPage.tsx')
-  assert.match(page, /<h1 className="page-frame-title">\{patientName\(referral\.patient\.name\)\}<\/h1><\/div>\s*<p className="qs-small page-frame-sub ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
+  assert.match(page, /<h1 className="page-frame-title" ref=\{titleRef\}>\{patientName\(referral\.patient\.name\)\}<\/h1><\/div>\s*<p className="qs-small page-frame-sub ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
   assert.match(quiet('referral.css'), /\.ref-quiet \.ref-identity \{ color: var\(--qs-grey\); \}/, 'Small, grey')
 })
 
 test('reason: the page’s one Lead, the referrer’s note only when it differs, and a facts row of chips (no panel)', () => {
   const page = quiet('ReferralPage.tsx')
-  assert.match(page, /<p className="qs-lead ref-reason">\{referral\.reason\}<\/p>/)
+  assert.match(page, /<p className="qs-lead ref-reason">\{referral\.reason\}\{tail && <> <span className="ref-agent-line">\{tail\}<\/span><\/>\}<\/p>/, 'the agent’s line: a grey tail in the same Lead')
   assert.match(page, /\{note && <p className="qs-body ref-quote">Referrer’s note: \{note\}<\/p>\}/, 'no quotes, no italics, no page note')
   assert.equal((page.match(/qs-lead/g) ?? []).length, 1, 'one Lead on the page')
   assert.match(page, /<dl className="ref-facts">/)

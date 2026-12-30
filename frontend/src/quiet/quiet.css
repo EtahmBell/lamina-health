@@ -321,10 +321,13 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
 .colleagues-quiet .colleagues-add-link { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); }
 .colleagues-quiet .colleagues-state { margin: var(--qs-space-3) 0 0; color: var(--qs-grey); }
 .colleagues-quiet .qs-list-panel > li.colleagues-group { padding: var(--qs-space-4) 16px 0; }
-.colleagues-quiet .qs-list-panel > li.colleagues-group:first-child { padding-top: var(--qs-space-4); }
-/* Every row keeps its hairline (the last one in the panel excepted), and each specialty Label has its own
- * hairline under it, as on Home, in every sort. */
-.colleagues-quiet .colleagues-group .qs-label { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--qs-hairline); }
+.colleagues-quiet .qs-list-panel > li.colleagues-group:not(:first-child) { padding-top: 24px; }
+/* By specialty: groups are separated by space, never lines. No hairline under or above a specialty Label; a
+ * hairline only between two doctors of the same group (none after a group's last row, none after the panel's). */
+.colleagues-quiet .colleagues-group .qs-label { margin: 0; }
+.colleagues-quiet .qs-list-panel > li.colleagues-colleague:has(+ li.colleagues-group) > .qs-row::after { display: none; }
+.colleagues-quiet .qs-list-panel > li.colleagues-colleague:has(+ li.colleagues-group):has(.colleagues-detail),
+.colleagues-quiet .qs-list-panel > li.colleagues-colleague:last-child:has(.colleagues-detail) { border-bottom: 0; }
 .colleagues-quiet .colleagues-name .colleagues-marker { color: var(--qs-quiet); }
 .colleagues-quiet .colleagues-detail-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .colleagues-quiet .colleagues-detail { padding: 0 16px var(--qs-space-4); }

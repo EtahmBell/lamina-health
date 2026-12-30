@@ -291,6 +291,34 @@ class HomeService:
                     decision["detail"] = f"{decision.get('detail') or ''} · possible duplicate record, staff checking"
         if physician and self.activation is not None:
             needs.extend(self.activation.home_items(context))
+        # Referral follow-ups: scheduling hand-offs. A request waiting on staff is the scheduler's task (staff, or
+        # the physician when the practice has no staff); a request staff sent back is the physician's.
+        visits = getattr(self, "visits", None)
+        if visits is not None:
+            from .visits import staff_words, when_words
+            for visit in visits.open_and_returned(context.practice_id):
+                summary = summaries.get(visit["referral_id"])
+                if summary is None:
+                    continue
+                path = f"/me/referrals/{visit['referral_id']}"
+                base = {"referral_id": visit["referral_id"], "patient_name": summary["patient_name"],
+                        "referral_type": summary["referral_type"], "path": path,
+                        "arrived_at": visit["outcome_at"] if visit["status"] == "returned" else visit["requested_at"]}
+                asked = when_words(visit, zone)
+                by = "you" if visit["requested_by"] == context.actor else doctor
+                if visit["status"] == "requested" and paperwork_is_mine:
+                    needs.append({**base, "kind": "schedule_visit", "rank": 2, "title": f"Schedule {summary['patient_name']}",
+                                  "detail": f"{asked} requested by {by}", "action": "Schedule"})
+                elif visit["status"] == "requested":
+                    staff = staff_words(self.store, context.practice_id)
+                    waiting.append({**base, "kind": "waiting_staff", "title": f"{summary['patient_name']} — visit request with {staff}",
+                                    "detail": f"{asked} · sent to {staff}, not confirmed yet"})
+                elif visit["status"] == "returned" and physician:
+                    who = visit["outcome_by_name"] or "Staff"
+                    needs.append({**base, "kind": "visit_returned", "rank": 2,
+                                  "title": f"{who} sent back {summary['patient_name']}’s visit request",
+                                  "detail": f"“{visit['outcome_note']}”" if visit.get("outcome_note") else "They couldn’t book it as asked",
+                                  "action": "Review"})
         # Run 3: received documents waiting in Intake -- for whoever does the paperwork.
         inbox = getattr(self, "inbox", None)
         if inbox is not None and paperwork_is_mine:
@@ -349,7 +377,9 @@ class HomeService:
         for item in needs + prepared:
             summary = summaries.get(item.get("referral_id") or "")
             item.update(urgency[summary["id"]] if summary else {"urgent": False, "urgent_source": None})
-            item["arrived_at"] = (summary or {}).get("received_at") or item.get("arrived_at")
+            # A scheduling hand-off waits from when it was asked for (or sent back), not from the referral's arrival.
+            if item["kind"] not in {"schedule_visit", "visit_returned"}:
+                item["arrived_at"] = (summary or {}).get("received_at") or item.get("arrived_at")
             item["key"] = item_key(item)
         # "Later": set aside by this reader for the rest of the practice's day; back on Home tomorrow.
         deferred = self.deferred_keys(context)

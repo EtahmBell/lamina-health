@@ -45,3 +45,14 @@ def refuse_uploads(request: Request) -> None:
     if request.method == "POST" and request.url.path.endswith(UPLOAD_PATHS):
         raise HTTPException(403, {"code": "demo_uploads_off",
                                   "message": "Uploads are turned off in the demo. It uses synthetic documents only."})
+
+
+@router.post("/visit-confirm/{referral_id}")
+async def demo_confirm_visit(referral_id: str, request: Request, response: Response) -> dict:
+    """Demo only: the synthetic Front desk "books" an open visit request, as the demo practice's own staff
+    account (the same rules as a real confirmation; the event is marked demo_simulated). The visitor's demo
+    token says which practice; nothing else is accepted from the client."""
+    response.headers["Cache-Control"] = "no-store"
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth.casefold().startswith("bearer ") else ""
+    return await run_in_threadpool(_sessions(request).confirm_visit, token, referral_id)

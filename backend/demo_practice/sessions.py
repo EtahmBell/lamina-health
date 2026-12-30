@@ -8,7 +8,9 @@ import hmac
 import logging
 import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+
+from backend.pilot import clock
 
 from . import config, tokens
 from .content import PRACTICE, STAFF_LABEL
@@ -16,6 +18,20 @@ from .seed import seed_practice
 from .store import DemoPractice, DemoPracticeStore
 
 logger = logging.getLogger("lamina.demo")
+
+
+def demo_booking(context, row: dict, now: datetime | None = None) -> tuple[str, str]:
+    """Demo only: the time the synthetic Front desk books -- the requested time, or
+    10:00 AM on the first weekday of the requested window."""
+    zone = clock.practice_zone(context.practice)
+    if row.get("requested_time"):
+        moment = clock.local(row["requested_time"], zone)
+        return moment.date().isoformat(), moment.strftime("%H:%M")
+    day = date.fromisoformat(row["window_start"]) if row.get("window_kind") == "range" else clock.local(now or clock._now(), zone).date() + timedelta(days=3)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return day.isoformat(), "10:00"
+
 
 
 class DemoUnavailable(Exception):
@@ -76,6 +92,33 @@ class DemoSessions:
                       "token": tokens.issue(secret, user_id=practice.staff_user_id, practice_id=practice.practice_id,
                                             role="staff", expires_at=expires)},
         }
+
+    def confirm_visit(self, token: str, referral_id: str) -> dict:
+        """Demo only: the demo practice's Front desk account confirms the referral's open visit request (the
+        requested time, or 10:00 AM on the first weekday in the requested window). Synthetic by construction."""
+        from fastapi import HTTPException
+
+        from backend.pilot.practice import PilotError
+        from backend.pilot.visits import VisitConfirmInput
+
+        try:
+            claims = tokens.decode(config.secret(), token) if tokens.is_demo_token(token) else None
+        except Exception:  # noqa: BLE001 -- an invalid or ended demo token
+            claims = None
+        practice = self.store.get(str((claims or {}).get("practice") or "")) if claims else None
+        if practice is None or not self.store.live(practice.practice_id, str(claims["sub"])):
+            raise HTTPException(401, {"code": "demo_session_ended", "message": "This demo session has ended"})
+        services = self.services
+        try:
+            staff = services.practice.context(practice.staff_user_id)
+            latest = services.visits.latest(staff.practice_id, referral_id)
+            if latest is None or latest["status"] != "requested":
+                raise PilotError("no_open_visit_request", "There is no visit request waiting for this referral", 409)
+            day, clock = demo_booking(staff, latest)
+            services.visits.confirm(staff, referral_id, VisitConfirmInput(date=day, time=clock), simulated=True)
+            return {"ok": True}
+        except PilotError as error:
+            raise HTTPException(error.status_code, {"code": error.code, "message": error.message}) from error
 
     def _end_previous(self, token: str) -> None:
         """"Start over": the caller's current demo practice ends now (only with its own valid token)."""

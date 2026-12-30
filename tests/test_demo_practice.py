@@ -558,3 +558,26 @@ def test_lucys_busy_day_lists_eleven_with_two_urgent_from_the_two_allowed_source
         # "today" yet, so only the bounds are fixed; the window since the last visit always has some.)
         assert 0 <= home["watch"]["checked_today"] <= home["watch"]["triaged_away"] <= 11 and home["watch"]["triaged_away"] > 0, home["watch"]
         release_pool()
+
+
+def test_the_demo_front_desk_confirms_a_visit_request_in_its_own_practice_only(demo: Demo) -> None:
+    """Demo only: the synthetic Front desk "books" an open visit request as the demo practice's staff account."""
+    first, second = demo.start().json(), demo.start(ip="203.0.113.8").json()
+    token = first["physician"]["token"]
+    rid = next(row["id"] for row in _referrals(demo, token) if row["status"] == "ready_for_review")
+    assert demo.post(f"/api/demo/visit-confirm/{rid}", token).status_code == 409  # nothing requested yet
+    assert demo.post(f"/api/me/practice/referrals/{rid}/disposition", token, {"decision": "accept"}).status_code == 200
+    requested = demo.post(f"/api/me/practice/referrals/{rid}/visit", token,
+                          {"when": "specific", "date": "2031-01-06", "time": "10:00", "visit_type": "in_person"})
+    assert requested.status_code == 200, requested.text
+    # Another visitor's token, a forged token or none: refused, nothing changes.
+    assert demo.post(f"/api/demo/visit-confirm/{rid}", second["physician"]["token"]).status_code == 409
+    assert demo.post(f"/api/demo/visit-confirm/{rid}", "not-a-token").status_code == 401
+    assert demo.services.store.fetch_one("SELECT status FROM pilot_visit_requests WHERE referral_id = ?", (rid,))["status"] == "requested"
+    confirmed = demo.post(f"/api/demo/visit-confirm/{rid}", token)
+    assert confirmed.status_code == 200, confirmed.text
+    visit = demo.get(f"/api/me/practice/referrals/{rid}", token).json()["visit"]
+    assert visit["status"] == "confirmed" and visit["confirmed_time"].startswith("2031-01-06T10:00")
+    assert visit["outcome_by_name"] == "Front desk"
+    [event] = demo.services.store.events(event_type="visit_confirmed", referral_id=rid)
+    assert event["metadata"]["demo_simulated"] is True and event["metadata"]["role"] == "staff"

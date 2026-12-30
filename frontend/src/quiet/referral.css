@@ -36,16 +36,31 @@
 .ref-quiet .ref-notice { color: var(--qs-slate); }
 
 .ref-quiet .ref-layout { margin-top: var(--qs-space-5); }
-.ref-quiet .ref-onpage { display: none; }
+.ref-quiet .ref-rail { display: none; }
 .ref-quiet .ref-sections { min-width: 0; }
 /* Narrow: the decision is the first thing under the header, the same light block. */
 .ref-quiet .ref-next { margin: 0 0 var(--qs-space-6); }
 @container refpage (min-width: 1180px) {
   .ref-quiet .ref-layout { display: grid; grid-template-columns: 160px 600px 240px; column-gap: 40px; align-items: start; margin-left: -200px; margin-right: -280px; }
-  .ref-quiet .ref-onpage { display: block; grid-column: 1; grid-row: 1; position: sticky; top: 24px; }
   .ref-quiet .ref-sections { grid-column: 2; grid-row: 1; }
   .ref-quiet .ref-next { grid-column: 3; grid-row: 1; position: sticky; top: 24px; margin: 0; max-height: calc(100dvh - 140px); overflow: auto; scrollbar-width: thin; }
 }
+
+/* ---------------------------------------------------------------- the left column (from 1180 px)
+ * One sticky block, top 24 px: "← Patients", the name (fades in once the title is out of view), "On this page",
+ * all at one x. The column runs the page's full height (absolute in the main column), so the block sticks
+ * all the way down. */
+@container refpage (min-width: 1180px) {
+  .ref-quiet .ref-main > .ref-back:not(.ref-rail-back) { display: none; }
+  .ref-quiet .ref-rail { display: block; position: absolute; top: 0; bottom: 0; left: -200px; width: 160px; }
+  .ref-quiet .ref-rail-block { position: sticky; top: 24px; }
+  .ref-quiet .ref-rail .ref-rail-back { position: static; margin: 0; min-height: 0; padding: 4px 0 0; }
+}
+.ref-quiet .ref-rail-name { font-family: var(--type-sans); font-size: var(--qs-row-size); font-weight: var(--type-selected); line-height: var(--qs-row-line);
+  margin: var(--qs-space-2) 0 var(--qs-space-5); color: var(--qs-ink); overflow-wrap: anywhere; opacity: 0; visibility: hidden;
+  transition: opacity 200ms ease, visibility 0s linear 200ms; }
+.ref-quiet .ref-rail-name.shown { opacity: 1; visibility: visible; transition: opacity 200ms ease, visibility 0s; }
+@media (prefers-reduced-motion: reduce) { .ref-quiet .ref-rail-name, .ref-quiet .ref-rail-name.shown { transition: none; } }
 
 /* ---------------------------------------------------------------- On this page */
 .ref-quiet .ref-onpage-label { margin: 0 0 var(--qs-space-2); }
@@ -96,16 +111,37 @@
 /* Reason: the page's one Lead, then three label-over-chip pairs. */
 .ref-quiet .ref-reason { margin: 0; }
 .ref-quiet .ref-quote { margin: var(--qs-space-2) 0 0; color: var(--qs-body); }
-.ref-quiet .ref-facts { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start; column-gap: 24px; row-gap: 4px; margin: var(--qs-space-4) 0 0; }
-.ref-quiet .ref-fact-pair { display: contents; }
+/* Each fact is its label over its chip; the row wraps (a long Visit moves to a new line, never past the column). */
+.ref-quiet .ref-facts { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 24px; row-gap: var(--qs-space-3); margin: var(--qs-space-4) 0 0; }
+.ref-quiet .ref-fact-pair { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
 .ref-quiet .ref-facts dt { padding-left: 10px; white-space: nowrap; }
 .ref-quiet .ref-facts dd { margin: 0; justify-self: start; }
+/* From 1180 px the four facts (Urgency, Type, Received, Visit) stay on ONE line: 16px apart, nothing wraps; only
+   the Type chip may shrink (ellipsis, the full type on hover) if a long type ever needs the room. */
+@media (min-width: 1180px) {
+  .ref-quiet .ref-facts { flex-wrap: nowrap; column-gap: 16px; }
+  .ref-quiet .ref-fact-pair { flex: 0 0 auto; }
+  .ref-quiet .ref-fact-pair.ref-fact-type { flex: 0 1 auto; min-width: 0; }
+  .ref-quiet .ref-fact-type .ref-chip { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 1.6; }
+}
 .ref-quiet .ref-chip { font-family: var(--type-sans); font-size: var(--qs-small-size); font-weight: var(--type-regular); line-height: 1.2;
   display: inline-flex; align-items: center; box-sizing: border-box; height: 24px; border: 1px solid transparent; border-radius: 999px; padding: 0 10px; text-align: center; white-space: nowrap; }
 .ref-quiet .ref-chip.urgent { border-color: var(--qs-urgent-ground); background: var(--qs-urgent-ground); color: var(--qs-urgent-ink); }
 .ref-quiet .ref-chip.soon { border-color: #e5cdbb; background: transparent; color: var(--qs-urgent-ink); }
 .ref-quiet .ref-chip.routine, .ref-quiet .ref-chip.received { border-color: var(--qs-watch); background: var(--qs-watch); color: var(--qs-body); }
 .ref-quiet .ref-chip.type { border-color: var(--qs-decision-ground); background: var(--qs-decision-ground); color: var(--qs-decision-ink); }
+.ref-quiet .ref-chip.visit-requested { border-color: var(--qs-watch); background: var(--qs-watch); color: var(--qs-body); gap: 6px; }
+.ref-quiet .ref-chip.visit-confirmed { border-color: var(--qs-decision-ground); background: var(--qs-decision-ground); color: var(--qs-decision-ink); }
+/* Requested: a hollow dot (sent to staff, not confirmed). */
+.ref-quiet .ref-chip-dot { flex: none; box-sizing: border-box; width: 7px; height: 7px; border: 1.5px solid var(--qs-grey); border-radius: 50%; }
+/* Before a decision: plain Small grey, no chip. */
+.ref-quiet .ref-chip-plain { display: inline-flex; align-items: center; height: 24px; color: var(--qs-grey); cursor: help; }
+.ref-quiet .ref-chip-plain:focus-visible { outline: 2px solid var(--qs-slate); outline-offset: 2px; }
+/* Accepted, no visit: a small boxy secondary button at chip height. */
+.ref-quiet .ref-chip-button { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 5px; line-height: 1.2; }
+/* The agent's line after the reason: a grey tail in the same Lead paragraph. */
+.ref-quiet .ref-agent-line { color: var(--qs-quiet); }
+.ref-quiet .ref-dev { margin: var(--qs-space-2) 0 0; }
 .ref-quiet .ref-facts .qs-tip-host .ref-chip { cursor: help; }
 .ref-quiet .ref-facts .qs-tip-host .ref-chip:focus-visible { outline: 2px solid var(--qs-slate); outline-offset: 2px; }
 .ref-quiet .ref-facts .qs-tip { left: 0; right: auto; }
@@ -160,7 +196,8 @@
 /* ---------------------------------------------------------------- phones */
 @media (max-width: 760px) {
   .ref-quiet .ref-back, .ref-quiet .ref-section-head .qs-link, .ref-quiet .ref-attach { min-height: 44px; display: inline-flex; align-items: center; }
-  .ref-quiet .ref-facts { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: auto minmax(0, 1fr); row-gap: 8px; column-gap: 12px; align-items: center; }
+  .ref-quiet .ref-facts { display: grid; grid-auto-flow: row; grid-template-rows: none; grid-template-columns: auto minmax(0, 1fr); row-gap: 8px; column-gap: 12px; align-items: center; }
+  .ref-quiet .ref-fact-pair { display: contents; }
   .ref-quiet .ref-facts dt { padding-left: 0; }
   .ref-quiet .ref-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .ref-quiet .ref-table-row, .ref-quiet .ref-row-button.ref-table-row { grid-template-columns: 104px minmax(0, 1fr); }
@@ -287,3 +324,18 @@
 .packet-unread p { margin: 0 0 14px; }
 .packet-note { margin: 12px 0 0; font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); color: var(--type-secondary); }
 .packet-note + .packet-note { margin-top: 4px; }
+
+/* ---------------------------------------------------------------- the scheduling pop-ups (quiet/Schedule.tsx) */
+.sched-dialog .sched-form { display: flex; flex-direction: column; gap: var(--qs-space-4); margin-top: var(--qs-space-3); }
+.sched-dialog .sched-group { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sched-dialog .sched-group legend { padding: 0; margin-bottom: 6px; }
+.sched-dialog .sched-option { font-family: var(--type-sans); font-size: var(--qs-body-size); line-height: var(--qs-body-line); display: inline-flex; align-items: center; gap: 8px; color: var(--qs-ink); cursor: pointer; }
+.sched-dialog .sched-inline { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.sched-dialog .sched-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px 24px; }
+.sched-dialog .sched-sub.sched-flush { margin-left: 0; }
+.sched-dialog .sched-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sched-dialog input[type="date"], .sched-dialog input[type="time"], .sched-dialog select {
+  font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: 1.2; box-sizing: border-box; height: 32px; padding: 0 8px;
+  border: 1px solid var(--qs-border); border-radius: 5px; background: #ffffff; color: var(--qs-ink); }
+.sched-dialog .sched-foot { margin: 0; color: var(--qs-grey); }
+@media (max-width: 760px) { .sched-dialog .sched-sub { margin-left: 0; } .sched-dialog input[type="date"], .sched-dialog input[type="time"], .sched-dialog select { height: 44px; } }

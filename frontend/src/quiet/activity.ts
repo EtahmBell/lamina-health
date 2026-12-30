@@ -27,6 +27,10 @@ const DECISIONS: Record<string, string> = {
  */
 export function stageOf(entry: Pick<ActivityEntry, 'stage' | 'event_type'>): { words: string; dot: Dot } {
   if (entry.event_type === 'missing_information_request_created') return { words: 'Prepared · not sent', dot: 'prepared' }
+  // Scheduling hand-offs inside the practice: requested is sent to staff and NOT confirmed (a hollow dot).
+  if (entry.event_type === 'visit_requested') return { words: 'Sent to staff · not confirmed', dot: 'prepared' }
+  if (entry.event_type === 'visit_confirmed') return { words: 'Confirmed', dot: 'done' }
+  if (entry.event_type === 'visit_returned') return { words: 'Sent back', dot: 'done' }
   switch (entry.stage) {
     case 'Prepared': return { words: 'Prepared', dot: 'prepared' }
     case 'Proposed': return { words: 'Proposed · not confirmed', dot: 'prepared' }

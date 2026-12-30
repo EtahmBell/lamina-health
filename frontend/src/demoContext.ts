@@ -10,6 +10,10 @@ export type DemoShell = {
   staffLabel: string
   setView: (view: 'physician' | 'staff') => void
   leave: () => void
+  /** After a visit request: the synthetic Front desk confirms it about a minute later (demo only). */
+  afterVisitRequest?: (referralId: string, onDone: () => void) => void
+  /** DEV ONLY (undefined in a production build): confirm the open visit request now, as the synthetic Front desk. */
+  confirmVisitNow?: (referralId: string) => Promise<boolean>
 }
 
 export const DemoShellContext = createContext<DemoShell | null>(null)

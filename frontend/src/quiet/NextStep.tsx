@@ -1,12 +1,15 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ApiError } from '../api.ts'
 import {
-  correctTriage, decideReferral, escalateReferral, getPracticeRules, markOfficeNotified, markReferralReady, requestInformation,
+  confirmVisit, correctTriage, decideReferral, requestVisit, returnVisit, escalateReferral, getPracticeRules, markOfficeNotified, markReferralReady, requestInformation,
   resolveCorrectionConflict, resolveInformationRequest, retriageReferral, setReferralType, verifyReferralItem,
   type CorrectionConflict, type EffectiveTriage, type Fit, type Modality, type PilotStatus, type Priority, type ReferralDetail,
 } from '../pilotApi.ts'
 import { canUse, conflictDecider, FIT_LABELS, MODALITY_LABELS, physicianLabel, PRIORITY_LABELS, readyAnywayLine, readyCheck, shortDoctor, withShortDoctor } from '../pilotState.ts'
+import { DemoShellContext } from '../demoContext.ts'
+import { notifyPilotDataChanged } from '../pilotSync.ts'
 import { Dialog, DialogHead } from './Dialog.tsx'
+import { ConfirmVisitDialog, ScheduleDialog } from './Schedule.tsx'
 import { errorText } from './referralParts.tsx'
 import { fieldWord, firstName, nextStepModel, valueWord, whyModel, type ActionId, type NextStepModel, type Reader, noPacket } from './referralView.ts'
 
@@ -88,6 +91,7 @@ export function NextStepTray({ model, open, onToggle, children }: { model: NextS
 }
 
 export type DialogKind = null | 'why' | 'settle' | 'accept' | 'redirect' | 'decline' | 'ready' | 'flag' | 'request' | 'ask_again' | 'request_packet' | 'type' | 'correct' | 'tell'
+  | 'schedule' | 'schedule_now' | 'confirm_visit' | 'return_visit'
 
 /**
  * Everything the card's buttons do, for any surface: the same endpoints as the referral page always
@@ -116,7 +120,8 @@ export function useNextStep({ detail, status, navigate, onDetail, reload, onPage
   const model = base ? { ...base, stage: short(base.stage), question: short(base.question), line: base.line ? short(base.line) : base.line,
     settle: base.settle ? { ...base.settle, full: short(base.settle.full) } : null } : null
 
-  const act = useCallback(async (action: () => Promise<ReferralDetail | unknown>, done = '') => {
+  const demo = useContext(DemoShellContext)
+  const act = useCallback(async (action: () => Promise<ReferralDetail | unknown>, done = ''): Promise<boolean> => {
     setBusy(true); setError(''); setNotice('')
     try {
       const result = await action()
@@ -125,11 +130,19 @@ export function useNextStep({ detail, status, navigate, onDetail, reload, onPage
       setDialog(null)
       if (done) setNotice(done)
       onChanged?.()
+      return true
     } catch (err) {
       setError(errorText(err, 'That action could not be completed.'))
       if (err instanceof ApiError && (err.code === 'stale_referral' || err.code === 'referral_closed')) void reload()
+      return false
     } finally { setBusy(false) }
   }, [onDetail, reload, onChanged])
+  // Send the visit request to staff (a hand-off inside the practice). In the demo, the synthetic Front desk
+  // confirms it about a minute later.
+  const sendVisit = (referralId: string, value: Parameters<typeof requestVisit>[1], scheduler: string) => void act(() => requestVisit(referralId, value),
+    `Visit request sent to ${scheduler} · not confirmed yet.`).then((ok) => {
+    if (ok && demo?.afterVisitRequest) demo.afterVisitRequest(referralId, () => { void reload(); notifyPilotDataChanged() })
+  })
 
   const onAction = (action: ActionId) => {
     if (!detail) return
@@ -138,6 +151,7 @@ export function useNextStep({ detail, status, navigate, onDetail, reload, onPage
     if (action.startsWith('verify:')) { void act(() => verifyReferralItem(referral.id, action.slice('verify:'.length))); return }
     switch (action) {
       case 'accept': case 'redirect': case 'decline': case 'ready': case 'flag': case 'request': case 'ask_again': case 'type': case 'tell':
+      case 'schedule': case 'confirm_visit': case 'return_visit':
         setDialog(action); return
       case 'mark_complete': {
         const partial = requests.find((request) => request.status === 'partially_resolved')
@@ -174,7 +188,20 @@ export function useNextStep({ detail, status, navigate, onDetail, reload, onPage
     {dialog === 'settle' && <SettleDialog detail={detail} reader={reader} busy={busy} onClose={close}
       onChoose={(conflict, choice) => void act(() => resolveCorrectionConflict(detail.referral.id, conflict.field, choice), choice === 'keep_correction' ? 'Kept your correction for this referral.' : 'Applied the rule to this referral.')} />}
     {(dialog === 'accept' || dialog === 'redirect' || dialog === 'decline') && <DecisionDialog kind={dialog} detail={detail} reader={reader} model={model} busy={busy} onClose={close}
-      onConfirm={(note, redirectTo) => void act(() => decideReferral(detail.referral.id, dialog, note, redirectTo))} />}
+      onConfirm={(note, redirectTo) => {
+        const kind = dialog
+        void act(() => decideReferral(detail.referral.id, kind, note, redirectTo)).then((ok) => {
+          // Accept's optional second step: "Schedule now" (skipping leaves the Visit fact as "Schedule").
+          if (ok && kind === 'accept' && physician) setDialog('schedule_now')
+        })
+      }} />}
+    {(dialog === 'schedule' || dialog === 'schedule_now') && <ScheduleDialog detail={detail} busy={busy} accepted={dialog === 'schedule_now'} onClose={close}
+      onSend={(value) => sendVisit(detail.referral.id, value, detail.scheduler && detail.scheduler !== 'staff' ? detail.scheduler : 'Front desk')} />}
+    {dialog === 'confirm_visit' && <ConfirmVisitDialog detail={detail} busy={busy} onClose={close}
+      onConfirm={(date, time, note) => void act(() => confirmVisit(detail.referral.id, date, time, note), 'Visit confirmed.')} />}
+    {dialog === 'return_visit' && <NoteDialog title={`Send back to ${doctor}`} label="Why can’t it be booked as asked?" confirm="Send back" busy={busy} onClose={close}
+      note={`${doctor} sees it on Home and can ask again.`}
+      onConfirm={(note) => void act(() => returnVisit(detail.referral.id, note), `Sent back to ${doctor}.`)} />}
     {dialog === 'ready' && <ReadyDialog detail={detail} doctor={doctor} model={model} busy={busy} onClose={close}
       onConfirm={(note, confirm) => void act(() => markReferralReady(detail.referral.id, note, confirm), `Marked ready for ${doctor}.`)} />}
     {dialog === 'flag' && <NoteDialog title={`Flag for ${doctor}`} label={`What should ${doctor} look at?`} confirm="Flag" busy={busy} onClose={close}
@@ -284,6 +311,7 @@ function DecisionDialog({ kind, detail, reader, model, busy, onClose, onConfirm 
     {kind === 'redirect' && <label className="ref-field"><span>Redirect to</span><input value={redirectTo} onChange={(event) => setRedirectTo(event.target.value)} placeholder="e.g. Nephrology — Dr. Lee" /></label>}
     <label className="ref-field"><span>{kind === 'accept' ? 'Note (optional)' : 'Reason'}</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
     {kind === 'accept' && model.then && <p className="ref-sub ref-consequence">{model.then}</p>}
+    {kind === 'accept' && reader.physician && <p className="ref-sub ref-consequence">Next, you can ask {detail.scheduler && detail.scheduler !== 'staff' ? detail.scheduler : 'Front desk'} to schedule the visit, or skip that for now.</p>}
     <DialogActions>
       <button type="button" className="calm-pill primary" disabled={busy || (kind !== 'accept' && !note.trim()) || (kind === 'redirect' && !redirectTo.trim())} onClick={() => onConfirm(note, redirectTo)}>Confirm {kind}</button>
       <button type="button" className="calm-pill" onClick={onClose}>Cancel</button>

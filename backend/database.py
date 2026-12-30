@@ -42,7 +42,7 @@ from typing import Any, ClassVar, Self
 # Tables whose primary key is an integer identity (lastrowid is meaningful).
 INTEGER_ID_TABLES = frozenset({"provider_claims", "physician_onboarding_events", "pilot_events"})
 HIDDEN_COLUMNS = frozenset({"_rowid"})
-MIGRATION_HEAD = "0009_home_deferrals"
+MIGRATION_HEAD = "0010_visit_requests"
 
 
 def database_url() -> str:

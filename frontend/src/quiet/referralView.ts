@@ -10,6 +10,7 @@ import type {
 } from '../pilotApi.ts'
 import { birthDateLabel, dateLabel, dayIn, timeStamp, whenLabel } from './dates.ts'
 import { displayNames } from './names.ts'
+import { visitTime, visitWhen } from './visit.ts'
 
 export type Reader = { physician: boolean; doctor: string }
 type History = ReferralDetail['history'][number]
@@ -87,6 +88,7 @@ export const urgencyText = (priority: Priority | null) =>
 export type ActionId =
   | 'accept' | 'redirect' | 'decline' | 'type' | 'request' | 'ask_again' | 'mark_complete' | 'open_reply' | 'open_request'
   | 'ready' | 'flag' | 'tell' | 'check_records' | `verify:${string}` | 'request_packet' | 'attach'
+  | 'schedule' | 'confirm_visit' | 'return_visit'
 export type NextAction = { id: ActionId; label: string; primary: boolean }
 export type Dot = 'done' | 'prepared' | 'received'
 export type SettleLine = { full: string; slim: string; canResolve: boolean }
@@ -351,10 +353,7 @@ function nextStepBase(detail: ReferralDetail, reader: Reader): NextStepModel {
         actions: [{ id: 'tell', label: 'Tell the referring office', primary: true }],
         footnote: 'Lamina doesn’t send this. Send it the usual way, then mark it sent.', then: 'Then: nothing else is open on this referral.' }
     }
-    if (referral.status === 'accepted') {
-      return { ...base, question: hasStaff && reader.physician ? `${first} goes to scheduling` : `Book ${first} in your scheduler`, suggestion: { lead },
-        actions: [], footnote: 'Scheduling isn’t connected to Lamina, so Lamina won’t show the visit as booked.', then: null }
-    }
+    if (referral.status === 'accepted') return { ...base, ...visitStep(detail, reader, lead, hasStaff) }
     return { ...base, question: word, suggestion: { lead: `${lead}${notice?.state === 'sent' ? ` The referring office was told${notice.by_name ? ` by ${notice.by_name}` : ''}.` : ''}` },
       actions: [], footnote: null, then: null }
   }
@@ -768,9 +767,17 @@ export function currentSection(tops: Array<{ id: string; top: number }>, offset:
 /* ------------------------------------------------------------------ the quiet referral page (board 46) */
 
 /** The Received chip: "Yesterday, 4:01 AM · 4 pages". */
+/** The Received chip: the day only ("Dec 28 · 4 pages", "Today · 4 pages", "Yesterday · 4 pages"). */
 export function receivedChip(detail: Pick<ReferralDetail, 'referral'>, now: Date = new Date()): string {
   const count = pages(detail)
-  return [timeStamp(detail.referral.received_at, now), count ? `${count} page${count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')
+  const day = timeStamp(detail.referral.received_at, now).replace(/, \d{1,2}:\d{2}\s?[AP]M$/, '')
+  return [day, count ? `${count} page${count === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')
+}
+
+/** The exact time, on hover and focus (History keeps it too): "Received Dec 28, 8:48 PM". */
+export function receivedTip(detail: Pick<ReferralDetail, 'referral'>, now: Date = new Date()): string {
+  const stamp = timeStamp(detail.referral.received_at, now)
+  return stamp ? `Received ${stamp}` : ''
 }
 
 export type UrgencyChip = { tone: 'urgent' | 'soon' | 'routine'; text: string; tip: string }
@@ -811,6 +818,40 @@ export function statusPill(detail: Pick<ReferralDetail, 'referral' | 'history'>,
     return { text: [`Flagged for ${reader.physician ? 'you' : reader.doctor}${who ? ` by ${who}` : ''}`, timeStamp(referral.escalated_at, now)].filter(Boolean).join(' · '), note: referral.escalation_note?.trim() || null }
   }
   return null
+}
+
+export const SCHEDULE_FOOT = 'Front desk books it in your EHR and confirms here. Lamina doesn’t book in your EHR.'
+
+/**
+ * An accepted referral's next step is its visit (a scheduling hand-off inside the practice; Lamina books
+ * nothing). Physician: Schedule (or Schedule again once sent back); then "Visit requested · not confirmed";
+ * then the booked time. Staff: confirm the booking or send it back. Without staff the physician books it
+ * and records it.
+ */
+function visitStep(detail: ReferralDetail, reader: Reader, lead: string, hasStaff: boolean): Pick<NextStepModel, 'question' | 'suggestion' | 'actions' | 'footnote' | 'then'> {
+  const first = firstName(detail.referral.patient.name)
+  const visit = detail.visit ?? null
+  const scheduler = visit?.sent_to ?? 'Front desk'
+  const foot = hasStaff ? SCHEDULE_FOOT.replace('Front desk', scheduler === 'staff' ? 'Staff' : scheduler) : 'Book it in your EHR, then record the time here. Lamina doesn’t book in your EHR.'
+  if (visit?.status === 'confirmed' && visit.confirmed_time) {
+    return { question: 'Visit booked', suggestion: { lead: `${visitTime(visit.confirmed_time)} · confirmed by ${visit.outcome_by_name ?? scheduler}.` }, actions: [], footnote: null, then: null }
+  }
+  if (visit?.status === 'requested') {
+    const by = visit.requested_by_name ?? reader.doctor
+    if (!reader.physician || !hasStaff) {
+      return { question: `Schedule ${first}`, suggestion: { lead: `${visitWhen(visit)} requested by ${reader.physician ? 'you' : by}${visit.note ? ` — “${visit.note}”` : ''}. Book it in your EHR, then confirm it here.` },
+        actions: [{ id: 'confirm_visit', label: 'Confirm booking', primary: true }, ...(hasStaff ? [{ id: 'return_visit' as const, label: 'Send back', primary: false }] : [])],
+        footnote: 'Lamina doesn’t book in your EHR or contact the patient.', then: null }
+    }
+    return { question: 'Visit requested', suggestion: { lead: `${visitWhen(visit)} · sent to ${scheduler}, not confirmed yet.` }, actions: [], footnote: foot, then: null }
+  }
+  if (!reader.physician) {
+    return { question: visit?.status === 'returned' ? `Sent back to ${reader.doctor}` : `Waiting for ${reader.doctor} to ask for a visit`, suggestion: { lead }, actions: [], footnote: null, then: null }
+  }
+  const back = visit?.status === 'returned'
+  return { question: back ? `Schedule ${first} again` : `Schedule ${first}`,
+    suggestion: { lead: back ? `${visit!.outcome_by_name ?? scheduler} sent it back${visit!.outcome_note ? `: “${visit!.outcome_note}”` : '.'}` : lead },
+    actions: [{ id: 'schedule', label: 'Schedule', primary: true }], footnote: foot, then: null }
 }
 
 /** The referrer's note, only when it says something the reason doesn't. */

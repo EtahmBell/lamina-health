@@ -161,3 +161,27 @@ export function demoAuthBackend(fallback: AuthBackend | null): AuthBackend {
     },
   }
 }
+
+/** Demo only: how long the synthetic Front desk takes to "book" a visit request (about a minute). */
+export const DEMO_CONFIRM_MS = 60_000
+const confirmTimers = new Map<string, number>()
+
+/** Demo only: the synthetic Front desk confirms the referral's open visit request now. The server acts as
+ * this demo practice's own staff account and marks the event demo_simulated; nothing is sent anywhere. */
+export async function demoConfirmVisit(referralId: string): Promise<boolean> {
+  const current = read()
+  if (!current) return false
+  const response = await fetch(`${API}/api/demo/visit-confirm/${encodeURIComponent(referralId)}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${current.physician.token}` },
+  }).catch(() => null)
+  return Boolean(response?.ok)
+}
+
+/** Demo only: after a visit request, the synthetic Front desk confirms it about a minute later (once). */
+export function scheduleDemoConfirm(referralId: string, onDone: () => void, delay = DEMO_CONFIRM_MS) {
+  if (!read() || confirmTimers.has(referralId)) return
+  confirmTimers.set(referralId, window.setTimeout(() => {
+    confirmTimers.delete(referralId)
+    void demoConfirmVisit(referralId).then((ok) => { if (ok) onDone() })
+  }, delay))
+}

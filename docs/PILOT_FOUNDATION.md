@@ -102,6 +102,13 @@ priority (an urgent sender flag is never downgraded); else routine.
 `learning_proposed|confirmed|corrected|retired`, `home_item_deferred|restored` (Home's Later and its
 Undo; the deferral lasts until the practice's next day, `pilot_home_deferrals`), `readiness_review_viewed`
 (the physician opened the readiness review once; Home stops offering it).
+`visit_requested` / `visit_confirmed` / `visit_returned` (referral follow-ups, `pilot_visit_requests`, migration
+0010): after accepting, the physician asks staff to book the visit (a specific time, or a window); staff book it in
+the practice's own EHR and record ONE outcome here: confirmed with the booked time (which may differ) or sent back
+with a note (the physician gets a Needs-you item). A hand-off inside the practice: Lamina books nothing and sends
+nothing outside it. "Requested" is shown as sent to staff, not confirmed. What was asked is fixed and the outcome is
+recorded once (Postgres triggers). On the hosted demo the synthetic Front desk confirms about a minute later
+(`/api/demo/visit-confirm`, demo sessions only; the event carries `demo_simulated`).
 
 Query: `GET /api/me/practice/events?event_type=…&referral_id=…` (physician only), or SQL on
 `pilot_events`.
