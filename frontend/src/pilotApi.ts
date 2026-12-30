@@ -283,6 +283,8 @@ export type ReferralDetail = {
   sender_responses?: SenderResponse[]
   /** ux-agent: the Checklist rows, computed once on the server (the assistant reads the same rows). */
   checklist?: Array<{ key: string; label: string; state: string; word: 'Received' | 'Partly received' | 'Missing' | 'Not provided'; required: boolean }>
+  /** Urgency from the two explicit sources only (a confirmed rule, the referring office), as on Home. */
+  urgent?: boolean; urgent_source?: UrgentSource | null
 }
 export type ReferralSummary = {
   id: string; status: IntakeStatus; patient_name: string; referral_type: string
@@ -732,7 +734,7 @@ export type IntakeItemDetail = IntakeItemSummary & {
 export type PatientDetail = {
   patient: PatientSummary
   /** `phase` and `next_step_now`: the same status words and next step the Patients list shows this reader. */
-  referrals: Array<{ id: string; referral_type: string; status: string; received_at: string; phase?: ReferralPhase | null; next_step_now?: string | null }>
+  referrals: Array<{ id: string; referral_type: string; status: string; received_at: string; phase?: ReferralPhase | null; next_step_now?: string | null; urgent?: boolean; urgent_source?: UrgentSource | null }>
   possible_duplicates: PatientMatch[]
   merges: Array<{ id: string; action: 'merge' | 'unmerge'; survivor_id: string; merged_id: string; referral_ids: string[]; reverses_id: string | null; reason: string | null; actor: string; created_at: string; undone?: boolean }>
 }

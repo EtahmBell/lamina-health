@@ -1414,6 +1414,9 @@ def patient_detail(patient_id: str, context: Practice, services: Services) -> di
             summary = summaries.get(referral["id"]) or {}
             referral["phase"] = summary.get("phase")
             referral["next_step_now"] = (summary.get("standing") or {}).get("next_step_now")
+            # Urgency by the same two explicit sources as Patients (backend/pilot/urgency.py): its chips.
+            referral["urgent"] = bool(summary.get("urgent"))
+            referral["urgent_source"] = summary.get("urgent_source")
         return detail
     return _run(read)
 

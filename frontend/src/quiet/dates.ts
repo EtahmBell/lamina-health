@@ -69,3 +69,23 @@ export function birthDateLabel(value: string | null | undefined): string {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   return `${months[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}`
 }
+
+/**
+ * THE timestamp format, one helper for every page (the referral page, Activity, Home, Needs you, Patients):
+ * 12-hour with AM/PM, in the practice's time zone.
+ *   "Today, 5:56 AM" · "Yesterday, 4:01 AM" · "Dec 18, 4:01 PM" (earlier this year) · "Dec 18, 2025" (another year)
+ */
+export function timeStamp(iso: string | null | undefined, now: Date = new Date(), zone: string | undefined = practiceZone): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const day = dayIn(date, zone)
+  const today = dayIn(now, zone)
+  const days = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
+  // Some ICU versions put a narrow no-break space before AM/PM; one plain space everywhere.
+  const time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).replace(/\u202f/g, ' ')
+  if (days === 0) return `Today, ${time}`
+  if (days === 1) return `Yesterday, ${time}`
+  if (day.slice(0, 4) !== today.slice(0, 4)) return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: zone })
+  return `${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone })}, ${time}`
+}

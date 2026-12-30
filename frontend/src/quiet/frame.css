@@ -8,7 +8,7 @@
  * The frame's sizes are tokens scoped here (frontend/test/typeSystem.test.mjs allows them in this
  * file only); the five global styles in tokens.css are unchanged. Loaded only by a pilot build.
  * ====================================================================================== */
-.quiet, .demo-banner {
+.quiet, .demo-banner, .public-quiet {
   --frame-wordmark-size: 17px;
   --frame-nav-size: 13px;      --frame-nav-line: 1.4;
   --frame-avatar-size: 12px;
@@ -27,6 +27,7 @@
   --frame-ask-clear: calc(var(--frame-ask-height) + var(--frame-ask-bottom) + 40px);
 }
 @media (max-width: 760px) {
+  .public-quiet { --frame-title-size: 30px; }
   .quiet { --frame-title-size: 30px; --frame-top: 20px; --frame-side: 20px; --frame-ask-bottom: 10px; --frame-ask-fade: 20px; }
 }
 
@@ -48,6 +49,7 @@
 /* ---------------------------------------------------------------- the column, the title and the line under it */
 .calm-page.page-frame { max-width: 600px; margin: 0 auto; padding: var(--frame-top) var(--frame-side) var(--frame-ask-clear); box-sizing: content-box; }
 .page-frame-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.public-quiet .public-title { font-family: var(--type-serif); font-size: var(--frame-title-size); font-weight: var(--type-regular); line-height: var(--frame-title-line); }
 .page-frame .page-frame-title { font-family: var(--type-serif); font-size: var(--frame-title-size); font-weight: var(--type-regular); line-height: var(--frame-title-line);
   margin: 0; color: var(--type-ink); }
 .page-frame .page-frame-sub { font-family: var(--type-sans); font-size: var(--frame-sub-size); font-weight: var(--type-regular); line-height: var(--frame-sub-line); margin: 10px 0 0; }

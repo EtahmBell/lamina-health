@@ -9,7 +9,7 @@ import { displayNames } from './names.ts'
 import { ACTIVITY_PAGE, byDay, earlierPage, matchesFilter, shortNumberLabel, stageOf, weekStart, type ActivityFilter } from './activity.ts'
 import { useFirstLoadMotion } from './motion.ts'
 import { PageFrame } from './PageFrame.tsx'
-import { clockLabel, HelpTip, QuietLink, SectionState, timeLabel } from './parts.tsx'
+import { clockLabel, HelpTip, QuietLink, SectionState, timeStamp } from './parts.tsx'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
@@ -89,7 +89,8 @@ function EntryList({ entries, navigate, withDay = false }: { entries: ActivityEn
     // Names a fax wrote in capitals ("WHITFIELD, DANA M") read normally; the stored text is unchanged.
     const what = displayNames(entry.what)
     return <li key={entry.id} className="qs-row activity-row">
-      <span className="activity-when">{withDay ? timeLabel(entry.at) : clockLabel(entry.at)}</span>
+      {/* Today: the clock under TODAY. Earlier: the one time format ("Yesterday, 4:01 AM", "Dec 18, 4:01 PM"). */}
+      <span className={`activity-when${withDay ? ' dated' : ''}`}>{withDay ? timeStamp(entry.at) : clockLabel(entry.at)}</span>
       <span className="qs-body activity-what">{entry.path ? <QuietLink to={entry.path} navigate={navigate}>{what}</QuietLink> : what}<span className="activity-who"> · {who}</span></span>
       <span className="qs-small activity-stage"><span className={`calm-dot ${stage.dot}`} aria-hidden="true" />{stage.words}</span>
     </li>

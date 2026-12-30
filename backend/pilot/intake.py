@@ -310,6 +310,12 @@ class IntakeService:
             fit_question=(result["effective_triage"] or {}).get("fit") in {"unknown", "possible", "outside_scope"})
         self._summarize_history(result, requests)
         result["office_notification"] = self._office_notification(context, referral, result, directory, voice)
+        # Urgency on the referral page: the same two explicit sources as Home and Patients
+        # (backend/pilot/urgency.py) -- a confirmed "Urgent if" rule, or the referring office.
+        urgency = {"urgency_matches": urgency_rule_matches(recommendation), "sender_priority": referral.sender_priority,
+                   "sender_practice": referral.sender.practice, "sender_name": referral.sender.name}
+        attach_urgency(self.store, context.practice_id, [urgency], physician_view=voice.physician, doctor=voice.doctor)
+        result["urgent"], result["urgent_source"] = urgency["urgent"], urgency["urgent_source"]
         return result
 
     def packet(self, practice_id: str, referral_id: str) -> dict:

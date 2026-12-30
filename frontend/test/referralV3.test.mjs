@@ -22,12 +22,14 @@ test('On this page: a dot on the section being read, moving as the page scrolls'
   assert.equal(currentSection([], 120, false), null)
   const page = quiet('ReferralPage.tsx')
   assert.match(page, /aria-current=\{current === section\.id \? 'true' : undefined\}/, 'the current link is marked for assistive tech')
-  assert.match(page, /<div className="calm-field ref-onpage-label">On this page<\/div>/, 'a Small label, Interface links')
+  assert.match(page, /<div className="qs-label ref-onpage-label">On this page<\/div>/, 'a Label heading, Small links (board 46)')
   assert.match(page, /scroller\.addEventListener\('scroll', onScroll, \{ passive: true \}\)/, 'updated as you scroll')
   assert.doesNotMatch(page, /<nav className="ref-onpage"[^>]*>\s*\{SECTIONS/, 'no top tab row')
   const css = quiet('referral.css')
-  assert.match(css, /\.ref-onpage \{ grid-column: 1; grid-row: 1; position: sticky; top: 24px;/)
-  assert.match(css, /\.ref-onpage a\.on \.ref-onpage-dot \{ background: var\(--q-slate\); \}/)
+  assert.match(css, /\.ref-quiet \.ref-onpage \{ display: block; grid-column: 1; grid-row: 1; position: sticky; top: 24px;/)
+  assert.match(css, /\.ref-quiet \.ref-onpage a\.on \{ color: var\(--qs-ink\) !important; border-left-color: var\(--qs-ink\); \}/, 'the active item dark, with a 1px line on its left')
+  assert.match(page, /new IntersectionObserver\(/, 'scrollspy')
+  assert.match(page, /scrollIntoView\(\{ behavior: reduce \? 'auto' : 'smooth', block: 'center' \}\)/, 'a click centres the section')
 })
 
 // ------------------------------------------------------------------ header, reason, documents
@@ -42,35 +44,39 @@ const detail = (extra = {}) => ({
   history: [{ event_type: 'intake_routed', metadata: { channel: 'fax' }, created_at: '2026-11-29T17:08:00Z' }],
 })
 
-test('header: the name, then one line -- age · born · referred by', () => {
-  assert.equal(headerLine(detail(), '2026-12-08'), '74 · Female · Born Sep 9, 1952 · referred by Dr. Casey Placeholder')
+test('header: the name, then one Small line -- age · sex · born · from the referrer', () => {
+  assert.equal(headerLine(detail(), '2026-12-08'), '74 · Female · Born Sep 9, 1952 · from Dr. Casey Placeholder')
   const page = quiet('ReferralPage.tsx')
-  assert.match(page, /<h1 className="calm-h1">\{patientName\(referral\.patient\.name\)\}<\/h1>\s*<p className="ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
-  assert.match(quiet('referral.css'), /\.ref-identity \{ color: var\(--type-secondary\);/, 'Reading, secondary colour')
+  assert.match(page, /<h1 className="page-frame-title">\{patientName\(referral\.patient\.name\)\}<\/h1><\/div>\s*<p className="qs-small page-frame-sub ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
+  assert.match(quiet('referral.css'), /\.ref-quiet \.ref-identity \{ color: var\(--qs-grey\); \}/, 'Small, grey')
 })
 
-test('reason: the reason, the referrer’s note as one plain line, and one soft panel', () => {
+test('reason: the page’s one Lead, the referrer’s note only when it differs, and a facts row of chips (no panel)', () => {
   const page = quiet('ReferralPage.tsx')
-  assert.match(page, /<p className="ref-quote">Referrer’s note: \{question\.text\}<\/p>/, 'no quotes, no italics, no page note')
-  assert.match(page, /<dl className="ref-facts ref-panel">/)
+  assert.match(page, /<p className="qs-lead ref-reason">\{referral\.reason\}<\/p>/)
+  assert.match(page, /\{note && <p className="qs-body ref-quote">Referrer’s note: \{note\}<\/p>\}/, 'no quotes, no italics, no page note')
+  assert.equal((page.match(/qs-lead/g) ?? []).length, 1, 'one Lead on the page')
+  assert.match(page, /<dl className="ref-facts">/)
   const css = quiet('referral.css')
-  assert.match(css, /\.ref-facts\.ref-panel \{[^}]*border: 1px solid var\(--q-border\); border-radius: 14px; background: #fbfaf7; \}/)
-  assert.match(css, /\.ref-facts\.ref-panel > div \+ div \{ border-left: 1px solid var\(--q-border\); \}/, 'dividers between the three')
+  assert.doesNotMatch(css, /ref-panel/, 'no soft panel around the facts')
+  assert.match(css, /\.ref-quiet \.ref-chip \{[^}]*height: 24px;[^}]*border-radius: 999px;/)
 })
 
-test('clinical summary: label left (Small), items right (Reading); "From the referral packet, N pages. View packet"', () => {
+test('the three tables (Clinical summary, Contacts, History) share one 130 px label column', () => {
   assert.equal(packetNote(detail()), 'From the referral packet, 4 pages.')
   assert.equal(packetNote(detail({ documents: [] })), 'From the referral packet.')
   const css = quiet('referral.css')
-  assert.match(css, /\.ref-summary \.ref-group \{ display: grid; grid-template-columns: 150px minmax\(0, 1fr\);/)
-  assert.match(css, /\.ref-fact \{[^}]*font-family: var\(--type-serif\); font-size: var\(--type-reading-size\);/)
+  assert.match(css, /\.ref-quiet \.ref-table-row \{ display: grid; grid-template-columns: 130px minmax\(0, 1fr\); column-gap: 14px;/)
+  const page = quiet('ReferralPage.tsx')
+  for (const id of ['ref-clinical', 'ref-contacts', 'ref-history']) assert.match(page, new RegExp(`<Section id="${id}"[\\s\\S]*?<dl className="ref-table`), id)
 })
 
 test('section subtitles moved behind a "?" with an accessible label', () => {
   const page = quiet('ReferralPage.tsx')
   assert.doesNotMatch(page, /sub=\{?["`]/, 'no subtitles under section headings')
   assert.doesNotMatch(page, /<p className="ref-sub">\{sub\}<\/p>/)
-  for (const help of ['help="What was asked of the referring office, and what came back."', 'help="As written on the referral."', 'help={CLINICAL_HELP}', 'help={`What ${reader.physician']) assert.ok(page.includes(help), help)
+  // Board 46: the Clinical summary's "not a chart" note and the Checklist's rule note sit behind a "?"; the other sections carry their action instead.
+  for (const help of ['help={CLINICAL_HELP}', 'help={help}', 'const help = `What ${reader.physician']) assert.ok(page.includes(help), help)
   const tip = quiet('parts.tsx')
   assert.match(tip, /aria-label=\{label \?\? text\}/, 'the help is the button’s accessible name')
   assert.match(tip, /onMouseEnter=\{\(\) => setOpen\(true\)\}/, 'hover')
@@ -78,13 +84,13 @@ test('section subtitles moved behind a "?" with an accessible label', () => {
   assert.match(tip, /role="tooltip"/)
 })
 
-test('documents: one row each -- icon, name, pages · channel · date, View -- opening the packet pop-up', () => {
-  assert.match(documentLine(detail().referral.documents[0], detail()), /^4 pages · fax · Nov 29(, 2026)?$/)
-  assert.match(documentLine({ ...detail().referral.documents[0], page_count: null, extraction_status: 'unsupported' }, { ...detail(), history: [] }), /^39 KB · upload · .* · not read automatically$/)
+test('documents: one row each -- name, pages · how it came · date, View -- opening the packet pop-up (no card, no icon)', () => {
+  assert.match(documentLine(detail().referral.documents[0], detail()), /^4 pages · faxed Nov 29(, 2026)?$/)
+  assert.match(documentLine({ ...detail().referral.documents[0], page_count: null, extraction_status: 'unsupported' }, { ...detail(), history: [] }), /^39 KB · uploaded .* · not read automatically$/)
   const page = quiet('ReferralPage.tsx')
   assert.match(page, /<button type="button" className="ref-doc-row" onClick=\{\(\) => onOpen\(\{ documentId: document\.id \}\)\}/)
-  assert.match(page, /<span className="ref-doc-icon" aria-hidden="true" \/>/)
-  assert.match(page, /<span className="ref-doc-view">View<\/span>/)
+  assert.doesNotMatch(page, /ref-doc-icon/)
+  assert.match(page, /<span className="qs-small ref-doc-view">View<\/span>/)
 })
 
 // ------------------------------------------------------------------ the packet pop-up

@@ -164,7 +164,7 @@ test('sentence case is display-only: stored rule text is never rewritten', () =>
   assert.match(pages, /\{sentenceCase\(row\.text\)\}/)
   assert.match(pages, /\{sentenceCase\(type\.summary\)\}/)
   assert.match(pages, /className="agent-public-a">\{sentenceCase\(turn\.text\)\}/)
-  assert.match(read('../src/PublicPages.tsx'), /className="public-a">\{sentenceCase\(item\.answer\.answer\)\}/)
+  assert.match(read('../src/PublicPages.tsx'), /className="qs-body public-a">\{sentenceCase\(item\.answer\.answer\)\}/)
 })
 
 test('every Your agent tab uses the same container, so the header and tabs never shift', () => {

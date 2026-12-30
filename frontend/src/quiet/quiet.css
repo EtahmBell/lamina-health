@@ -20,7 +20,7 @@
  * The sizes are tokens scoped to the pilot (frontend/test/typeSystem.test.mjs allows --qs-* sizes; the
  * five global styles in tokens.css stay for the pages not yet moved). Loaded only by a pilot build.
  * ====================================================================================== */
-.quiet, .calm-backdrop {
+.quiet, .calm-backdrop, .public-quiet {
   --qs-lead-size: 19px;    --qs-lead-line: 1.5;
   --qs-label-size: 11px;   --qs-label-line: 1.4;
   --qs-row-size: 15px;     --qs-row-line: 1.35;
@@ -276,6 +276,8 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
 .calm-activity .activity-row:hover { background: transparent; }
 .calm-activity .activity-row:hover::after { opacity: 1; }
 .calm-activity .activity-when { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); flex: none; width: 64px; color: var(--qs-grey); font-variant-numeric: tabular-nums; }
+.calm-activity .activity-when.dated { width: 116px; }
+@media (max-width: 760px) { .calm-activity .activity-when.dated { width: 96px; white-space: normal; } }
 .calm-activity .activity-what { flex: 1 1 auto; min-width: 0; }
 .calm-activity .activity-what a { color: var(--qs-ink) !important; text-decoration: none; }
 .calm-activity .activity-what a:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -320,9 +322,9 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
 .colleagues-quiet .colleagues-state { margin: var(--qs-space-3) 0 0; color: var(--qs-grey); }
 .colleagues-quiet .qs-list-panel > li.colleagues-group { padding: var(--qs-space-4) 16px 0; }
 .colleagues-quiet .qs-list-panel > li.colleagues-group:first-child { padding-top: var(--qs-space-4); }
-/* The row right before a specialty Label needs no hairline: the space and the Label separate them. */
-.colleagues-quiet .qs-list-panel > li:has(+ li.colleagues-group) > .qs-row::after { display: none; }
-.colleagues-quiet .colleagues-group .qs-label { margin: 0; }
+/* Every row keeps its hairline (the last one in the panel excepted), and each specialty Label has its own
+ * hairline under it, as on Home, in every sort. */
+.colleagues-quiet .colleagues-group .qs-label { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--qs-hairline); }
 .colleagues-quiet .colleagues-name .colleagues-marker { color: var(--qs-quiet); }
 .colleagues-quiet .colleagues-detail-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .colleagues-quiet .colleagues-detail { padding: 0 16px var(--qs-space-4); }
@@ -338,4 +340,93 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
 .colleagues-add .colleagues-add-note { color: var(--qs-grey); }
 @media (max-width: 720px) {
   .colleagues-quiet .colleagues-sort { flex-basis: 100%; }
+}
+
+/* ------------------------------------------------------------------ Settings (one pop-up, quiet/Settings.tsx) */
+/* The section menu as tabs (dark text and a 1px rule, never a grey fill); fields 36px with 13px text;
+ * section titles as Labels; the dialog title as a Row title. `.qs-scope` holds it to the quiet sizes. */
+.settings-quiet .calm-dialog-head h2 { font-family: var(--type-sans); font-size: var(--qs-row-size); font-weight: var(--type-selected); line-height: var(--qs-row-line); }
+.settings-quiet .settings-nav { gap: 0; }
+.settings-quiet .settings-nav button { font-family: var(--type-sans); font-size: var(--qs-tab-size); font-weight: var(--type-regular); line-height: var(--qs-tab-line);
+  min-height: 32px; border: 0; border-left: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0 4px 12px; color: var(--qs-grey); text-align: left; }
+.settings-quiet .settings-nav button:hover { background: transparent; color: var(--qs-ink); }
+.settings-quiet .settings-nav button.current { border-left-color: var(--qs-ink); background: transparent; color: var(--qs-ink); font-weight: var(--type-selected); }
+.settings-quiet .settings-h { padding-bottom: 6px; border-bottom: 1px solid var(--qs-hairline); }
+.settings-quiet .settings-sub, .settings-quiet .settings-saved, .settings-quiet .quiet-state,
+.settings-quiet .settings-facts dt, .settings-quiet .settings-person span, .settings-quiet .ref-field span, .settings-quiet .calm-text-button {
+  font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); }
+.settings-quiet .settings-sub, .settings-quiet .settings-facts dt, .settings-quiet .settings-person span, .settings-quiet .ref-field span { color: var(--qs-grey); }
+.settings-quiet .settings-facts dd, .settings-quiet .settings-value, .settings-quiet .settings-confirm, .settings-quiet .settings-roles, .settings-quiet .pilot-check {
+  font-family: var(--type-sans); font-size: var(--qs-body-size); line-height: var(--qs-body-line); }
+.settings-quiet .settings-person strong { font-family: var(--type-sans); font-size: var(--qs-row-size); font-weight: var(--type-selected); line-height: var(--qs-row-line); }
+.settings-quiet .ref-field input, .settings-quiet .ref-field select, .settings-quiet .settings-inline input {
+  font-family: var(--type-sans); font-size: var(--qs-tab-size); line-height: var(--qs-tab-line); box-sizing: border-box; height: 36px; min-height: 36px; border-radius: var(--qs-radius); padding: 0 10px; }
+.settings-quiet .ref-field textarea { font-family: var(--type-sans); font-size: var(--qs-tab-size); line-height: var(--qs-body-line); min-height: 36px; border-radius: var(--qs-radius); padding: 7px 10px; }
+.settings-quiet .calm-pill { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: 1.4; min-height: 32px; border-radius: var(--qs-radius); padding: 6px 13px; }
+.settings-quiet .calm-pill.primary { min-width: 80px; }
+@media (max-width: 760px) {
+  .settings-quiet .settings-nav button { border-left: 0; border-bottom: 1px solid transparent; padding: 0 0 2px; margin-right: 20px; min-height: 44px; }
+  .settings-quiet .settings-nav button.current { border-bottom-color: var(--qs-ink); }
+}
+
+/* ------------------------------------------------------------------ Sign-in and two-step (PilotAccess.tsx): styling only */
+/* Boxy 36px buttons (radius 7) for the primary button and "Explore the demo"; helper lines in Small sans.
+ * The flow, the copy and every auth behaviour are unchanged. */
+.claim-shell .pilot-access .button-primary, .claim-shell .pilot-access .button-secondary, .claim-shell .pilot-access .demo-signin-button {
+  box-sizing: border-box; min-height: 36px; height: auto; border-radius: 7px; padding: 6px 16px; }
+.claim-shell .pilot-access .demo-signin-button { font-family: var(--type-sans); font-size: var(--type-interface-size); line-height: 1.4; }
+.claim-shell .pilot-access .muted-note, .claim-shell .pilot-access .demo-signin-note,
+.claim-shell .pilot-access .pilot-access-footer p, .claim-shell .pilot-access .auth-switch {
+  font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); color: var(--type-secondary); }
+.claim-shell .pilot-access .pilot-access-footer .text-button, .claim-shell .pilot-access .auth-switch .text-button { font-size: var(--type-small-size); line-height: var(--type-small-line); }
+@media (max-width: 760px) {
+  .claim-shell .pilot-access .button-primary, .claim-shell .pilot-access .button-secondary, .claim-shell .pilot-access .demo-signin-button { min-height: 44px; }
+}
+
+/* ------------------------------------------------------------------ Needs you: "← Home" in the left margin (as the referral page's "← Patients") */
+.home-quiet .page-frame-main { position: relative; }
+@media (min-width: 880px) {
+  .home-quiet .home-back { position: absolute; right: calc(100% + 40px); top: 4px; margin: 0; white-space: nowrap; }
+  .home-quiet .home-back .quiet-link { display: inline-flex; align-items: center; min-height: 32px; text-decoration: none; color: var(--qs-ink); }
+  .home-quiet .home-back .quiet-link:hover { text-decoration: underline; }
+}
+
+/* ------------------------------------------------------------------ The public practice page (/p/:slug and the in-app preview) */
+/* Label sections with rows (no grey cards): a type's name as a Row title, "Please include" as Body, the rest
+ * Small; the practice details as a two-column table; the ask box is the page's one quiet panel. */
+.public-quiet { color: var(--qs-ink); }
+.public-quiet .public-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--qs-space-4); border: 0; background: transparent; padding: 0; }
+.public-quiet .public-specialty { margin: 0; }
+.public-quiet .public-title { margin: var(--qs-space-1) 0 0; letter-spacing: 0; color: var(--qs-ink); } /* the Title size lives in frame.css */
+.public-quiet .public-physicians { margin: var(--qs-space-2) 0 0; }
+.public-quiet .public-intro { margin: var(--qs-space-3) 0 0; max-width: 60ch; }
+.public-quiet .public-start { flex: none; margin-top: var(--qs-space-5); }
+.public-quiet .public-type-row { align-items: flex-start; }
+.public-quiet .public-type-row .qs-row-text { gap: 2px; }
+.public-quiet .public-type-row h3 { margin: 0 0 2px; }
+.public-quiet .public-type-row p { margin: 0; }
+.public-quiet .public-table { margin: 0; }
+.public-quiet .public-table-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); column-gap: 14px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--qs-hairline); }
+.public-quiet .public-table-row dt { padding-top: 1px; }
+.public-quiet .public-table-row dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.public-quiet .public-ask { margin-top: var(--qs-space-6); }
+.public-quiet .public-ask-sub { margin: var(--qs-space-1) 0 0; }
+.public-quiet .public-answers { margin: var(--qs-space-3) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--qs-space-2); }
+.public-quiet .public-answers li { display: flex; flex-direction: column; gap: 4px; }
+.public-quiet .public-q { align-self: flex-end; max-width: 85%; margin: 0; border-radius: 10px; background: var(--qs-watch); padding: 7px 11px; }
+.public-quiet .public-a { margin: 0; }
+.public-quiet .public-ask-form { margin-top: var(--qs-space-3); }
+.public-quiet .public-ask-row { display: flex; align-items: center; gap: var(--qs-space-2); }
+.public-quiet .public-ask-field { flex: 1 1 auto; margin: 0; }
+.public-quiet .public-ask-check { display: flex; align-items: center; gap: var(--qs-space-2); margin-top: var(--qs-space-3); }
+.public-quiet .public-ask-check input { width: 15px; height: 15px; margin: 0; accent-color: var(--qs-slate); }
+.public-quiet .public-ask-context { display: block; margin-top: var(--qs-space-3); }
+.public-quiet .public-ask-context textarea { font-family: var(--type-sans); font-size: var(--qs-body-size); line-height: var(--qs-body-line); box-sizing: border-box; width: 100%; margin-top: 4px;
+  border: 1px solid var(--qs-border); border-radius: 8px; background: #ffffff; padding: 7px 10px; color: var(--qs-ink); resize: vertical; }
+.public-quiet .public-ask-foot { margin-top: var(--qs-space-3); }
+.public-quiet .qs-error { margin-top: var(--qs-space-2); }
+@media (max-width: 760px) {
+  .public-quiet .public-hero { flex-direction: column; }
+  .public-quiet .public-start { margin-top: 0; min-height: 44px; }
+  .public-quiet .public-table-row { grid-template-columns: 104px minmax(0, 1fr); }
 }

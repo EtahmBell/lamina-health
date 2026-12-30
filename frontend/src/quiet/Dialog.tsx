@@ -8,7 +8,7 @@ import { focusableIn, nextFocus } from './focus.ts'
  * Shift+Tab wrap), Escape closes it, clicking the backdrop closes it, and the page behind is inert.
  * On close, focus returns to the element that opened it. `aria-modal` and a label are always set.
  */
-export function Dialog({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Dialog({ label, onClose, children, wide = false, className = '' }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -34,7 +34,7 @@ export function Dialog({ label, onClose, children, wide = false }: { label: stri
     }
   }, [])
   return createPortal(<div className="calm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={`calm-dialog ${wide ? 'wide' : ''}`}>
+    <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={`calm-dialog ${wide ? 'wide' : ''} ${className}`.trim()}>
       {children}
     </div>
   </div>, document.body)

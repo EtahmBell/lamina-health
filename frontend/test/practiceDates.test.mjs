@@ -40,7 +40,7 @@ test('the shell sets the practice zone, and Home, Patients, Activity and the con
   // Calm pass: Home's sentences count "today" in the practice's day; Activity shows times and days.
   // Home (boards 44-45): "waiting since yesterday" / "waiting 3 days" count the practice's days.
   assert.match(readFileSync('src/quiet/homeList.ts', 'utf8'), /Date\.parse\(dayIn\(now, zone\)\) - Date\.parse\(dayIn\(new Date\(at\), zone\)\)/)
-  assert.match(readFileSync('src/quiet/ActivityPage.tsx', 'utf8'), /timeLabel\(entry\.at\) : clockLabel\(entry\.at\)/)
+  assert.match(readFileSync('src/quiet/ActivityPage.tsx', 'utf8'), /timeStamp\(entry\.at\) : clockLabel\(entry\.at\)/)
   for (const page of ['HomePage.tsx', 'PatientsPage.tsx', 'ActivityPage.tsx', 'homeList.ts', 'homeParts.tsx', 'activity.ts', 'patients.ts']) {
     const source = readFileSync(`src/quiet/${page}`, 'utf8')
     assert.doesNotMatch(source, /toLocale(Date|Time)?String\(/, `${page} formats dates only through the practice-zone helpers`)

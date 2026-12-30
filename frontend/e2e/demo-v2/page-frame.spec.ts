@@ -17,7 +17,7 @@ async function frame(page: Page) {
       nav: box('.calm-nav'), bar: box('.calm-bar'), titleSize: title ? getComputedStyle(title).fontSize : null,
       // The top bar's bottom edge to the title's top edge, and the title to the line under it.
       navToTitle: title ? Math.round(title.getBoundingClientRect().top - document.querySelector('.calm-bar')!.getBoundingClientRect().bottom) : null,
-      titleToSub: title ? Math.round(document.querySelector('.page-frame-sub')!.getBoundingClientRect().top - title.getBoundingClientRect().bottom) : null,
+      titleToSub: title && document.querySelector('.page-frame-sub') ? Math.round(document.querySelector('.page-frame-sub')!.getBoundingClientRect().top - title.getBoundingClientRect().bottom) : null,
     }
   })
 }
@@ -82,6 +82,42 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     }
   })
 }
+
+test('Needs you, the referral page and the patient detail put the column and title where Home does, at 1440 (within 1px)', async ({ page }) => {
+  test.setTimeout(4 * 60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/demo')
+  await expect(page).toHaveURL(/\/me(\/home)?$/, { timeout: 120_000 })
+  await expect(page.locator('.home-rows .home-row').first()).toBeVisible({ timeout: 30_000 })
+  await page.waitForTimeout(1200)
+  const home = await frame(page)
+  const seen: Record<string, Awaited<ReturnType<typeof frame>>> = {}
+  await page.goto('/me/needs')
+  await expect(page.locator('main h1')).toHaveText('Needs you', { timeout: 30_000 })
+  await page.waitForTimeout(800)
+  seen['Needs you'] = await frame(page)
+  // "← Home" sits in the left margin, level with the title, never above it.
+  const back = await page.locator('.home-back').boundingBox()
+  expect(back!.x + back!.width).toBeLessThanOrEqual(seen['Needs you'].main!.x - 39)
+  expect(Math.abs((back!.y + back!.height / 2) - (seen['Needs you'].title!.y + seen['Needs you'].title!.height / 2))).toBeLessThanOrEqual(12)
+  await page.locator('.home-rows .home-row').first().getByRole('button').last().click()
+  await expect(page).toHaveURL(/\/me\/referrals\//, { timeout: 30_000 })
+  await expect(page.locator('#ref-reason')).toBeVisible({ timeout: 30_000 })
+  await page.waitForTimeout(800)
+  seen.Referral = await frame(page)
+  await page.locator('#ref-contacts').getByRole('link', { name: 'Patient record' }).click()
+  await expect(page.locator('.patient-referrals')).toBeVisible({ timeout: 30_000 })
+  await page.waitForTimeout(800)
+  seen['Patient detail'] = await frame(page)
+  for (const [name, other] of Object.entries(seen)) {
+    // Needs you draws its own title row (no subtitle block); the title and column are what must match.
+    if (other.head) near(other.head, home.head, `${name} title block`)
+    near(other.title, home.title, `${name} title`, ['x', 'y'])
+    expect(other.titleSize, `${name} title size`).toBe(home.titleSize)
+    near(other.main, home.main, `${name} column`, ['x', 'y', 'width'])
+    if (other.titleToSub !== null) expect(other.titleToSub, `${name}: the title to the line under it`).toBe(10)
+  }
+})
 
 test('the busy day scrolls fully clear of the floating ask bar', async ({ page }) => {
   test.setTimeout(4 * 60_000)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ApiError } from '../api.ts'
 import {
   correctTriage, decideReferral, escalateReferral, getPracticeRules, markOfficeNotified, markReferralReady, requestInformation,
@@ -25,6 +25,7 @@ export function NextStepCard({ model, busy, variant, onAction, onWhy, onSettle, 
   const main = model.actions.find((action) => action.primary) ?? model.actions[0]
   const rest = model.actions.filter((action) => action !== main)
   const Heading = heading
+  if (variant === 'page') return <DecisionColumn model={model} busy={busy} onAction={onAction} onWhy={onWhy} onSettle={onSettle} heading={heading} />
   return <div className={`ref-next-card ns-card ${variant}`}>
     <div className="ref-stage"><span className={`calm-dot ${model.dot}`} aria-hidden="true" />{model.stage}</div>
     <Heading className="ref-question" tabIndex={-1}>{model.question}</Heading>
@@ -38,6 +39,38 @@ export function NextStepCard({ model, busy, variant, onAction, onWhy, onSettle, 
       {rest.length > 0 && <div className="ns-secondary">{rest.map((action) => <button key={action.id} type="button" className="calm-pill" disabled={busy}
         onClick={() => onAction(action.id)}>{action.label}</button>)}</div>}
     </div>}
+  </div>
+}
+
+/**
+ * The referral page's decision column (board 46): light, no card -- a 1px line on its left. The stage as a
+ * Label (the shared phase words), the question as a Row title, "Lamina suggests" and its choices (or the
+ * step's one line) with Why, the conflict line, boxy buttons in one row (they wrap), and the footnote:
+ * what happens and what doesn't, in the system's own words.
+ */
+function DecisionColumn({ model, busy, onAction, onWhy, onSettle, heading }: {
+  model: NextStepModel; busy: boolean; onAction: (id: ActionId) => void; onWhy: () => void; onSettle: () => void; heading: 'h2' | 'h3'
+}) {
+  const main = model.actions.find((action) => action.primary) ?? model.actions[0]
+  const ordered = main ? [main, ...model.actions.filter((action) => action !== main)] : []
+  const Heading = heading
+  const why = model.why ? <button type="button" className="qs-link ns-link ns-why" onClick={onWhy} aria-label="Why: how Lamina triaged this">Why</button> : null
+  return <div className="ref-next-card ns-column">
+    <div className="qs-label ref-stage">{model.stage}</div>
+    <Heading className="qs-row-title ref-question" tabIndex={-1}>{model.question}</Heading>
+    {model.choices?.length ? <>
+      <p className="qs-small ns-suggests">Lamina suggests</p>
+      <p className="qs-body ns-line">{model.choices.map((choice, index) => <Fragment key={choice}>{index > 0 && <span className="ns-sep" aria-hidden="true"> · </span>}
+        <span className="ns-choice">{choice}</span>{index < model.choices!.length - 1 && <span className="sr-only">,</span>}</Fragment>)}{why && <> {why}</>}</p>
+    </> : (model.line || why) && <p className="qs-body ns-line">{model.line}{why && <>{model.line ? ' ' : ''}{why}</>}</p>}
+    {model.note && !model.settle && <p className="qs-small ns-note">{model.note}</p>}
+    {model.settle && <p className="qs-small ns-conflict">{model.settle.full}{' '}
+      <button type="button" className="qs-link ns-link strong" onClick={onSettle}>{model.settle.canResolve ? 'Correct it' : 'See both'}</button></p>}
+    {ordered.length > 0 && <div className="ns-actions ns-row" role="group" aria-label="Next step actions">
+      {ordered.map((action) => <button key={action.id} type="button" className={`qs-button${action === main ? ' primary ns-main' : ''}`} disabled={busy}
+        onClick={() => onAction(action.id)}>{action.label}</button>)}
+    </div>}
+    {model.footnote && <p className="qs-foot ns-foot">{model.footnote}</p>}
   </div>
 }
 

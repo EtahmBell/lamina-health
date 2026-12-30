@@ -31,7 +31,8 @@ export default defineConfig({
     { name: 'desktop', testMatch: /.*\.spec\.ts/, use: { ...chrome, viewport: { width: 1440, height: 900 } } },
     // UI review screenshots (not a gate): --project=screens-1440 --project=screens-390 (page-frame also --project=screens-1366, a short laptop window)
     { name: 'screens-1440', testMatch: /.*\.screens\.ts/, use: { ...chrome, viewport: { width: 1440, height: 900 } } },
-    { name: 'screens-1366', testMatch: /(page-frame|quiet-style|network-patients)\.screens\.ts/, use: { ...chrome, viewport: { width: 1366, height: 680 } } },
+    { name: 'screens-1366', testMatch: /(page-frame|quiet-style|network-patients|referral-quiet)\.screens\.ts/, use: { ...chrome, viewport: { width: 1366, height: 680 } } },
+    { name: 'screens-1100', testMatch: /referral-quiet\.screens\.ts/, use: { ...chrome, viewport: { width: 1100, height: 800 } } },
     { name: 'screens-390', testMatch: /.*\.screens\.ts/, use: { ...chrome, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
   ],
 })

@@ -1,26 +1,27 @@
-/* The referral page (ux-referral sections; ux-agent Next step, design_references/agent_mockups 01-03): a
- * compact Next step card on the right (300 px, sticky); with the conversation open the card leaves the
+/* The referral page (board 46, design_references/lamina_referral_quiet_mockup): a light decision column
+ * on the right (240 px, sticky, a 1px line on its left, no card); with the conversation open the card leaves the
  * page and becomes a "Next step" tray above the chat input (one line, or the same card), which remembers
  * its state while the chat stays open; "Why" is a pop-up; staff get their task's buttons ("Ask again"
  * prepares, never sends); History lists each event once. */
 import { askBar, conversationPanel, expect, nextStep, openReferral, seedStep, test } from '../support/fixtures.ts'
 import { seedState } from '../support/env.ts'
 
-test('Next step is a 300 px card on the right, sticky; with the chat open it becomes a tray above the input', async ({ as, seed }) => {
+test('Next step is a 240 px decision column on the right, sticky; with the chat open it becomes a tray above the input', async ({ as, seed }) => {
   const physician = await as('physician')
   await physician.setViewportSize({ width: 1440, height: 900 })
   await openReferral(physician, seed.referrals.still_open)
   const aside = nextStep(physician)
   const before = await aside.boundingBox()
-  expect(Math.round(before!.width)).toBe(300)
+  expect(Math.round(before!.width)).toBe(240)
   const sections = await physician.locator('.ref-sections').boundingBox()
-  expect(before!.x, 'the card is on the right of the sections').toBeGreaterThan(sections!.x + sections!.width - 1)
-  // The card, in order: stage, one question, one Lamina line with Why, the main button, two secondary.
-  await expect(aside.locator('.ns-line')).toContainText(/^Lamina: /)
+  expect(Math.round(before!.x - (sections!.x + sections!.width)), 'the column is 40 px right of the body').toBe(40)
+  // The column, in order: Label, one question, what Lamina suggests with Why, the buttons in one row, a footnote.
+  await expect(aside.locator('.ns-line').getByRole('button', { name: /^Why/ })).toBeVisible()
   await expect(aside.locator('.ns-main')).toHaveText('Accept')
-  await expect(aside.locator('.ns-secondary .calm-pill')).toHaveText(['Redirect', 'Decline'])
+  await expect(aside.locator('.ns-row .qs-button')).toHaveText(['Accept', 'Redirect', 'Decline'])
   await expect(aside).not.toContainText('Then:')
-  await expect(aside.locator('.calm-pill.primary')).toHaveCount(1)
+  await expect(aside.locator('.qs-button.primary')).toHaveCount(1)
+  await expect(aside.locator('.ns-foot')).toBeVisible()
   // Scroll the page column to the bottom: the card stays in view.
   await physician.locator('.calm-scroll').evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
   await expect(physician.locator('#ref-history')).toBeInViewport()
@@ -86,7 +87,7 @@ test('staff: a partial reply opens with "Open the reply"; Mark complete / Ask ag
   const buttons = aside.getByRole('group', { name: 'Next step actions' }).getByRole('button')
   // Open the reply first; Mark complete / Ask again beside each other (then Verify for anything that came in).
   expect((await buttons.allInnerTexts()).slice(0, 3)).toEqual(['Open the reply', 'Mark complete', 'Ask again'])
-  await expect(aside.locator('.calm-pill.primary')).toHaveText('Open the reply')
+  await expect(aside.locator('.qs-button.primary')).toHaveText('Open the reply')
   await expect(aside.getByRole('button', { name: /^(Accept|Redirect|Decline)$/ })).toHaveCount(0)
   await aside.getByRole('button', { name: 'Ask again' }).click()
   const dialog = staff.getByRole('dialog', { name: 'Ask again' })
@@ -102,13 +103,17 @@ test('staff: a partial reply opens with "Open the reply"; Mark complete / Ask ag
   await expect(nextStep(physician).getByRole('button', { name: 'Ask again' })).toHaveCount(0)
 })
 
-test('phones: the card sits above the sections; once it scrolls away a "Next step" chip by the ask bar opens it as a sheet', async ({ as, seed }) => {
+test('phones: the decision sits under the header, above the sections, its buttons in one full-width row; once it scrolls away a "Next step" chip by the ask bar opens it as a sheet', async ({ as, seed }) => {
   const physician = await as('physician')
   await physician.setViewportSize({ width: 390, height: 844 })
   await openReferral(physician, seed.referrals.still_open)
   const card = nextStep(physician)
   const reason = physician.locator('#ref-reason')
   expect((await card.boundingBox())!.y).toBeLessThan((await reason.boundingBox())!.y)
+  const buttons = await card.locator('.ns-row .qs-button').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()).map((box) => ({ y: Math.round(box.y), w: box.width })))
+  expect(new Set(buttons.map((box) => box.y)).size, 'one row').toBe(1)
+  const row = await card.locator('.ns-row').boundingBox()
+  expect(Math.round(buttons.reduce((sum, box) => sum + box.w, 0) + 6 * (buttons.length - 1))).toBeGreaterThanOrEqual(Math.round(row!.width) - 2)
   const chip = askBar(physician).locator('xpath=..').getByRole('button', { name: 'Next step' })
   await expect(chip).toHaveCount(0)
   await physician.locator('.calm-scroll').evaluate((node) => node.scrollTo({ top: node.scrollHeight }))

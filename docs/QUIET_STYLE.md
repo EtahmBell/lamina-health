@@ -91,8 +91,67 @@ Use Home's steps only: 4, 8, 12, 16, 28, 40 (`--qs-space-1` … `--qs-space-6`).
 - **Explanations** go behind a small "?" (`HelpTip`, 18px on framed pages). One short Small line under a title is fine.
 - **A quiet action on hover** (`.qs-reveal`): shown on hover or focus, always shown on touch screens (`@media (hover: none)`). Rules' "Edit" uses it.
 - **Rule groups** start collapsed.
+- **One time format** (`quiet/dates.ts: timeStamp`), in the practice's time zone: "Today, 5:56 AM", "Yesterday, 4:01 AM",
+  "Dec 18, 4:01 PM" (earlier this year), "Dec 18, 2025" (another year). Used for every absolute time: the referral page
+  (History, Requests, the Received chip, the status pill), Activity's earlier rows (today's rows keep the clock under
+  TODAY), the patient detail and its merge history. Home, Needs you and Patients show only durations ("waiting 2 days"),
+  never an absolute time.
+- **Two-column table** (`.ref-table` > `.ref-table-row`, `dt` + `dd`): the label 130px wide (Small grey, no wrap), a 14px
+  gap, the value in Body, a hairline under each row. Clinical summary, Contacts and History use it, so their columns line
+  up; the public page's practice details use the same widths (`.public-table`). Phones: 104px.
+- **Fact chips** (`.ref-chip.<tone>`, the referral page's Urgency · Type · Received): 24px tall, Small text, radius 999,
+  each under a Small grey label indented by the chip's padding. No card around them. Urgency: "Urgent" copper on
+  `#F6EBDD` (only from the physician's rule or the referring office), "Soon" copper with a `#E5CDBB` outline and no
+  fill, "Routine" / "Not marked" `#3E4652` on `#EEF1F4`; the tooltip says who marked it and "Lamina doesn't set
+  urgency." Type: slate on `#E6EBF1`. Received: grey.
+- **Sections on a long page** (`.ref-section`): a Label heading with its one action on the right (`.qs-head`), 40px
+  between sections.
 
 ## Pages
+
+- **The referral page** (`quiet/ReferralPage.tsx`, board 46 in `design_references/lamina_referral_quiet_mockup`):
+  - the 600px page-frame column at Home's x, the title at Home's y; "← Patients" in the left margin at title height;
+  - header: the name (`patientName`), one Small line ("52 · Male · Born Mar 18, 1974 · from Dr. …"), and a status pill
+    only when there is a ready-mark or a flag, in that event's words ("Marked ready by Front desk · Today, 5:56 AM ·
+    see note"; the note on hover or focus);
+  - the reason is the page's one Lead; the referrer's note shows only when it says something the reason doesn't; then
+    the facts row of chips;
+  - CLINICAL SUMMARY ("View packet"): at most 5 table rows, from facts already extracted (nothing inferred): what the
+    rule asks for, current treatment, other notable findings, allergies always; a date in Small after a value; the rest
+    behind "Show all labs (n more)". The "?" says it is context, not a chart. "As entered" (the clinical context
+    typed at intake) is in "Show all";
+  - CHECKLIST · X OF Y IN (the rule's version behind "?"): the item in Body, one Small line built from the server's
+    named provenance ("From Cha Family Medicine · verified by Front desk · Nov 26"), the state with a dot on the right;
+    "Missing" in copper. Y counts every item the rule lists except a helpful one that simply wasn't sent;
+  - REQUESTS ("+ Ask the referring office"), DOCUMENTS · n ("+ Attach"; name, "4 pages · uploaded Dec 28", View),
+    CONTACTS ("Patient record"), HISTORY · n (time on the left, 3 then "Show all");
+  - "On this page" (sticky, in the left margin, ending 40px before the column, level with the reason): Small grey
+    items, the current one dark with a 1px left line (IntersectionObserver). A click centres the section, tints it
+    `#EDEFF2` about 14px past its edges (radius 10, fading over about 1.4s) and focuses it without a second scroll.
+    Reduced motion: an instant jump and a 2px `#C9D2DC` outline for about 1.2s;
+  - the decision column (`NextStep.tsx: DecisionColumn`): 240px, 40px right of the body, sticky at 24px, level with
+    the reason; no card, a 1px `#DAD5CB` line on its left and 18px padding. The Label is the shared phase words
+    ("READY FOR YOUR DECISION"), the question as a Row title, "Lamina suggests" in Small, the suggestion
+    ("Accept · Soon · In person" at weight 500) and a "Why" link, the boxy buttons in one row (the primary first), and
+    a truthful Foot line. Every other state (staff tasks, decided, waiting) uses the same structure;
+  - under about 1180px of page (a narrow window, or the conversation panel open) "On this page" hides and the decision
+    moves into the body under the header; the body stays 600px. Phones: the decision under the header, its buttons
+    one full-width row; once it scrolls away the "Next step" chip by the ask bar opens it as a sheet. With the
+    conversation open the decision becomes the panel's re-openable tray.
+- **Patient detail** (`PilotIntake.tsx: PatientPage`): the same frame and "← Patients"; one Small line (age, born, MRN,
+  phone ending, "the referrals Lamina holds, not a chart"); "REFERRALS · n" as Home-style rows (the type as Row title,
+  "Next: …" in Small, the Patients chips on the right); possible duplicates and merge history as quiet rows, merges
+  still confirmed by a person and undoable.
+- **Needs you:** "← Home" in the left margin, so the title lands at Home's y.
+- **Settings** (one pop-up, `quiet/Settings.tsx`, `.qs-scope.settings-quiet`): the dialog title as a Row title; the
+  section menu as tabs (dark text and a 1px rule, never a grey fill; a row of tabs on phones); section titles as
+  Labels; fields 36px tall with 13px text.
+- **The public practice page** (`/p/:slug` and the in-app preview, `PublicPages.tsx`, `.public-quiet.qs-scope`): the
+  practice name in the Title serif; "REFERRALS WE SEE" as rows (the type as Row title, "Please include" in Body, the
+  rest — "Usually", good fit, helpful — in Small); "PRACTICE DETAILS" as a two-column table; the ask box is the one
+  quiet panel, with a boxy primary "Ask". Held to the quiet sizes by the type audit.
+- **Sign-in and two-step** (`PilotAccess.tsx`, styling only): boxy 36px buttons (radius 7) for the primary button and
+  "Explore the demo"; helper lines in Small sans. The flow, copy and auth logic are unchanged.
 
 - **Your agent** (`quiet/AgentPages.tsx`):
   - the header: the title "Your agent" (staff: "Dr. X's agent"), the mode pill, and tabs.

@@ -120,6 +120,14 @@ def test_home_items_carry_urgency_only_from_the_two_sources(pilot: Pilot) -> Non
     assert (listed[by_rule]["urgent"], listed[by_rule]["urgent_source"]) == (True, rule["urgent_source"])
     assert (listed[by_office]["urgent"], listed[by_office]["urgent_source"]) == (True, office["urgent_source"])
     assert (listed[plain]["urgent"], listed[plain]["urgent_source"]) == (False, None)
+    # The referral page and the patient record read the same urgency (board 46's Urgency chip, the patient's rows).
+    for rid, row in ((by_rule, rule), (by_office, office), (plain, calm)):
+        detail = pilot.get(f"/api/me/practice/referrals/{rid}", "user-a").json()
+        assert (detail["urgent"], detail["urgent_source"]) == (row["urgent"], row["urgent_source"])
+        patient_id = detail["referral"]["patient_id"]
+        record = pilot.get(f"/api/me/practice/patients/{patient_id}", "user-a").json()
+        listed_there = next(item for item in record["referrals"] if item["id"] == rid)
+        assert (listed_there["urgent"], listed_there["urgent_source"]) == (row["urgent"], row["urgent_source"])
 
     # A physician correcting the priority to urgent is not one of the two sources: still no tag.
     corrected = pilot.post(f"/api/me/practice/referrals/{plain}/correct", "user-a", {"suggested_priority": "urgent"})

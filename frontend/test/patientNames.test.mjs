@@ -40,8 +40,8 @@ test('every page that shows a patient name goes through the one helper', () => {
     ['quiet/PatientsPage.tsx', /patientName\(row\.lead\.patient_name\)/],
     ['quiet/HomePage.tsx', /patientName\(item\.patient_name\)/],
     ['quiet/needs.ts', /const patient = patientName\(/],
-    ['quiet/ReferralPage.tsx', /<h1 className="calm-h1">\{patientName\(referral\.patient\.name\)\}<\/h1>/],
-    ['PilotIntake.tsx', /<h1 className="calm-h1">\{patientName\(patient\.name\)\}<\/h1>/],
+    ['quiet/ReferralPage.tsx', /<h1 className="page-frame-title">\{patientName\(referral\.patient\.name\)\}<\/h1>/],
+    ['PilotIntake.tsx', /return frame\(patientName\(patient\.name\), </],
     ['quiet/ActivityPage.tsx', /import \{ displayNames \} from '\.\/names\.ts'/],
   ]) assert.match(src(file), pattern, file)
   // No second copy of the rule anywhere.
