@@ -122,7 +122,7 @@ test('the referral page asks about this patient by default, through the one conv
   const detail = quiet('ReferralPage.tsx')
   // Calm pass: the one ask bar (in the shell) asks about this patient while the page is open.
   assert.match(detail, /<AskScopeFor page="referral"/)
-  assert.match(detail, /subject=\{\{ referralId: referral\.id, patientName: referral\.patient\.name, referralType: referral\.referral_type \}\}/)
+  assert.match(detail, /subject=\{\{ referralId: referral\.id, patientName: patientName\(referral\.patient\.name\), referralType: referral\.referral_type \}\}/)
   // Suggestions follow the referral's state: closed referrals don't offer "what's missing".
   assert.match(detail, /chips=\{closed \? \['Summarize what happened\.', 'Why this recommendation\?'\]/)
   // One conversation: only the conversation view sends; no page has its own chat.

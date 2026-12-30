@@ -47,20 +47,22 @@ test('three destinations (Home, Patients, Activity); everything else is in the a
 })
 
 test('Network is a colleague directory from real records only, with no fictional colleagues or connections', () => {
-  // ux-agent: one calm column (no rail); a referral count per colleague and a "Most referrals" sort.
-  for (const cls of ['network-v2', 'network-v2-rows', 'network-v2-count', 'network-v2-sort']) assert.ok(network.includes(cls), cls)
-  assert.doesNotMatch(network, /network-directory-rail/)
-  assert.match(network, /<option value="referrals">Most referrals<\/option>/)
+  // The quiet style: the shared page frame, one white panel of rows, a referral count per colleague, sort as tabs.
+  assert.match(network, /<PageFrame label="Colleagues" className="colleagues-quiet" title="Colleagues"/)
+  for (const cls of ['qs-list-panel colleagues-rows', 'colleagues-count', 'qs-tabs colleagues-sort']) assert.ok(network.includes(cls), cls)
+  assert.doesNotMatch(network, /network-directory-rail|network-v2|calm-initials|<select/)
+  assert.match(network, /\['referrals', 'Most referrals'\]/)
   // Run 5: real data only -- colleagues added by NPI (NPPES) and clinicians who referred patients.
   // No demo roster, suggestions, feed, demo network API or browser storage.
   for (const forbidden of ['getAgentNetwork', 'addNetworkMember', 'searchProviders', 'CURATED_SUGGESTIONS', 'Suggested', 'Feed', 'NetworkGlobe', '/api/workspace', 'demoIdentity', 'PhysicianNetwork', 'Engagement', 'localStorage']) {
     assert.ok(!network.includes(forbidden), `Network references ${forbidden}`)
   }
   assert.match(network, /networkRead\.read\('network', getNetwork,/, 'read through the shared newest-answer guard')
-  assert.match(network, /Lamina never connects, suggests or posts on your behalf/)
+  assert.match(network, /Lamina never contacts anyone for you\./)
+  assert.match(network, /Lamina never contacts, connects, suggests or posts on anyone’s behalf\./)
   // "Ask their agent" only for a colleague whose practice has a PUBLISHED Lamina page.
-  assert.match(network, /colleague\.lamina\.status === 'public_page' && colleague\.lamina\.slug\s*&& <button type="button" className="calm-pill" onClick=\{\(\) => navigate\(`\/p\/\$\{colleague\.lamina\.slug\}`\)\}/)
-  assert.match(network, /\{physician && <> <a href=\{`\$\{pilotPaths\.agent\}\?tab=public`\}/, 'public-agent link is physician-only')
+  assert.match(network, /colleague\.lamina\.status === 'public_page' && colleague\.lamina\.slug\s*&& <button type="button" className="qs-button" onClick=\{\(\) => navigate\(`\/p\/\$\{colleague\.lamina\.slug\}`\)\}/)
+  assert.match(network, /\{physician && <>\{' '\}<a className="qs-link" href=\{`\$\{pilotPaths\.agent\}\?tab=public`\}/, 'public-agent link is physician-only')
 })
 
 test('physician-only destinations and controls are hidden for staff, never shown disabled', () => {

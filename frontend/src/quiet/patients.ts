@@ -1,5 +1,7 @@
 import type { ReferralSummary } from '../pilotApi.ts'
 import { orderLabelFor, urgentThenLongest } from './homeList.ts'
+import { urgentFrom } from './chips.ts'
+import { patientName } from './names.ts'
 
 /* Patients (calm pass): one row per patient, the three tabs, and paging. Pure. */
 export type PatientTab = 'mine' | 'others' | 'closed'
@@ -8,7 +10,7 @@ export const CLOSED_DAYS = 14
 export const PAGE_ROWS = 10
 
 /** Urgent ONLY by the physician's confirmed rule or the referring office (the server says which), as on Home. */
-export const isUrgentReferral = (item: ReferralSummary): boolean => item.urgent === true && Boolean(item.urgent_source?.text)
+export const isUrgentReferral = (item: ReferralSummary): boolean => urgentFrom(item.urgent, item.urgent_source)
 
 /**
  * Open patients: the reader's move first, then Home's one order (homeList.urgentThenLongest) -- urgent by
@@ -42,7 +44,7 @@ export function patientRows(items: ReferralSummary[]): PatientRow[] {
     const changedAt = referrals.map((item) => item.updated_at ?? item.received_at).sort().pop() ?? lead.received_at
     return {
       key, lead, others: referrals.length - 1, viewedAt: viewed, open: open.length > 0, untold: !open.length && untold.length > 0, changedAt,
-      search: referrals.map((item) => `${item.patient_name} ${item.referral_type} ${item.reason ?? ''} ${item.sender_name}`).join(' ').toLowerCase(),
+      search: referrals.map((item) => `${item.patient_name} ${patientName(item.patient_name)} ${item.referral_type} ${item.reason ?? ''} ${item.sender_name}`).join(' ').toLowerCase(),
     }
   })
 }

@@ -10,6 +10,7 @@ import { notifyPilotDataChanged, useOnPilotDataChange } from '../pilotSync.ts'
 import { publishWaitingCount } from './askState.ts'
 import { sortNeeds, toRow, type HomeRow } from './homeList.ts'
 import { itemKey, waitingItems, type Voice } from './needs.ts'
+import { homeStepChip } from './chips.ts'
 
 /* Home, quieter (boards 44-45): the parts Home and the full Needs-you list share -- the data, Later with
  * Undo, the row, the urgent tag, and the list motion. The list rules themselves are pure (homeList.ts). */
@@ -204,6 +205,7 @@ export function NeedsRow({ row, phase = 'stay', delay = 0, height = 0, rowRef, o
       <span className="home-row-name">
         <a className="home-row-link" href={href} onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpen(row) }}>{row.name}</a>
         {row.urgent && row.urgentSource && <UrgentTag source={row.urgentSource} />}
+        {HOME_STEP_CHIPS && <StepChip row={row} />}
       </span>
       <span className="home-row-reason"><span className="home-row-why">{row.reason}</span>{row.wait && <>{' '}<span className="home-row-wait">{`· ${row.wait}`.replace(' ', NBSP)}</span></>}</span>
     </div>
@@ -213,6 +215,16 @@ export function NeedsRow({ row, phase = 'stay', delay = 0, height = 0, rowRef, o
     </div>
     <span className="home-row-chevron" aria-hidden="true">›</span>
   </li>
+}
+
+/** Home's own step chips (Your decision · Fit question · Confirm) beside the name, after "Urgent". Tried and
+ * left off: on Home every row already says its step on its button (Review / Answer / Confirm), so a chip on
+ * every row was noise (ui-review/network-patients/screens-1440/tried-home-busy-with-step-chips.png). Home
+ * keeps "Urgent" only; Patients shows the step chips. */
+export const HOME_STEP_CHIPS = false
+function StepChip({ row }: { row: HomeRow }) {
+  const chip = homeStepChip(row.category, row.item.kind, row.status)
+  return chip && <span className={`qs-chip ${chip.tone}`} role="img" aria-label={chip.label} title={chip.label}>{chip.text}</span>
 }
 
 /**

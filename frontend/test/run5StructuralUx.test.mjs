@@ -89,17 +89,25 @@ test('no "Grow your Lamina network" banner or globe illustration on either Netwo
 })
 
 test('pilot Network: search and sort at the top, colleagues by specialty with provenance, Lamina status and referral counts', () => {
-  // ux-agent: one calm column -- find and sort, the colleagues, then add by NPI (no rail).
+  // The quiet style: find and sort on one line, the Label with "+ Add by NPI", the panel of colleagues, the footnote.
   const page = slice(pilotNetwork, 'export function NetworkPage')
-  const order = ['network-v2-tools', 'Find a colleague', 'Most referrals', 'network-v2-rows', 'Add a colleague by NPI']
+  const order = ['colleagues-tools', 'Find a colleague', 'colleagues-sort', '+ Add by NPI', 'colleagues-rows', 'Offices reach you through your public agent.']
   const positions = order.map((marker) => page.indexOf(marker))
   positions.forEach((position, index) => assert.ok(position > 0, order[index]))
   assert.deepEqual([...positions].sort((a, b) => a - b), positions)
-  assert.match(page, /colleague\.provenance\.map/)
-  assert.match(page, /LAMINA_STATUS\[colleague\.lamina\.status\]/)
-  assert.match(page, /Remove from your network/)
-  assert.match(page, /it doesn’t contact them or connect anything/)
-  assert.match(page, /referralWords\(referralCount\(colleague\)\)/)
+  assert.match(pilotNetwork, /colleague\.provenance\.map/)
+  assert.match(pilotNetwork, /LAMINA_STATUS\[colleague\.lamina\.status\]/)
+  assert.match(pilotNetwork, /none: 'No Lamina page', unknown: 'Lamina status unknown'/)
+  assert.match(pilotNetwork, /Remove from your colleagues/)
+  // Add by NPI: a small pop-up with the same API call; adding contacts nobody.
+  const add = slice(pilotNetwork, 'function AddColleague')
+  assert.match(add, /<Dialog label="Add a colleague"/)
+  assert.match(add, /onAdded\(await addColleague\(digits\)\)/)
+  assert.match(add, /Name, specialty and location come from the NPPES registry\. Adding doesn’t contact them\./)
+  assert.match(add, /className="qs-small qs-error" role="alert"/)
+  assert.match(pilotNetwork, /referralWords\(referralCount\(colleague\)\)/)
+  // Ten, then "Show next 10".
+  assert.match(pilotNetwork, /Show next \{page\.more\}/)
 })
 
 test('demo Network: one directory page (no tabs), search + Add a colleague on top, grouped by specialty, compact Ask the network', () => {

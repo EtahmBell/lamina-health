@@ -98,7 +98,7 @@ test('every pilot screen uses only the five type styles', async ({ as, seed }) =
   await visit(physician, '/me/rules', 'Your agent · Rules (collapsed)', () => expect(physician.getByRole('searchbox', { name: 'Search rules' })).toBeVisible())
   await visit(physician, '/me/agent?tab=capabilities', 'Your agent · Capabilities', () => expect(physician.getByText(/^Off does nothing/).first()).toBeVisible())
   await visit(physician, '/me/agent?tab=public', 'Your agent · Public', () => expect(physician.getByText('Talk to it as a referring office').first()).toBeVisible())
-  await visit(physician, '/me/network', 'Network', () => expect(physician.getByText('Colleagues').first()).toBeVisible())
+  await visit(physician, '/me/network', 'Colleagues', () => expect(physician.locator('.colleagues-colleague').first()).toBeVisible())
   await visit(physician, '/me/practice', 'Settings', () => expect(physician.getByRole('dialog', { name: 'Settings' })).toBeVisible())
   for (const section of ['Practice', 'Team', 'Sign-in and security']) {
     await physician.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: section }).click()

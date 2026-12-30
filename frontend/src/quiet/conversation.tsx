@@ -8,6 +8,7 @@ import { pilotErrorCopy, pilotPaths, setReferralPrefill } from '../pilotState.ts
 import { notifyPilotDataChanged } from '../pilotSync.ts'
 import { foldLabel, PAGE_LABELS, shortAnswer, type AskSubject, type PendingAsk } from './askState.ts'
 import { sentenceCase } from './agentView.ts'
+import { patientName } from './names.ts'
 
 type Navigate = (path: string) => void
 const errorText = (err: unknown, fallback: string) => pilotErrorCopy(err instanceof ApiError ? err.code : null, err instanceof Error ? err.message : fallback)
@@ -53,7 +54,7 @@ export function useThread(active: boolean) {
       // The agent's focus becomes the subject when the person hadn't picked one.
       if (!about && reply.focus_referral_id) {
         const found = referralsRef.current.find((item) => item.id === reply.focus_referral_id)
-        if (found) setSubject({ referralId: found.id, patientName: found.patient_name, referralType: found.referral_type })
+        if (found) setSubject({ referralId: found.id, patientName: patientName(found.patient_name), referralType: found.referral_type })
       }
     } catch (err) {
       setTurns((current) => (current ?? []).map((turn) => turn.id === localId ? { ...turn, pendingReply: false, failed: errorText(err, 'I couldn’t take that in just now. Try again in a moment.') } : turn))
@@ -78,7 +79,7 @@ export function Turns({ turns, names, physician, doctor, navigate, compact, endR
 }) {
   const contextOf = (turn: Turn) => {
     const about = turn.context_referral_id ? names.get(turn.context_referral_id) : null
-    if (about) return `${about.patient_name} · ${about.referral_type}`
+    if (about) return `${patientName(about.patient_name)} · ${about.referral_type}`
     return turn.page ? PAGE_LABELS[turn.page] : null
   }
   return <div className="calm-thread" aria-live="polite">
@@ -119,7 +120,7 @@ function AgentTurn({ turn, physician, doctor, navigate, compact, about }: { turn
       ? <ProposalCard key={index} card={card} physician={physician} doctor={doctor} navigate={navigate} />
       : <ActionCard key={index} card={card} navigate={navigate} compact={compact} />)}</div>}
     {compact && about && (typeof window === 'undefined' || window.location.pathname !== pilotPaths.referral(about.id)) && <a className="calm-open-link" href={pilotPaths.referral(about.id)} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.referral(about.id)) }}>
-      Open {about.patient_name.split(/[\s,]+/)[0]}’s referral →</a>}
+      Open {patientName(about.patient_name).split(/[\s,]+/)[0]}’s referral →</a>}
   </div>
 }
 

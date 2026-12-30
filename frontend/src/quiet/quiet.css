@@ -41,6 +41,12 @@
   --qs-hover: #efece5;
   --qs-underline: #b8b2a6;
   --qs-watch: #eef1f4;
+  /* Chips: colour only for what needs the physician (docs/QUIET_STYLE.md). */
+  --qs-urgent-ink: #8a4630;   --qs-urgent-ground: #f6ebdd;
+  --qs-decision-ink: #34475b; --qs-decision-ground: #e6ebf1;
+  --qs-fit-ink: #6b5520;      --qs-fit-ground: #f3ecd9;
+  /* Reference lists sit on one white panel. */
+  --qs-surface: #ffffff; --qs-panel-border: #e8e4dc; --qs-panel-hover: #faf8f4;
 
   /* Home's spacing steps, and nothing else. */
   --qs-space-1: 4px; --qs-space-2: 8px; --qs-space-3: 12px; --qs-space-4: 16px; --qs-space-5: 28px; --qs-space-6: 40px;
@@ -81,6 +87,31 @@ a.qs-row:hover::after, button.qs-row:hover::after, .qs-row.qs-opens:hover::after
 .qs-row-title .qs-small { font-weight: var(--type-regular); margin-left: var(--qs-space-2); }
 .qs-row-sub { font-family: var(--type-sans); font-size: var(--qs-small-size); font-weight: var(--type-regular); line-height: var(--qs-small-line); margin: 0; min-width: 0; color: var(--qs-grey); }
 .qs-row-meta { font-family: var(--type-sans); font-size: var(--qs-small-size); font-weight: var(--type-regular); line-height: var(--qs-small-line); flex: none; color: var(--qs-grey); white-space: nowrap; }
+/* Reference lists you search or browse (Patients, Colleagues): ONE white panel; Activity is a log and stays on the page; rows keep their hairlines.
+ * Action lists (Home, Waiting for you) stay on the page as .qs-rows. */
+.qs-list-panel { margin: 0; padding: 0; list-style: none; border: 1px solid var(--qs-panel-border); border-radius: 10px; background: var(--qs-surface); overflow: hidden; }
+.qs-list-panel > li:not(.qs-row) { margin: 0; padding: 0; }
+.qs-list-panel .qs-row { border-radius: 0; padding: var(--qs-row-pad) 16px; }
+.qs-list-panel .qs-row::after { left: 16px; right: 16px; }
+.qs-list-panel > li:last-child > .qs-row::after, .qs-list-panel > .qs-row:last-child::after { display: none; }
+.qs-list-panel a.qs-row:hover, .qs-list-panel button.qs-row:hover, .qs-list-panel .qs-row.qs-opens:hover, .qs-list-panel .qs-row:focus-within { background: var(--qs-panel-hover); }
+.qs-list-panel .qs-row:focus-visible { outline-offset: -2px; }
+.qs-list-panel + .qs-more { margin-top: var(--qs-space-3); }
+/* A Label right above a panel: the panel's own border is the line, so the Label drops its hairline. */
+.qs-head:has(+ .qs-list-panel) { border-bottom: 0; }
+.qs-head + .qs-list-panel { margin-top: var(--qs-space-2); }
+/* Errors and validation: Small, copper. */
+.qs-error { color: var(--qs-urgent-ink); }
+/* Quiet notes inside pop-ups (Your agent's dialogs). */
+.agent-v2-hint { font-family: var(--type-sans); font-size: var(--qs-small-size); font-weight: var(--type-regular); line-height: var(--qs-small-line); margin: var(--qs-space-2) 0 0; color: var(--qs-grey); }
+
+/* Chips: Home's "Urgent" shape. Urgent copper; Your decision and Confirm slate; Fit question warm. */
+.qs-chips { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.qs-chip { font-family: var(--type-sans); font-size: var(--qs-label-size); font-weight: var(--type-regular); line-height: var(--qs-label-line);
+  display: inline-block; flex: none; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.qs-chip.urgent { background: var(--qs-urgent-ground); color: var(--qs-urgent-ink); }
+.qs-chip.decision, .qs-chip.confirm { background: var(--qs-decision-ground); color: var(--qs-decision-ink); }
+.qs-chip.fit { background: var(--qs-fit-ground); color: var(--qs-fit-ink); }
 .qs-row-actions { display: flex; flex: none; align-items: center; gap: 10px; }
 .qs-row-side { flex: none; display: flex; align-items: center; gap: var(--qs-space-3); }
 
@@ -249,7 +280,7 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
 .calm-activity .activity-what a { color: var(--qs-ink) !important; text-decoration: none; }
 .calm-activity .activity-what a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .calm-activity .activity-who { color: var(--qs-grey); }
-.calm-activity .activity-stage { display: inline-flex; align-items: center; gap: 7px; }
+.calm-activity .activity-stage { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .calm-activity .activity-empty { margin-top: var(--qs-space-3); }
 .calm-activity .calm-documents-note { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); margin: var(--qs-space-3) 0 0; color: var(--qs-grey); }
 .calm-activity .quiet-state { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); color: var(--qs-grey); }
@@ -260,6 +291,9 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
 .calm-patients .patients-row .qs-row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .calm-patients .patients-row .qs-row-meta { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .calm-patients .patients-row .qs-row-meta.mine { color: var(--qs-slate); }
+.calm-patients .patients-status { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--qs-space-2); }
+.calm-patients .patients-words { overflow: hidden; text-overflow: ellipsis; }
+.calm-patients .patients-list { margin-top: 0; }
 .calm-patients .calm-tag { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); margin: 0 6px 0 0; padding: 0 6px; }
 .calm-patients .calm-recent-viewed { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); margin: var(--qs-space-2) 0 0; color: var(--qs-grey); }
 .calm-patients .calm-new { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); margin: var(--qs-space-5) 0 0; }
@@ -271,4 +305,37 @@ li:hover > .qs-reveal, li:focus-within > .qs-reveal, .qs-reveal:focus-visible { 
   .calm-activity .activity-what { flex-basis: 100%; order: 3; }
   .calm-activity .activity-stage { margin-left: auto; }
   .calm-patients .patients-row .qs-row-meta { flex-basis: 100%; max-width: none; white-space: normal; }
+  .calm-patients .patients-status, .calm-patients .qs-chips { justify-content: flex-start; }
+}
+
+/* ------------------------------------------------------------------ Colleagues (the Network page) */
+.colleagues-quiet .colleagues-sub .calm-help { margin-left: 4px; vertical-align: middle; }
+.colleagues-quiet .colleagues-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--qs-space-3) var(--qs-space-5); margin-top: var(--qs-space-5); }
+.colleagues-quiet .colleagues-search { flex: 1 1 280px; margin-top: 0; }
+.colleagues-add-row .qs-search { margin-top: 0; }
+.colleagues-quiet .colleagues-sort { flex: none; margin-top: 0; }
+.colleagues-quiet .colleagues-list { margin-top: var(--qs-space-5); }
+.colleagues-quiet .qs-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--qs-space-4); }
+.colleagues-quiet .colleagues-add-link { font-family: var(--type-sans); font-size: var(--qs-small-size); line-height: var(--qs-small-line); }
+.colleagues-quiet .colleagues-state { margin: var(--qs-space-3) 0 0; color: var(--qs-grey); }
+.colleagues-quiet .qs-list-panel > li.colleagues-group { padding: var(--qs-space-4) 16px 0; }
+.colleagues-quiet .qs-list-panel > li.colleagues-group:first-child { padding-top: var(--qs-space-4); }
+/* The row right before a specialty Label needs no hairline: the space and the Label separate them. */
+.colleagues-quiet .qs-list-panel > li:has(+ li.colleagues-group) > .qs-row::after { display: none; }
+.colleagues-quiet .colleagues-group .qs-label { margin: 0; }
+.colleagues-quiet .colleagues-name .colleagues-marker { color: var(--qs-quiet); }
+.colleagues-quiet .colleagues-detail-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.colleagues-quiet .colleagues-detail { padding: 0 16px var(--qs-space-4); }
+.colleagues-quiet .colleagues-detail p { margin: 0 0 4px; }
+.colleagues-quiet .colleagues-detail-actions { display: flex; align-items: center; gap: var(--qs-space-4); margin-top: var(--qs-space-2) !important; }
+.colleagues-quiet .colleagues-colleague:has(.colleagues-detail) .colleagues-row::after { display: none; }
+.colleagues-quiet .colleagues-colleague:has(.colleagues-detail) { border-bottom: 1px solid var(--qs-hairline); }
+.colleagues-quiet .colleagues-foot { margin: var(--qs-space-5) 0 0; color: var(--qs-grey); }
+.colleagues-add-row { display: flex; align-items: center; gap: var(--qs-space-3); margin-top: var(--qs-space-4); }
+.colleagues-add-row .colleagues-npi { flex: 1 1 auto; }
+.colleagues-add .qs-search input, .colleagues-add .qs-search input:focus { border: 0; outline: none; box-shadow: none; background: transparent; padding: 0; min-height: 0; margin: 0; }
+.colleagues-add .qs-small { margin: var(--qs-space-2) 0 0; }
+.colleagues-add .colleagues-add-note { color: var(--qs-grey); }
+@media (max-width: 720px) {
+  .colleagues-quiet .colleagues-sort { flex-basis: 100%; }
 }

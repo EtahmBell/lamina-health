@@ -45,7 +45,7 @@ const detail = (extra = {}) => ({
 test('header: the name, then one line -- age · born · referred by', () => {
   assert.equal(headerLine(detail(), '2026-12-08'), '74 · Female · Born Sep 9, 1952 · referred by Dr. Casey Placeholder')
   const page = quiet('ReferralPage.tsx')
-  assert.match(page, /<h1 className="calm-h1">\{referral\.patient\.name\}<\/h1>\s*<p className="ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
+  assert.match(page, /<h1 className="calm-h1">\{patientName\(referral\.patient\.name\)\}<\/h1>\s*<p className="ref-identity">\{headerLine\(detail, practiceToday\(\)\)\}<\/p>/)
   assert.match(quiet('referral.css'), /\.ref-identity \{ color: var\(--type-secondary\);/, 'Reading, secondary colour')
 })
 

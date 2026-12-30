@@ -51,6 +51,28 @@ export function arrangeColleagues(view: NetworkView | null, query: string, sort:
 }
 export { referralCount }
 
+/** Colleagues: a row's name, with its demo marker ("(Fictional)") split off to show in Small grey, and
+ * "M.D." shortened to "MD" (display only; stored names are never rewritten). */
+export function colleagueName(name: string): { name: string; marker: string } {
+  const match = name.trim().match(/^(.*?)\s*(\((?:Fictional|Synthetic)\))$/)
+  const base = (match ? match[1] : name.trim()).replace(/\bM\.D\.(?=$|[\s,)])/g, 'MD').replace(/\bD\.O\.(?=$|[\s,)])/g, 'DO')
+  return { name: base, marker: match ? match[2] : '' }
+}
+
+/** Colleagues: show ten, then "Show next 10" (counted across the specialty groups, in order). */
+export const COLLEAGUES_PAGE = 10
+export function pageColleagues<T extends { colleagues: unknown[] }>(groups: T[], shown: number): { groups: T[]; more: number } {
+  let left = shown
+  const out: T[] = []
+  for (const group of groups) {
+    if (left <= 0) break
+    out.push({ ...group, colleagues: group.colleagues.slice(0, left) })
+    left -= group.colleagues.length
+  }
+  const total = groups.reduce((sum, group) => sum + group.colleagues.length, 0)
+  return { groups: out, more: Math.max(0, Math.min(COLLEAGUES_PAGE, total - shown)) }
+}
+
 /* ---------------------------------------------------------------- sentence case (display only)
  * Rules are shown in sentence case: each sentence's first letter capitalised. A word written with a capital
  * after its first letter (eConsult, mRNA) or a lowercase unit (cm, mg, mL) keeps its spelling. Stored rule

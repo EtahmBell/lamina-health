@@ -17,6 +17,7 @@ import { PageError, PageLoading } from './pilotUi.tsx'
 import { AskScopeFor } from './quiet/AskLamina.tsx'
 import { birthDateLabel, shortDateTimeLabel, whenLabel } from './quiet/dates.ts'
 import { ageOn, practiceToday } from './quiet/referralView.ts'
+import { patientName } from './quiet/names.ts'
 
 type Navigate = (path: string) => void
 type View = 'open' | 'routed' | 'dismissed'
@@ -358,7 +359,7 @@ export function PatientPage({ id, navigate, status }: { id: string; navigate: Na
   return <main className="ref-page pilot-patient-page">
     <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
     <header className="ref-head calm-in">
-      <h1 className="calm-h1">{patient.name}</h1>
+      <h1 className="calm-h1">{patientName(patient.name)}</h1>
       <p className="ref-identity">{identity || 'No date of birth recorded'}</p>
       <p className="ref-referred">Patient record in Lamina{[patient.mrn && ` · MRN ${patient.mrn}`, patient.phone_last4 && ` · phone ending ${patient.phone_last4}`].filter(Boolean).join('')} · the referrals Lamina holds for this patient, not a chart</p>
     </header>
