@@ -8,7 +8,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { realSignInConfigured } from './authClient.ts'
 import { DemoDoorContext, DemoShellContext, type DemoDoor, type DemoShell } from './demoContext.ts'
-import { DEMO_START_FAILED, DemoStartError, enterDemo, leaveDemo, setDemoView, startDemo, useDemoSession } from './demoSession.ts'
+import { DEMO_START_FAILED, DemoStartError, demoConfirmVisit, enterDemo, leaveDemo, scheduleDemoConfirm, setDemoView, startDemo, useDemoSession } from './demoSession.ts'
 import { PilotApp } from './Pilot.tsx'
 import { QuietMark } from './quiet/QuietShell.tsx'
 
@@ -45,7 +45,10 @@ export function useDemoDoorState(navigate: Navigate) {
 export function DemoPilotApp({ path, params, navigate }: { path: string; params: URLSearchParams; navigate: Navigate }) {
   const demo = useDemoSession()
   const { door, state, dismiss } = useDemoDoorState(navigate)
-  const shell = useMemo<DemoShell>(() => ({ view: demo.view, staffLabel: demo.staffLabel, setView: setDemoView, leave: leaveDemo }), [demo.view, demo.staffLabel])
+  const shell = useMemo<DemoShell>(() => ({ view: demo.view, staffLabel: demo.staffLabel, setView: setDemoView, leave: leaveDemo,
+    afterVisitRequest: (referralId, onDone) => scheduleDemoConfirm(referralId, onDone),
+    // DEV ONLY: a production build compiles this to undefined (import.meta.env.DEV is false), so no button shows.
+    confirmVisitNow: import.meta.env.DEV ? demoConfirmVisit : undefined }), [demo.view, demo.staffLabel])
   const clean = path.replace(/\/+$/, '') || '/'
   if (clean === '/classic') return <ClassicRedirect navigate={navigate} />
   if (clean === DEMO_PATH) return <DemoDirect door={door} state={state} navigate={navigate} />

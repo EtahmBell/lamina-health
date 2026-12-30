@@ -615,7 +615,26 @@ def rule_refines() -> None:
     print("step rule-refines: done")
 
 
+def visit_request() -> None:
+    """Screens only (referral follow-ups): an accepted referral whose visit the physician asked staff to book
+    ("within 2 weeks"), so staff's Home lists "Schedule ...". Synthetic; idempotent; the id is added to seed.json."""
+    guard()
+    state = json.loads(STATE.read_text(encoding="utf-8"))
+    if state["referrals"].get("visit"):
+        print("step visit-request: already done")
+        return
+    s = Seeder(_accounts())
+    rid = s.referral("staff", "Vance Visit-E2E", "Diabetes management", "Type 2 diabetes not at goal.", DIABETES_ITEMS)
+    s.call("POST", f"/api/me/practice/referrals/{rid}/disposition", "physician", {"decision": "accept"})
+    s.call("POST", f"/api/me/practice/referrals/{rid}/visit", "physician",
+           {"when": "window", "window": "within_2_weeks", "visit_type": "in_person", "note": "Mornings suit him (E2E)."})
+    state["referrals"]["visit"] = rid
+    STATE.write_text(json.dumps(state, indent=1), encoding="utf-8")
+    print("step visit-request: done")
+
+
 SEEDER_STEPS = {
+    "visit-request": lambda: visit_request(),
     "rule-refines": lambda: rule_refines(),
     "intake-scenarios": lambda: intake_scenarios(),
     "intake-inbox": lambda: intake_inbox(),

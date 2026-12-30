@@ -154,10 +154,14 @@ test('On this page: a sticky list on the left marks the section being read as th
   expect(Math.round(card!.width)).toBe(240)
   expect(Math.round(sections!.x - (list!.x + list!.width))).toBe(40)
   expect(Math.round(card!.x - (sections!.x + sections!.width))).toBe(40)
-  // Both start level with the reason sentence.
+  // The decision starts level with the reason; the left column (referral follow-ups) is one sticky block from the
+  // title's height: "← Patients", the name's place, then "On this page", at one x.
   const reason = await physician.locator('.ref-reason').boundingBox()
-  expect(Math.abs(list!.y - reason!.y)).toBeLessThanOrEqual(8)
   expect(Math.abs(card!.y - reason!.y)).toBeLessThanOrEqual(8)
+  const [back, title] = await Promise.all([physician.locator('.ref-rail-back').boundingBox(), physician.locator('h1.page-frame-title').boundingBox()])
+  expect(Math.abs(back!.y - title!.y)).toBeLessThanOrEqual(12)
+  expect(list!.y).toBeGreaterThan(back!.y)
+  expect(Math.abs(back!.x - list!.x)).toBeLessThanOrEqual(1)
   // Scrolling moves the dot; the list stays in view.
   // (A section near the end can't reach the top: at the bottom of the page the last section is marked.)
   await physician.locator('#ref-clinical').evaluate((node) => node.scrollIntoView({ block: 'start' }))
@@ -237,9 +241,10 @@ test('Activity: ten rows at a time, then “Show next 10”; the four numbers sh
   await expect(physician.getByRole('tooltip')).toContainText('Bookings and orders live in your own systems.')
   await physician.keyboard.press('Escape')
   // The four numbers: labels under them, the numbers top-aligned on one line (a two-line label never moves its number).
-  const tops = await physician.locator('.activity-numbers dd').evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)))
-  expect(tops).toHaveLength(4)
-  expect(new Set(tops).size, `number tops ${tops.join(', ')}`).toBe(1)
+  // (Measured once the page's fade-in has settled: mid-animation the first number can sit a pixel off.)
+  const numberTops = () => physician.locator('.activity-numbers dd').evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)))
+  await expect.poll(async () => new Set(await numberTops()).size, { timeout: 5_000 }).toBe(1)
+  expect(await numberTops()).toHaveLength(4)
   for (const label of await physician.locator('.activity-numbers dt').allInnerTexts()) expect(label).toMatch(/^(triaged|requests? sent|repl(y|ies)|to scheduling)$/)
   const earlier = physician.locator('section[aria-labelledby="activity-earlier"]')
   if (await earlier.count() === 0) return // a fresh run can have nothing before today

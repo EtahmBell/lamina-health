@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   getReferral, markReferralSeen, uploadReferralDocument, type PilotStatus, type ReferralDetail, type TriageChange,
@@ -18,9 +18,12 @@ import { HelpTip } from './parts.tsx'
 import { errorText, InformationRequestPanel, RequirementRow } from './referralParts.tsx'
 import {
   checklistCount, checklistLine, checklistRows, currentSection, documentLine, firstName, headerLine, HISTORY_VISIBLE, historyRows, practiceToday,
-  receivedChip, REFERRAL_SECTIONS, referrerNote, requestRows, statusPill, summaryRows, urgencyChip, type PacketFact, type Reader, type SummaryRow,
+  receivedChip, receivedTip, REFERRAL_SECTIONS, referrerNote, requestRows, statusPill, summaryRows, urgencyChip, type PacketFact, type Reader, type SummaryRow,
 } from './referralView.ts'
 import { usePhone, useSlot } from './slots.ts'
+import { agentLine, visitChip, type VisitChip } from './visit.ts'
+import { DemoShellContext } from '../demoContext.ts'
+import { notifyPilotDataChanged } from '../pilotSync.ts'
 import { patientName } from './names.ts'
 
 type Navigate = (path: string) => void
@@ -87,6 +90,30 @@ function OnThisPage() {
     {REFERRAL_SECTIONS.map((section) => <a key={section.id} href={`#${section.id}`} aria-current={current === section.id ? 'true' : undefined}
       className={current === section.id ? 'on' : ''} onClick={(event) => { event.preventDefault(); held.current = Date.now() + HOLD_MS; setCurrent(section.id); jumpTo(section.id) }}>{section.label}</a>)}
   </nav>
+}
+
+/**
+ * The left column from 1180 px of page: ONE sticky block (top 24 px) -- "← Patients", the patient's name
+ * (only once the title has scrolled out of view: it fades in over about 200 ms, instantly with reduced
+ * motion; Row title style; not a link, no tab stop), then "On this page", all at the same x. Under 1180 px
+ * it isn't shown: the back link sits in the margin (or above the title) as before.
+ */
+function Rail({ name, back, titleRef }: { name: string; back: ReactNode; titleRef: React.RefObject<HTMLHeadingElement | null> }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const title = titleRef.current
+    if (!title || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver(([entry]) => setShown(!entry.isIntersecting), { root: title.closest('.calm-scroll'), threshold: 0 })
+    observer.observe(title)
+    return () => observer.disconnect()
+  }, [titleRef])
+  return <div className="ref-rail">
+    <div className="ref-rail-block">
+      {back}
+      <p className={`ref-rail-name ${shown ? 'shown' : ''}`} aria-hidden="true" data-shown={shown ? 'true' : 'false'}>{name}</p>
+      <OnThisPage />
+    </div>
+  </div>
 }
 
 /**
@@ -166,7 +193,9 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
     if (want === 'reply' || want === 'request' || want === 'attach') { opened.current = true; openOnPage(want === 'reply' ? 'open_reply' : want === 'attach' ? 'attach' : 'open_request') }
   }, [detail]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const back = <a className="ref-back" href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const backLink = (className: string) => <a className={className} href={pilotPaths.patients} onClick={(event) => { event.preventDefault(); navigate(pilotPaths.patients) }}>← Patients</a>
+  const back = backLink('ref-back')
   const frame = (body: ReactNode, title: ReactNode = '') => <div className="ref-quiet">
     <div className="calm-page page-frame ref-frame">
       <main className="page-frame-main ref-main" aria-label="Referral">{back}{title && <div className="page-frame-head"><h1 className="page-frame-title">{title}</h1></div>}{body}</main>
@@ -202,8 +231,9 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
     <div className="calm-page page-frame ref-frame">
       <main className="page-frame-main ref-main" aria-label={`Referral for ${patientName(referral.patient.name)}`}>
         {back}
+        <Rail name={patientName(referral.patient.name)} back={backLink('ref-back ref-rail-back')} titleRef={titleRef} />
         <header className="ref-head">
-          <div className="page-frame-head"><h1 className="page-frame-title">{patientName(referral.patient.name)}</h1></div>
+          <div className="page-frame-head"><h1 className="page-frame-title" ref={titleRef}>{patientName(referral.patient.name)}</h1></div>
           <p className="qs-small page-frame-sub ref-identity">{headerLine(detail, practiceToday())}</p>
           {pill && <p className="qs-pill ref-pill"><span className="qs-pill-dot" aria-hidden="true" />
             <span>{pill.text}{pill.note && <> · <NoteTip note={pill.note} /></>}</span></p>}
@@ -221,9 +251,8 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
           {/* First in reading order: the decision. In the right margin on wide screens; under the header below
               about 1180 px. It leaves the page while the chat is open (it is the panel's tray instead). */}
           {!inTray && <aside className="ref-next" aria-label="Next step" ref={nextRef}>{kit.card('page')}</aside>}
-          <OnThisPage />
           <div className="ref-sections">
-            <ReasonSection detail={detail} />
+            <ReasonSection detail={detail} reader={reader} onSchedule={() => kit.onAction('schedule')} onReload={() => void load()} />
             <ClinicalSection detail={detail} onOpen={setPacket} />
             <ChecklistSection detail={detail} reader={reader} navigate={navigate} onDetail={setDetail} />
             <RequestsSection detail={detail} reader={reader} openId={openRequest} onToggle={setOpenRequest} onChanged={() => void load()}
@@ -275,31 +304,57 @@ function TableRow({ label, className = '', children }: { label: ReactNode; class
   return <div className={`ref-table-row ${className}`.trim()}><dt className="qs-small">{label}</dt><dd className="qs-body">{children}</dd></div>
 }
 
-function FactChip({ label, tone, text, tip }: { label: string; tone: string; text: string; tip?: string }) {
+function FactChip({ label, tone, text, tip, dot = false }: { label: string; tone: string; text: string; tip?: string; dot?: boolean }) {
   const id = useId()
-  return <div className="ref-fact-pair">
+  return <div className={`ref-fact-pair ref-fact-${tone === 'type' ? 'type' : 'chip'}`}>
     <dt className="qs-small">{label}</dt>
-    <dd>{tip ? <span className="qs-tip-host"><span className={`ref-chip ${tone}`} tabIndex={0} aria-describedby={id}>{text}</span>
+    <dd>{tip ? <span className="qs-tip-host"><span className={`ref-chip ${tone}`} tabIndex={0} aria-describedby={id}>{dot && <span className="ref-chip-dot" aria-hidden="true" />}{text}</span>
       <span role="tooltip" id={id} className="qs-tip">{tip}</span></span>
-      : <span className={`ref-chip ${tone}`}>{text}</span>}</dd>
+      : <span className={`ref-chip ${tone}`} title={tone === 'type' ? text : undefined}>{text}</span>}</dd>
   </div>
 }
 
-function ReasonSection({ detail }: { detail: ReferralDetail }) {
+/** The Visit fact: "Not set" (plain grey), the physician's "Schedule" button, "Requested …" (hollow dot) or the booked time. */
+function VisitFact({ chip, onSchedule }: { chip: VisitChip; onSchedule: () => void }) {
+  if (chip.kind === 'schedule') {
+    return <div className="ref-fact-pair"><dt className="qs-small">Visit</dt>
+      <dd><button type="button" className="qs-button ref-chip-button" onClick={onSchedule}>Schedule</button></dd></div>
+  }
+  if (chip.kind === 'unset') return <PlainTip label="Visit" text={chip.text} tip={chip.tip} />
+  return <FactChip label="Visit" tone={chip.kind === 'requested' ? 'visit-requested' : 'visit-confirmed'} text={chip.text} tip={chip.tip}
+    dot={chip.kind === 'requested'} />
+}
+
+function PlainTip({ label, text, tip }: { label: string; text: string; tip: string }) {
+  const id = useId()
+  return <div className="ref-fact-pair"><dt className="qs-small">{label}</dt>
+    <dd><span className="qs-tip-host"><span className="qs-small ref-chip-plain" tabIndex={0} aria-describedby={id}>{text}</span>
+      <span role="tooltip" id={id} className="qs-tip">{tip}</span></span></dd></div>
+}
+
+function ReasonSection({ detail, reader, onSchedule, onReload }: { detail: ReferralDetail; reader: Reader; onSchedule: () => void; onReload: () => void }) {
   const { referral } = detail
   const note = referrerNote(detail)
   const urgency = urgencyChip(detail)
+  const tail = agentLine(detail, reader)
+  const visit = visitChip(detail, reader)
+  const demo = useContext(DemoShellContext)
   return <section className="ref-section ref-reason-section" id="ref-reason" aria-labelledby="ref-reason-h" tabIndex={-1}>
     <h2 id="ref-reason-h" className="sr-only">Reason for referral</h2>
     {/* The page's one Lead. */}
-    <p className="qs-lead ref-reason">{referral.reason}</p>
+    <p className="qs-lead ref-reason">{referral.reason}{tail && <> <span className="ref-agent-line">{tail}</span></>}</p>
     {note && <p className="qs-body ref-quote">Referrer’s note: {note}</p>}
     {referral.submitted_referral_type && referral.submitted_referral_type !== referral.referral_type && <p className="qs-small ref-sub">Submitted as “{referral.submitted_referral_type}” · {referral.referral_type} in your practice’s types</p>}
     <dl className="ref-facts">
       <FactChip label="Urgency" tone={urgency.tone} text={urgency.text} tip={urgency.tip} />
       <FactChip label="Type" tone="type" text={referral.referral_type} />
-      <FactChip label="Received" tone="received" text={receivedChip(detail)} />
+      <FactChip label="Received" tone="received" text={receivedChip(detail)} tip={receivedTip(detail) || undefined} />
+      {visit && <VisitFact chip={visit} onSchedule={onSchedule} />}
     </dl>
+    {/* DEV ONLY: a production build has no confirmVisitNow (import.meta.env.DEV), so this never shows there. */}
+    {import.meta.env.DEV && demo?.confirmVisitNow && detail.visit?.status === 'requested' && <p className="qs-small ref-dev">
+      <button type="button" className="qs-link plain" onClick={() => void demo.confirmVisitNow!(referral.id).then(() => { onReload(); notifyPilotDataChanged() })}>
+        Dev: confirm as {demo.staffLabel} now</button></p>}
   </section>
 }
 

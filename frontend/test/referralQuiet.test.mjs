@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { timeStamp } from '../src/quiet/dates.ts'
 import {
-  calendarDay, checklistCount, checklistLine, receivedChip, referrerNote, statusPill, summaryRows, urgencyChip,
+  calendarDay, checklistCount, checklistLine, receivedChip, receivedTip, referrerNote, statusPill, summaryRows, urgencyChip,
 } from '../src/quiet/referralView.ts'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replaceAll(String.fromCharCode(13), '')
@@ -56,7 +56,15 @@ test('Urgency chip: Urgent only from the physician’s rule or the referring off
 
 test('Received chip: the one time format and the page count', () => {
   assert.equal(receivedChip(base(), NOW), receivedChip(base(), NOW).replace(/\s+/g, ' '))
-  assert.match(receivedChip(base(), NOW), /^(Yesterday|Today|Dec \d+), \d{1,2}:\d{2} [AP]M · 4 pages$/)
+  // Day only on the chip; the exact time stays on hover and in History.
+  assert.match(receivedChip(base(), NOW), /^(Yesterday|Today|Dec \d+) · 4 pages$/)
+  assert.match(receivedTip(base(), NOW), /^Received (Yesterday|Today|Dec \d+), \d{1,2}:\d{2} [AP]M$/)
+  const at = (received_at) => ({ referral: { ...base().referral, received_at } })
+  assert.equal(receivedChip(at('2026-12-29T18:00:00Z'), NOW), 'Today · 4 pages')
+  assert.equal(receivedChip(at('2026-12-28T18:00:00Z'), NOW), 'Yesterday · 4 pages')
+  assert.equal(receivedChip(at('2026-12-27T04:48:00Z'), NOW), 'Dec 26 · 4 pages')
+  assert.equal(receivedChip(at('2025-12-28T18:00:00Z'), NOW), 'Dec 28, 2025 · 4 pages')
+  assert.equal(receivedTip(at('2026-12-27T04:48:00Z'), NOW), 'Received Dec 26, 8:48 PM')
 })
 
 test('status pill: only for a ready-mark or a flag, in that event’s words, and never once decided', () => {

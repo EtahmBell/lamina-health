@@ -93,7 +93,7 @@ Use Home's steps only: 4, 8, 12, 16, 28, 40 (`--qs-space-1` … `--qs-space-6`).
 - **Rule groups** start collapsed.
 - **One time format** (`quiet/dates.ts: timeStamp`), in the practice's time zone: "Today, 5:56 AM", "Yesterday, 4:01 AM",
   "Dec 18, 4:01 PM" (earlier this year), "Dec 18, 2025" (another year). Used for every absolute time: the referral page
-  (History, Requests, the Received chip, the status pill), Activity's earlier rows (today's rows keep the clock under
+  (History, Requests, the Received chip's hover, the status pill; the chip itself shows the day only), Activity's earlier rows (today's rows keep the clock under
   TODAY), the patient detail and its merge history. Home, Needs you and Patients show only durations ("waiting 2 days"),
   never an absolute time.
 - **Two-column table** (`.ref-table` > `.ref-table-row`, `dt` + `dd`): the label 130px wide (Small grey, no wrap), a 14px
@@ -110,12 +110,32 @@ Use Home's steps only: 4, 8, 12, 16, 28, 40 (`--qs-space-1` … `--qs-space-6`).
 ## Pages
 
 - **The referral page** (`quiet/ReferralPage.tsx`, board 46 in `design_references/lamina_referral_quiet_mockup`):
-  - the 600px page-frame column at Home's x, the title at Home's y; "← Patients" in the left margin at title height;
+  - the 600px page-frame column at Home's x, the title at Home's y;
+  - from 1180px of page, the left column is ONE sticky block (top 24px): "← Patients" at the top, then the patient's
+    name, then "On this page", all at one x. The name shows only once the title has scrolled out of view: it fades in
+    over about 200ms in the Row title style (instantly with reduced motion), is not a link and has no tab stop, and
+    fades out when the title returns (IntersectionObserver on the title). Under 1180px nothing extra: "← Patients"
+    sits in the left margin at title height (above the title on phones);
   - header: the name (`patientName`), one Small line ("52 · Male · Born Mar 18, 1974 · from Dr. …"), and a status pill
     only when there is a ready-mark or a flag, in that event's words ("Marked ready by Front desk · Today, 5:56 AM ·
     see note"; the note on hover or focus);
-  - the reason is the page's one Lead; the referrer's note shows only when it says something the reason doesn't; then
-    the facts row of chips;
+  - the reason is the page's one Lead, followed in the same paragraph by the agent's line in grey (`#737A85`,
+    `quiet/visit.ts: agentLine`): one template per case, built only from recorded state and events ("I checked it
+    against your diabetes rules: everything's in, and Front desk marked it ready."; staff read "Dr. X's agent" for
+    "I"). It never says sent, received or confirmed without that event, and when no template fits there is no line;
+  - the referrer's note shows only when it says something the reason doesn't; then the facts row (each label over its
+    chip): Urgency, Type, Received and Visit, on ONE line from 1180px (16px apart; only the Type chip may shrink, with
+    an ellipsis and the full type on hover), wrapping under 1180px and on phones. Received is the day only ("Dec 28 ·
+    4 pages", "Today · 4 pages", "Yesterday · 4 pages"); the exact time is on hover and in History. A visit date
+    shows its year only when it isn't this year and is more than six months away. Visit is "Not set" in plain Small grey before a decision ("You
+    can schedule after you accept."), a small boxy "Schedule" button once accepted, "Requested Jan 4, 10:00 AM" in a
+    grey chip with a hollow dot (sent to Front desk, not confirmed yet), then the booked time in the slate chip
+    ("Confirmed by Front desk, Dec 30"); no Visit fact once declined or redirected;
+  - Schedule (a pop-up, `quiet/Schedule.tsx`): When — "Let Front desk pick" (the default: within 2 weeks, within a
+    month, or two dates) or "A specific time"; Visit type (In person / Telehealth, from the accepted visit type); an
+    optional one-line note; "Send to Front desk" and Cancel; one Small line: "Front desk books it in your EHR and
+    confirms here. Lamina doesn't book in your EHR." Accept's confirmation offers the same form as an optional step
+    ("Skip for now" leaves the Visit fact as "Schedule");
   - CLINICAL SUMMARY ("View packet"): at most 5 table rows, from facts already extracted (nothing inferred): what the
     rule asks for, current treatment, other notable findings, allergies always; a date in Small after a value; the rest
     behind "Show all labs (n more)". The "?" says it is context, not a chart. "As entered" (the clinical context
@@ -173,6 +193,9 @@ Use Home's steps only: 4, 8, 12, 16, 28, 40 (`--qs-space-1` … `--qs-space-6`).
   - the search field and the sort as tabs on one line ("By specialty · Most referrals · A–Z");
   - "YOUR COLLEAGUES · n" with "+ Add by NPI" on the right, which opens a small pop-up (the NPI field, Add, one Small line on NPPES);
   - one white panel of rows: by specialty it carries a Label per specialty ("CARDIOVASCULAR DISEASE · 1"), otherwise one list;
+  - dividers: by specialty, groups are separated by space (24px above each Label after the first), never lines; no
+    line under or above a Label, a hairline only between two doctors of the same group, none after a group's last row
+    or the panel's. Most referrals and A–Z: a hairline between each pair of rows, none after the last;
   - each row: the name (Row title) with "(Fictional)" in Small grey, "Oakland, CA · No Lamina page" in Small, "2 referrals" on the right. The row opens where the relationship comes from (and "Ask their agent" when their practice has a published Lamina page);
   - 10 rows, then "Show next 10"; one Small footnote: "Offices reach you through your public agent."
   - no decorative art and no initials avatars.

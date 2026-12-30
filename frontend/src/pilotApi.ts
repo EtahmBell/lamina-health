@@ -285,6 +285,25 @@ export type ReferralDetail = {
   checklist?: Array<{ key: string; label: string; state: string; word: 'Received' | 'Partly received' | 'Missing' | 'Not provided'; required: boolean }>
   /** Urgency from the two explicit sources only (a confirmed rule, the referring office), as on Home. */
   urgent?: boolean; urgent_source?: UrgentSource | null
+  /** Referral follow-ups: the latest scheduling hand-off (null until one is asked for). */
+  visit?: VisitRequest | null
+  /** Who books visits in this practice: its one staff member's name ("Front desk"), else "staff". */
+  scheduler?: string
+}
+/** A scheduling hand-off inside the practice: the physician asks staff to book the visit (Lamina books nothing).
+ * "requested" = sent to staff, NOT confirmed; "confirmed" = a member recorded the booked time; "returned" = sent back. */
+export type VisitRequest = {
+  id: string; referral_id: string; status: 'requested' | 'confirmed' | 'returned'; when: 'specific' | 'window'
+  requested_time: string | null; window: 'within_2_weeks' | 'within_month' | 'range' | null; window_start: string | null; window_end: string | null
+  visit_type: 'in_person' | 'telehealth'; note: string | null; requested_by: string; requested_by_name: string | null; requested_at: string
+  /** Who books it: the practice's one staff member by name ("Front desk"), else "staff". */
+  sent_to: string
+  confirmed_time: string | null; outcome_by_name: string | null; outcome_at: string | null; outcome_note: string | null
+}
+export type VisitRequestInput = {
+  when: 'specific' | 'window'; date?: string | null; time?: string | null
+  window?: 'within_2_weeks' | 'within_month' | 'range' | null; window_start?: string | null; window_end?: string | null
+  visit_type: 'in_person' | 'telehealth'; note?: string | null
 }
 export type ReferralSummary = {
   id: string; status: IntakeStatus; patient_name: string; referral_type: string
@@ -331,6 +350,10 @@ export const markOfficeNotified = (id: string) => apiRequest<ReferralDetail>(ref
 export const verifyReferralItem = (id: string, key: string) => apiRequest<ReferralDetail>(referralPath(id, `items/${encodeURIComponent(key)}/verify`), json({}))
 export const setReferralType = (id: string, referralType: string) => apiRequest<ReferralDetail>(referralPath(id, 'referral-type'), json({ referral_type: referralType }))
 export const recordReferralItem = (id: string, item: { key: string; value: string; observed_date?: string | null; document_id?: string | null; page?: number | null }) => apiRequest<ReferralDetail>(referralPath(id, 'items'), json(item))
+export const requestVisit = (id: string, body: VisitRequestInput) => apiRequest<ReferralDetail>(referralPath(id, 'visit'), json(body))
+export const confirmVisit = (id: string, date: string, time: string, note?: string) =>
+  apiRequest<ReferralDetail>(referralPath(id, 'visit/confirm'), json({ date, time, note: note || null }))
+export const returnVisit = (id: string, note: string) => apiRequest<ReferralDetail>(referralPath(id, 'visit/return'), json({ note }))
 export const decideReferral = (id: string, decision: 'accept' | 'redirect' | 'decline', reason: string, redirectTo: string) =>
   apiRequest<ReferralDetail>(referralPath(id, 'disposition'), json({ decision, reason: reason || null, redirect_to: redirectTo || null }))
 

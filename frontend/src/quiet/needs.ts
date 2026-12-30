@@ -74,6 +74,10 @@ export function rowText(item: HomeItem, voice: Voice): { name: string; reason: s
       const other = between(item.title, ' and ', ' are the same patient')
       return { name: patient ?? item.title, reason: `${other ? `May be the same patient as ${other}` : 'May be a duplicate record'} · nothing merged until confirmed` }
     }
+    // Scheduling hand-offs (inside the practice): staff's "Schedule Tonjit Askarov · Jan 4, 10:00 AM requested by Dr. Saruhashi";
+    // the physician's request sent back.
+    case 'schedule_visit': return { name: patient ? `Schedule ${patient}` : item.title, reason: item.detail ? item.detail.charAt(0).toUpperCase() + item.detail.slice(1) : 'Visit requested' }
+    case 'visit_returned': return { name: patient ?? item.title, reason: `Visit request sent back${item.detail ? ` · ${item.detail}` : ''}` }
     case 'learning_question': return { name: 'A question from your agent', reason: item.title }
     case 'capability_returned': case 'capability_notice':
       if (/ went back to shadow$/.test(item.title)) return { name: item.title.replace(/ went back to shadow$/, ': paused'), reason: 'Your agent stopped after “this was wrong” flags · review them to turn it back on' }

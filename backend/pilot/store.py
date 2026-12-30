@@ -717,6 +717,37 @@ BEFORE UPDATE OF id, practice_id, actor, item_key, item_kind, referral_id, defer
 BEGIN SELECT RAISE(ABORT, 'a Home deferral is fixed; only its restore may be recorded'); END;
 """
 
+# Referral follow-ups (migration 0010): scheduling hand-offs -- what was asked is fixed, the outcome recorded once.
+_SCHEMA_V13 = """
+CREATE TABLE IF NOT EXISTS pilot_visit_requests (
+  id TEXT PRIMARY KEY,
+  practice_id TEXT NOT NULL REFERENCES practices(id),
+  referral_id TEXT NOT NULL REFERENCES intake_referrals(id),
+  requested_by TEXT NOT NULL,
+  when_kind TEXT NOT NULL CHECK (when_kind IN ('specific', 'window')),
+  requested_time TEXT,
+  window_kind TEXT CHECK (window_kind IN ('within_2_weeks', 'within_month', 'range')),
+  window_start TEXT,
+  window_end TEXT,
+  visit_type TEXT NOT NULL CHECK (visit_type IN ('in_person', 'telehealth')),
+  note TEXT,
+  created_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'confirmed', 'returned')),
+  outcome_by TEXT,
+  outcome_at TEXT,
+  confirmed_time TEXT,
+  outcome_note TEXT
+);
+CREATE INDEX IF NOT EXISTS pilot_visit_requests_referral ON pilot_visit_requests(practice_id, referral_id);
+CREATE TRIGGER IF NOT EXISTS pilot_visit_requests_fixed
+BEFORE UPDATE OF id, practice_id, referral_id, requested_by, when_kind, requested_time, window_kind, window_start,
+                 window_end, visit_type, note, created_at ON pilot_visit_requests
+BEGIN SELECT RAISE(ABORT, 'a visit request is fixed; record its outcome instead'); END;
+CREATE TRIGGER IF NOT EXISTS pilot_visit_requests_outcome_once
+BEFORE UPDATE ON pilot_visit_requests WHEN OLD.status <> 'requested'
+BEGIN SELECT RAISE(ABORT, 'a visit request''s outcome is recorded once'); END;
+"""
+
 SENDER_LINK_PATTERN = re.compile(r"/r/[A-Za-z0-9_-]{20,200}")
 # The same link including any scheme/host prefix, for restoring templates.
 _FULL_SENDER_LINK = re.compile(r"(?:https?://[^\s/]+)?/r/[A-Za-z0-9_-]{20,200}")
@@ -821,6 +852,8 @@ class PilotStore:
             db.executescript(_SCHEMA_V11)
             # Home, boards 44-45 (migration 0009): Later.
             db.executescript(_SCHEMA_V12)
+            # Referral follow-ups (migration 0010): scheduling hand-offs.
+            db.executescript(_SCHEMA_V13)
 
     @staticmethod
     def _rebuild_invitations(db: sqlite3.Connection) -> None:

@@ -130,7 +130,7 @@ def queue_detail(referral_type: str, standing: dict, voice: Voice, *, flagged: b
 
 def referral_phase(*, status: str, standing: dict, voice: Voice, staff_paperwork: bool,
                    handoff: str | None = None, escalated: bool = False, has_conflict: bool = False,
-                   fit_question: bool = False) -> dict:
+                   fit_question: bool = False, visit: str | None = None) -> dict:
     """Where a referral is and WHOSE MOVE it is, as ONE label every surface uses for the same
     viewer (Home, Patients, Activity). Exactly one phase per referral; the first that applies wins:
 
@@ -153,6 +153,11 @@ def referral_phase(*, status: str, standing: dict, voice: Voice, staff_paperwork
                 "needs_you": mine}
 
     if status == "accepted":
+        # Referral follow-ups: the latest scheduling hand-off's TRUE stage (requested is not confirmed).
+        if visit == "requested":
+            return {"key": "accepted", "owner": "none", "label": "Accepted · visit requested, not confirmed", "needs_you": False}
+        if visit == "confirmed":
+            return {"key": "accepted", "owner": "none", "label": "Accepted · visit booked", "needs_you": False}
         return {"key": "accepted", "owner": "none", "label": "Accepted · book in your scheduler", "needs_you": False}
     if status == "redirected":
         return {"key": "redirected", "owner": "none", "label": "Redirected", "needs_you": False}

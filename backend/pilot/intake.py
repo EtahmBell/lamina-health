@@ -227,6 +227,16 @@ class IntakeService:
         row = self.store.recommendation_row(practice_id, recommendation_id)
         return TriageRecommendation.model_validate_json(row["recommendation_json"]) if row else None
 
+    def _visit_statuses(self, practice_id: str, referral_id: str | None = None) -> dict[str, str]:
+        """Each referral's latest scheduling hand-off status (migration 0010), read once for a list."""
+        latest: dict[str, str] = {}
+        for row in self.store.fetch_all(
+                "SELECT referral_id, status FROM pilot_visit_requests WHERE practice_id = ?"
+                + (" AND referral_id = ?" if referral_id else "") + " ORDER BY created_at, rowid",
+                (practice_id, referral_id) if referral_id else (practice_id,)):
+            latest[row["referral_id"]] = row["status"]
+        return latest
+
     def detail(self, context: PracticeContext, referral_id: str) -> dict:
         referral = self.get(context, referral_id)
         recommendation = self.recommendation(context.practice_id, referral.current_recommendation_id)
@@ -307,7 +317,8 @@ class IntakeService:
             staff_paperwork=result["has_staff"],
             handoff=(referral.handoff or {}).get("kind"), escalated=bool(referral.escalated_at),
             has_conflict=any(not voice.physician or c.get("corrected_by_you") or c.get("can_resolve") for c in result.get("correction_conflicts") or []),
-            fit_question=(result["effective_triage"] or {}).get("fit") in {"unknown", "possible", "outside_scope"})
+            fit_question=(result["effective_triage"] or {}).get("fit") in {"unknown", "possible", "outside_scope"},
+            visit=self._visit_statuses(context.practice_id, referral.id).get(referral.id))
         self._summarize_history(result, requests)
         result["office_notification"] = self._office_notification(context, referral, result, directory, voice)
         # Urgency on the referral page: the same two explicit sources as Home and Patients
@@ -645,6 +656,7 @@ class IntakeService:
         # UX rehaul: one status vocabulary (whose move it is), the reader's own last view, and the
         # patient's age when a date of birth was recorded -- read-only, nothing stored.
         staff_paperwork = any(member["role"] == "staff" for member in self.store.members(context.practice_id))
+        visits = self._visit_statuses(context.practice_id)
         viewed = {row["referral_id"]: row["seen_at"] for row in self.store.fetch_all(
             "SELECT referral_id, seen_at FROM referral_views WHERE practice_id = ? AND user_id = ?",
             (context.practice_id, context.user_id))}
@@ -715,7 +727,8 @@ class IntakeService:
                                         # (staff see any conflict as the physician's to resolve).
                                         has_conflict=any(not voice.physician or c["corrected_by"] == context.actor
                                                          or c["rule_layer"] == "practice" for c in conflicts),
-                                        fit_question=effective.get("fit") in {"unknown", "possible", "outside_scope"}),
+                                        fit_question=effective.get("fit") in {"unknown", "possible", "outside_scope"},
+                                        visit=visits.get(referral.id)),
                 "office_notified": referral.id in notified,
                 # A suggestion to confirm on the patient record (never merged automatically) -- shown on
                 # open referrals only, and to a physician with staff only where the row is their move.

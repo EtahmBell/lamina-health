@@ -230,7 +230,7 @@ test('layout (board 46): the decision column on the right, 240 px and sticky; ch
   assert.match(page, /phone && !panelOpen && !nextInView && chipSlot/)
   assert.match(read('../src/quiet/AskLamina.tsx'), /<div className="calm-askbar-lead" ref=\{slotRef\('askbar-lead'\)\} \/>/)
   assert.match(read('../src/quiet/ConversationPanel.tsx'), /<div className="calm-panel-tray" ref=\{slotRef\('panel-tray'\)\} \/>\s*<div className="calm-panel-foot">/)
-  assert.match(page, /<aside className="ref-next"[\s\S]*<OnThisPage \/>\s*<div className="ref-sections">/, 'the decision first in reading order (under the header when narrow)')
+  assert.match(page, /<aside className="ref-next"[\s\S]*?<\/aside>\}\s*<div className="ref-sections">/, 'the decision first in reading order (under the header when narrow)')
   for (const id of ['ref-reason', 'ref-clinical', 'ref-checklist', 'ref-requests', 'ref-documents', 'ref-contacts', 'ref-history']) assert.ok(view.includes(`'${id}'`), id)
 })
 

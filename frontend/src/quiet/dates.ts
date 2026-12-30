@@ -2,6 +2,8 @@
  * "yesterday" mean the practice's day. The shell sets the zone from the practice settings. */
 let practiceZone: string | undefined
 export function setPracticeTimeZone(zone: string | null | undefined) { practiceZone = zone || undefined }
+/** The practice's zone (undefined: the browser's), for formatters outside this file. */
+export function practiceTimeZone(): string | undefined { return practiceZone }
 
 /** YYYY-MM-DD of a moment in the zone (a calendar day, comparable as a string). */
 export function dayIn(date: Date, zone: string | undefined = practiceZone): string {

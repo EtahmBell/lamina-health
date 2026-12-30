@@ -51,6 +51,13 @@ from .rules import PracticeRules, RuleConflictError, RuleNotFoundError
 from .statements import StatementService
 from .store import PilotStore, pilot_store_for
 from .teaching import TeachingService, is_practice_admin, require_can_edit
+from .visits import (
+    VisitConfirmInput,
+    VisitRequestInput,
+    VisitReturnInput,
+    VisitService,
+    staff_words,
+)
 
 router = APIRouter(prefix="/api/me/practice", tags=["pilot-practice"])
 internal_router = APIRouter(prefix="/api/internal/pilot-metrics", tags=["pilot-admin"])
@@ -80,6 +87,7 @@ class PilotServices:
     network: NetworkService | None = None
     activity: ActivityService | None = None
     statements: StatementService | None = None
+    visits: VisitService | None = None
 
     @classmethod
     def build(
@@ -123,9 +131,14 @@ class PilotServices:
         # suggestion Patients and the patient record show (a suggestion; never merged automatically).
         intake.detail_extensions.append(lambda context, referral_id: {
             "possible_duplicate": _referral_duplicate(store, patients, context.practice_id, referral_id)})
+        # Referral follow-ups: scheduling hand-offs (the visit request rides on the referral's detail and Home).
+        visits = VisitService(store, intake)
+        intake.detail_extensions.append(lambda context, referral_id: {
+            "visit": visits.view(context, referral_id), "scheduler": staff_words(store, context.practice_id)})
+        home.visits = visits
         return cls(store, PracticeService(store), rules, intake, missing, sender, teaching, learning,
                    publication, home, assistant, representation, activation, AccountService(store),
-                   inbox, patients, NetworkService(store), ActivityService(store), StatementService(store, rules))
+                   inbox, patients, NetworkService(store), ActivityService(store), StatementService(store, rules), visits)
 
 
 def _referral_duplicate(store: PilotStore, patients: PatientService, practice_id: str, referral_id: str) -> dict | None:
@@ -667,6 +680,27 @@ def set_referral_type(
 ) -> dict:
     """Confirm which of the practice's referral types this is; the submitted wording is kept."""
     return _run(lambda: services.intake.set_referral_type(context, referral_id, update.referral_type))
+
+
+@router.post("/referrals/{referral_id}/visit")
+def request_visit(referral_id: str, update: VisitRequestInput, context: Practice, services: Services) -> dict:
+    """The physician asks staff to schedule an accepted referral's visit (a hand-off inside the practice)."""
+    _run(lambda: services.visits.request(context, referral_id, update))
+    return _run(lambda: services.intake.detail(context, referral_id))
+
+
+@router.post("/referrals/{referral_id}/visit/confirm")
+def confirm_visit(referral_id: str, update: VisitConfirmInput, context: Practice, services: Services) -> dict:
+    """Staff (or the physician) record the visit as booked in the practice's EHR, with the final time."""
+    _run(lambda: services.visits.confirm(context, referral_id, update))
+    return _run(lambda: services.intake.detail(context, referral_id))
+
+
+@router.post("/referrals/{referral_id}/visit/return")
+def return_visit(referral_id: str, update: VisitReturnInput, context: Practice, services: Services) -> dict:
+    """Staff send a visit request back to the physician with a note (it can't be booked as asked)."""
+    _run(lambda: services.visits.send_back(context, referral_id, update))
+    return _run(lambda: services.intake.detail(context, referral_id))
 
 
 @router.post("/referrals/{referral_id}/disposition")

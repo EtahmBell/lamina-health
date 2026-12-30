@@ -58,6 +58,11 @@ ACTIVITY_EVENTS: dict[str, tuple[str | None, str]] = {
     "referral_redirected": (None, "Redirected"),
     "referral_declined": (None, "Declined"),
     "referring_office_notified": (None, "Marked the referring office as told"),
+    # Scheduling hand-offs, inside the practice (Lamina books nothing): a request is "sent to staff, not
+    # confirmed" until a practice member records the booked time.
+    "visit_requested": (None, "Visit requested · sent to staff"),
+    "visit_confirmed": (None, "Visit confirmed"),
+    "visit_returned": (None, "Visit request sent back"),
 }
 STAGES = ("Proposed", "Prepared", "Approved", "Sent", "Received", "Read", "Confirmed")
 
@@ -156,6 +161,8 @@ class ActivityService:
         directory = ActorDirectory(self.store, context.practice_id)
         names = {row["id"]: (json.loads(row["patient_json"] or "{}").get("name") or "a patient")
                  for row in self.store.referral_rows(context.practice_id)}
+        from .visits import staff_words
+        staff = staff_words(self.store, context.practice_id)
         entries: list[dict] = []
         for event in reversed(self.store.events(practice_id=context.practice_id)):
             known = ACTIVITY_EVENTS.get(event["event_type"])
@@ -181,6 +188,8 @@ class ActivityService:
             if last and (last["event_type"], last["referral_id"], last["actor"], last["at"][:16]) == (
                     event["event_type"], event.get("referral_id"), actor, event["created_at"][:16]):
                 continue  # the same thing recorded twice in the same minute is shown once
+            if event["event_type"] == "visit_requested":
+                what = f"Visit requested · sent to {staff}"
             entries.append({
                 "id": event["id"], "at": event["created_at"], "day": day, "event_type": event["event_type"],
                 "what": f"{what} · {patient}" if patient else what, "stage": stage, "actor": actor,

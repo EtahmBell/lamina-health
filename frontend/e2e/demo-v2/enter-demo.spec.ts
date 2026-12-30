@@ -24,6 +24,8 @@ test('enter the demo: Tonjit leads Home, Lucy accepts, Activity shows it; the ne
   await expect(lucy.getByRole('heading', { level: 1 })).toContainText('Tonjit Askarov')
   await nextStep(lucy).getByRole('button', { name: 'Accept', exact: true }).click()
   await lucy.getByRole('button', { name: 'Confirm accept' }).click()
+  // Accept's optional next step (referral follow-ups): schedule now, or skip it.
+  await lucy.getByRole('dialog', { name: /Schedule Tonjit now\?/ }).getByRole('button', { name: 'Skip for now' }).click()
   await expect(nextStep(lucy)).toContainText('Accepted by')
   await lucy.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: 'Activity' }).click()
   await expect(lucy).toHaveURL(/\/me\/activity$/)
