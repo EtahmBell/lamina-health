@@ -5,6 +5,7 @@ import { CloseIcon } from './Dialog.tsx'
 import { PAGE_LABELS, subscribeAskDraft, type AskSubject, type PanelState } from './askState.ts'
 import { FollowUp, Turns, useThread } from './conversation.tsx'
 import { slotRef } from './slots.ts'
+import { patientName } from './names.ts'
 
 type Navigate = (path: string) => void
 
@@ -83,11 +84,11 @@ export function ConversationPanel({ state, onClose, onTaken, navigate, physician
           {recent && recent.length > 0 && <section className="calm-recent" aria-labelledby="calm-recent-title">
             <h3 id="calm-recent-title" className="calm-label">Recent questions</h3>
             <ul>{recent.map((item) => <li key={item.key}><button type="button" className="calm-recent-item" onClick={() => {
-              if (item.referral_id && item.patient_name) thread.setSubject({ referralId: item.referral_id, patientName: item.patient_name, referralType: item.referral_type ?? '' })
+              if (item.referral_id && item.patient_name) thread.setSubject({ referralId: item.referral_id, patientName: patientName(item.patient_name), referralType: item.referral_type ?? '' })
               setText(item.question); input.current?.focus()
             }}>
               <span className="calm-recent-q">“{item.question}”</span>
-              <span className="calm-recent-meta">{item.patient_name ? `${item.patient_name} · ${item.referral_type ?? ''}` : `Asked on ${PAGE_LABELS[item.page ?? 'home']}`}</span>
+              <span className="calm-recent-meta">{item.patient_name ? `${patientName(item.patient_name)} · ${item.referral_type ?? ''}` : `Asked on ${PAGE_LABELS[item.page ?? 'home']}`}</span>
             </button></li>)}</ul>
           </section>}
         </div>}

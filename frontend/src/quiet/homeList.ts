@@ -1,5 +1,6 @@
 import type { HomeItem, HomeProjection } from '../pilotApi.ts'
 import { dayIn } from './dates.ts'
+import { urgentFrom } from './chips.ts'
 import { countWord, groupOf, itemKey, joinPhrases, rowText, type GroupId, type Voice } from './needs.ts'
 
 /**
@@ -29,7 +30,7 @@ export function categoryOf(item: HomeItem, voice: Voice): Category {
   return item.kind === 'proposed_learning' ? 'rules' : groupOf(item, voice)
 }
 
-export const isUrgent = (item: HomeItem): boolean => item.urgent === true && Boolean(item.urgent_source?.text)
+export const isUrgent = (item: HomeItem): boolean => urgentFrom(item.urgent, item.urgent_source)
 
 /** How long it has waited, in ms (from when the referral or item arrived); unknown counts as just now. */
 export function waitedMs(item: HomeItem, now: number): number {

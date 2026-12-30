@@ -21,6 +21,7 @@ import {
   receivedDetail, REFERRAL_SECTIONS, referrerQuestion, requestRows, urgencyText, type PacketFact, type Reader,
 } from './referralView.ts'
 import { usePhone, useSlot } from './slots.ts'
+import { patientName } from './names.ts'
 
 type Navigate = (path: string) => void
 
@@ -183,12 +184,12 @@ export function ReferralPage({ id, status, navigate }: { id: string; status: Pil
   return <main className={`ref-page ${inTray ? 'chat-open' : ''}`}>
     {back}
     <header className="ref-head calm-in">
-      <h1 className="calm-h1">{referral.patient.name}</h1>
+      <h1 className="calm-h1">{patientName(referral.patient.name)}</h1>
       <p className="ref-identity">{headerLine(detail, practiceToday())}</p>
       {notes.length > 0 && <div className="ref-notes">{notes}</div>}
     </header>
     <AskScopeFor page="referral" placeholder={`Ask about ${first}…`}
-      subject={{ referralId: referral.id, patientName: referral.patient.name, referralType: referral.referral_type }}
+      subject={{ referralId: referral.id, patientName: patientName(referral.patient.name), referralType: referral.referral_type }}
       chips={closed ? ['Summarize what happened.', 'Why this recommendation?']
         : (requests.length === 0 && (detail.recommendation?.missing_items.length ?? 0) > 0) ? ['What’s missing for this referral?', 'Why this recommendation?', 'Prepare a request for the missing information.']
         : ['Why this recommendation?', 'Summarize what happened.', 'What’s missing for this referral?']} />

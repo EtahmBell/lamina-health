@@ -12,6 +12,7 @@ import {
 } from './homeList.ts'
 import { LEAVE_MS, NeedsRow, reducedMotion, rowHref, useAnimatedList, useNeeds, useViewportHeight } from './homeParts.tsx'
 import { useFirstLoadMotion } from './motion.ts'
+import { patientName } from './names.ts'
 import { PageFrame } from './PageFrame.tsx'
 import { QuietLink, SectionState } from './parts.tsx'
 export { byUrgency } from './patients.ts'
@@ -43,7 +44,7 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
   const motion = useFirstLoadMotion(Boolean(home || error))
   const reduced = useMemo(reducedMotion, [])
   const animated = useAnimatedList(visible.rows, (item) => toRow(item, voice).key, reduced ? 0 : LEAVE_MS)
-  const firstPatient = sorted.find((item) => item.patient_name)?.patient_name
+  const firstPatient = patientName(sorted.find((item) => item.patient_name)?.patient_name)
   useAskScope('home', null, physician ? 'Ask Lamina or give it a task…' : 'Ask Lamina…', [
     ...(firstPatient ? [`Summarize ${firstPatient.split(/[\s,]+/)[0]}’s referral`] : []),
     physician ? 'What needs my attention today?' : 'What needs checking today?',
@@ -66,7 +67,7 @@ export function HomePage({ status, navigate }: { status: PilotStatus; navigate: 
   const hour = hourIn(new Date())
   const greeting = me.firstName ? `${greetingPrefix(hour)}, ${me.firstName}.` : `${greetingPrefix(hour)}.`
   const chip = (item: HomeItem) => <a key={item.key ?? item.title} className="home-chip" href={rowHref(item)}
-    onClick={(event) => { event.preventDefault(); navigate(rowHref(item)) }}>{item.patient_name}</a>
+    onClick={(event) => { event.preventDefault(); navigate(rowHref(item)) }}>{patientName(item.patient_name)}</a>
   const rowsDelay = 200
 
   return <PageFrame label="Home" className="home-quiet" title={greeting} titleClass={motion('home-greeting')} titleStyle={motion.delay(0)}

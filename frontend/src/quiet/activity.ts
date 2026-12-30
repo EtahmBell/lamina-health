@@ -79,16 +79,5 @@ export function shortNumberLabel(number: { key: string; value: number; label: st
 /** Every list on Activity: ten lines, then "Show next 10". */
 export const ACTIVITY_PAGE = 10
 
-/**
- * A name a fax or EHR wrote as "WHITFIELD, DANA M" reads "Dana M. Whitfield" (display only; the stored
- * text is never rewritten). Only "SURNAME, GIVEN[ M]" in capitals of three letters or more is touched, so
- * abbreviations ("CT, MRI", "TSH") stay as written.
- */
-const NOT_NAMES = new Set(['MRI', 'TSH', 'LDL', 'HDL', 'DXA', 'ECG', 'EKG', 'CBC', 'BMP', 'CMP', 'PTH', 'ACTH', 'FNA', 'PET', 'FAX', 'PDF', 'EHR', 'USA'])
-const titleWord = (word: string) => word.toLowerCase().replace(/(^|[\s'’-])([a-z])/g, (_m, lead: string, letter: string) => lead + letter.toUpperCase())
-export function displayNames(text: string): string {
-  return text.replace(/\b([A-Z][A-Z'’-]{2,}(?: [A-Z][A-Z'’-]{2,})?), ([A-Z][A-Z'’-]{2,})(?: ([A-Z])\b\.?)?/g, (whole, last: string, given: string, initial?: string) => {
-    if ([...last.split(' '), given].some((word) => NOT_NAMES.has(word))) return whole
-    return `${titleWord(given)}${initial ? ` ${initial}.` : ''} ${titleWord(last)}`
-  })
-}
+/** The name tidy-up lives in names.ts, shared by every page. */
+export { displayNames } from './names.ts'

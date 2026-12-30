@@ -9,6 +9,7 @@ import type {
   TriageCorrection,
 } from '../pilotApi.ts'
 import { birthDateLabel, dateLabel, dayIn, whenLabel } from './dates.ts'
+import { displayNames } from './names.ts'
 
 export type Reader = { physician: boolean; doctor: string }
 type History = ReferralDetail['history'][number]
@@ -18,7 +19,7 @@ const CLOSED = new Set(['accepted', 'redirected', 'declined'])
 
 /* ------------------------------------------------------------------ the header */
 
-export const firstName = (name: string) => name.trim().split(/[\s,]+/)[0] || name
+export const firstName = (name: string) => displayNames(name).trim().split(/[\s,]+/)[0] || name
 
 /** Whole years between a date of birth (YYYY-MM-DD) and today's practice-day. */
 export function ageOn(dob: string | null | undefined, today: string): number | null {

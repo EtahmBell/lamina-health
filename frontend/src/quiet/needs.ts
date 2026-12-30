@@ -1,4 +1,5 @@
 import type { HomeItem, HomeProjection } from '../pilotApi.ts'
+import { patientName } from './names.ts'
 
 /**
  * What waits on the reader, and the words for each item (Home, the fit-question pop-up). Home's list
@@ -55,9 +56,9 @@ const afterType = (detail?: string) => (detail ?? '').split(' · ').slice(1).joi
 
 /** The row's two lines: a serif name (the patient, or the thing) and one short reason. */
 export function rowText(item: HomeItem, voice: Voice): { name: string; reason: string } {
-  const patient = item.patient_name ?? (item.kind === 'draft_request' ? between(item.title, 'Information request for ', '')
+  const patient = patientName(item.patient_name ?? (item.kind === 'draft_request' ? between(item.title, 'Information request for ', '')
     : item.kind === 'verify_sender_information' ? between(item.title, 'Verify what the referring office sent for ', '')
-    : item.kind === 'confirm_evidence' ? between(item.title, 'Confirm what ', '’s documents show') : null)
+    : item.kind === 'confirm_evidence' ? between(item.title, 'Confirm what ', '’s documents show') : null))
   const duplicateNote = (item.detail ?? '').includes('possible duplicate record') ? ' · possible duplicate record, staff checking' : ''
   switch (item.kind) {
     case 'ready_for_review': return { name: patient ?? item.title, reason: `${item.status ?? 'Ready for your decision'}${duplicateNote}` }

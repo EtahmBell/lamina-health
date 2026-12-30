@@ -82,33 +82,7 @@
 @media (prefers-reduced-motion: reduce) {
 }
 
-/* ---------------------------------------------------------------- Network (calm tokens; ux-agent) */
-.network-v2 { max-width: 760px; margin: 0 auto; padding: 48px 40px 56px; box-sizing: content-box; color: var(--q-ink); }
-.network-v2 > .calm-label { margin: 0; }
-.network-v2-lead { margin-top: 10px; }
-.network-v2-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 28px; }
-.network-v2-search { flex: 1 1 320px; }
-.network-v2-sort { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); display: inline-flex; align-items: center; gap: 8px; color: var(--q-muted); }
-.network-v2-sort select { font-family: var(--type-sans); font-size: var(--type-interface-size); font-weight: var(--type-regular); line-height: var(--type-interface-line); min-height: 44px; border: 1px solid var(--q-border-strong); border-radius: 10px; background: var(--q-surface); padding: 6px 10px; color: var(--q-ink); }
-.network-v2-group { margin-top: 28px; }
-.network-v2-group-title span { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); color: var(--type-secondary); margin-left: 6px; }
-.network-v2-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--q-border); }
-.network-v2-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid var(--q-divider); }
-.network-v2-row-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; background: transparent; padding: 0; color: inherit; text-align: left; cursor: pointer; }
-.network-v2-row-text:focus-visible { outline: 2px solid var(--q-slate); outline-offset: 2px; }
-.network-v2-row-text:hover .network-v2-name { text-decoration: underline; text-underline-offset: 3px; }
-.network-v2-name { font-family: var(--type-serif); font-size: var(--type-heading-size); font-weight: var(--type-regular); line-height: var(--type-heading-line); color: var(--q-ink); }
-.network-v2-sub { font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line); color: var(--q-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.network-v2-count { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); flex: none; color: var(--q-body); }
-.network-v2-detail { font-family: var(--type-serif); font-size: var(--type-reading-size); font-weight: var(--type-regular); line-height: var(--type-reading-line); flex-basis: 100%; padding-left: 52px; color: var(--q-muted); }
-.network-v2-detail p { margin: 2px 0; }
-.network-v2-add { margin-top: 32px; }
-.network-v2-foot { margin-top: 28px; }
-@media (max-width: 760px) {
-  .network-v2 { padding: 22px 20px 32px; }
-  .network-v2-detail { padding-left: 0; }
-  .network-v2-row .calm-pill { min-height: 44px; }
-}
+/* Colleagues (the Network page) is in quiet.css now. */
 .ref-field .settings-inline { display: flex; margin-bottom: 0; }
 .ref-field > label { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); display: block; margin-bottom: 6px; color: var(--q-body); }
 
@@ -120,10 +94,7 @@ body:has(.agent-public) .calm-askbar-row { display: none; }
 .calm-home-page { padding-bottom: 28px; }
 @media (max-width: 760px) {
   .calm-also { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .network-v2-count { display: none; }
-  .network-v2-sub .network-v2-count-inline { display: inline; }
 }
-.network-v2-count-inline { display: none; }
 
 /* round 2 (ux-agent review) */
 .ns-note { font-family: var(--type-sans); font-size: var(--type-small-size); font-weight: var(--type-regular); line-height: var(--type-small-line); margin: 6px 0 0; color: var(--q-muted); }
